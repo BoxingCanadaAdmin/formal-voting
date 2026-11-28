@@ -11,8 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   as a normal WordPress plugin update.
  * - Installs the release asset "formal-voting.zip" (built by the GitHub Action), falling
  *   back to GitHub's source zip, renamed to the correct plugin folder.
- * - Turns on WordPress automatic updates for this plugin, but never installs an update
- *   automatically while a ballot is open.
+ * - Uses WordPress's normal "Enable/Disable auto-updates" toggle on the Plugins screen. It is
+ *   switched on once by default; after that the toggle is the administrator's choice.
+ * - Never installs an update automatically while a ballot is open; it waits for the next check.
  *
  * wp-config.php options:
  *   define( 'FV_GITHUB_TOKEN', 'ghp_…' );       // only needed if the repo becomes private
@@ -32,6 +33,34 @@ class FV_Updater {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'clear_cache' ), 10, 0 );
 		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_force_check' ) );
+		add_filter( 'plugin_auto_update_setting_html', array( __CLASS__, 'setting_html' ), 10, 3 );
+		add_action( 'admin_init', array( __CLASS__, 'default_on' ) );
+	}
+
+	/** Switch WordPress auto-updates on for this plugin once; afterwards respect the admin's toggle. */
+	public static function default_on() {
+		if ( get_site_option( 'fv_auto_update_defaulted' ) || ( defined( 'FV_DISABLE_AUTO_UPDATE' ) && FV_DISABLE_AUTO_UPDATE ) ) {
+			return;
+		}
+		$list = (array) get_site_option( 'auto_update_plugins', array() );
+		if ( ! in_array( self::basename(), $list, true ) ) {
+			$list[] = self::basename();
+			update_site_option( 'auto_update_plugins', array_values( array_unique( $list ) ) );
+		}
+		update_site_option( 'fv_auto_update_defaulted', 1 );
+	}
+
+	private static function open_ballots() {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'ballots' ) . " WHERE status = 'open'" ); // phpcs:ignore
+	}
+
+	/** Note under the toggle when an automatic update is being held back. */
+	public static function setting_html( $html, $plugin_file, $plugin_data ) {
+		if ( self::basename() === $plugin_file && self::open_ballots() > 0 ) {
+			$html .= '<p class="description">' . esc_html__( 'Paused while a ballot is open. Updates resume once voting closes.', 'formal-voting' ) . '</p>';
+		}
+		return $html;
 	}
 
 	private static function basename() {
@@ -85,26 +114,24 @@ class FV_Updater {
 			return $transient;
 		}
 		$release = self::release();
-		if ( ! $release ) {
-			return $transient;
-		}
-		$item = (object) array(
+		$item    = (object) array(
 			'id'           => 'github.com/' . self::REPO,
 			'slug'         => self::slug(),
 			'plugin'       => self::basename(),
-			'new_version'  => $release['version'],
+			'new_version'  => $release ? $release['version'] : FV_VERSION,
 			'url'          => 'https://github.com/' . self::REPO,
-			'package'      => $release['package'],
+			'package'      => $release ? $release['package'] : '',
 			'requires'     => '6.0',
 			'requires_php' => '7.4',
 			'icons'        => array(),
 			'banners'      => array(),
 		);
-		if ( version_compare( $release['version'], FV_VERSION, '>' ) ) {
+		if ( $release && version_compare( $release['version'], FV_VERSION, '>' ) ) {
 			$transient->response[ self::basename() ] = $item;
 			unset( $transient->no_update[ self::basename() ] );
 		} else {
-			// Listing it under no_update is what makes the "Enable auto-updates" toggle appear.
+			// Listing it under no_update (even if GitHub couldn't be reached) keeps the
+			// "Enable auto-updates" toggle on the Plugins screen.
 			$transient->no_update[ self::basename() ] = $item;
 		}
 		return $transient;
@@ -165,7 +192,11 @@ class FV_Updater {
 		return $args;
 	}
 
-	/** Auto-update on by default, but never swap code out from under a live ballot. */
+	/**
+	 * Called with $update = null when the Plugins screen asks whether auto-update is *forced*
+	 * (we never force it, so the normal toggle shows), and with true/false during a real
+	 * background update run, where we only ever veto: never swap code under a live ballot.
+	 */
 	public static function auto_update( $update, $item ) {
 		if ( empty( $item->plugin ) || self::basename() !== $item->plugin ) {
 			return $update;
@@ -173,9 +204,13 @@ class FV_Updater {
 		if ( defined( 'FV_DISABLE_AUTO_UPDATE' ) && FV_DISABLE_AUTO_UPDATE ) {
 			return false;
 		}
-		global $wpdb;
-		$open = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'ballots' ) . " WHERE status = 'open'" ); // phpcs:ignore
-		return 0 === $open;
+		if ( null === $update ) {
+			return null;
+		}
+		if ( $update && self::open_ballots() > 0 ) {
+			return false;
+		}
+		return $update;
 	}
 
 	public static function clear_cache() {

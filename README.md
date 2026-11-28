@@ -25,7 +25,7 @@ Results stay hidden from everyone, administrators included, until a ballot is cl
 
 ## Updates
 
-Sites running the plugin update themselves from this repository's GitHub releases, through the normal WordPress update system (checked roughly twice a day, or immediately with **Dashboard → Updates → Check again**). Automatic installation is on by default, but **never happens while a ballot is open**; the update waits until voting closes.
+Sites running the plugin update themselves from this repository's GitHub releases, through the normal WordPress update system (checked roughly twice a day, or immediately with **Dashboard → Updates → Check again**). Automatic installation uses WordPress's normal **Enable/Disable auto-updates** link on the Plugins screen. It is switched on when the plugin is first installed, and you can turn it off there at any time. Automatic updates **never install while a ballot is open**; the Plugins screen shows "Paused while a ballot is open" and the update runs at the next check after voting closes. **Update now** still works manually at any time.
 
 To publish an update:
 
@@ -36,7 +36,7 @@ To publish an update:
 Optional `wp-config.php` settings:
 
 ```php
-define( 'FV_DISABLE_AUTO_UPDATE', true );   // show updates, but install them by hand
+define( 'FV_DISABLE_AUTO_UPDATE', true );   // lock auto-updates off (hides the toggle)
 define( 'FV_GITHUB_TOKEN', 'github_pat_…' ); // only if this repository is made private
 ```
 
