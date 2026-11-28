@@ -1,0 +1,26 @@
+/* Results chart and formal declaration — shared by the voter page and the admin. */
+.fv-res{border:1px solid #d0d4da;border-left:5px solid #8c8f94;border-radius:8px;background:#fff;padding:16px 18px;margin:16px 0 0}
+.fv-res-success{border-left-color:#1e8a3c}
+.fv-res-fail{border-left-color:#b32d2e}
+.fv-res-neutral{border-left-color:#dba617}
+.fv-res-head{font-weight:700;font-size:1.05em;margin-bottom:12px}
+.fv-res-sub{font-weight:400;color:#555;font-size:.9em;margin-left:6px}
+.fv-chart{display:grid;gap:10px;margin:0 0 10px}
+.fv-bar-row{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center}
+.fv-bar-label{font-weight:600;overflow-wrap:anywhere}
+.fv-bar-track{background:#eef0f3;border-radius:4px;height:24px;overflow:hidden}
+.fv-bar-fill{height:100%;background:#7a8594;border-radius:4px;min-width:2px;transition:width .6s ease}
+.fv-bar-win .fv-bar-fill{background:#1d4f91}
+.fv-bar-for .fv-bar-fill{background:#1e8a3c}
+.fv-bar-against .fv-bar-fill{background:#b32d2e}
+.fv-bar-val{white-space:nowrap;font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
+.fv-bar-val span{color:#555;margin-left:4px}
+.fv-res-note{color:#555;font-size:.9em;margin:4px 0}
+.fv-declare{margin-top:14px;padding-top:12px;border-top:1px solid #e2e4e7}
+.fv-declare + .fv-declare{border-top:1px dashed #d0d4da}
+.fv-declare-head{font-size:1.15em;font-weight:700;margin:0 0 6px;letter-spacing:.01em}
+.fv-res-success .fv-declare-head{color:#14672b}
+.fv-res-fail .fv-declare-head{color:#8a1f20}
+.fv-declare p{margin:4px 0}
+.fv-declare ul{margin:4px 0 8px 1.2em;font-weight:600}
+@media (max-width:520px){.fv-bar-row{grid-template-columns:1fr auto}.fv-bar-track{grid-column:1 / -1;grid-row:2}}

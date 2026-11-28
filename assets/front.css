@@ -25,3 +25,12 @@
 .fv-meta,.fv-weight{color:#555;font-size:14px}
 .fv-results{width:100%;border-collapse:collapse;margin-top:12px}
 .fv-results th,.fv-results td{border-bottom:1px solid #e2e4e7;padding:6px 8px;text-align:left}
+.fv [hidden]{display:none!important}
+.fv-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.fv-lang{display:flex;gap:2px;border:1px solid #c3c4c7;border-radius:6px;overflow:hidden;font-size:14px}
+.fv-lang a,.fv-lang span{padding:5px 12px;text-decoration:none;color:#1d4f91}
+.fv-lang .fv-lang-on{background:#1d4f91;color:#fff;font-weight:600}
+.fv-lang a:hover,.fv-lang a:focus{background:#eef5fc}
+.fv-opt input:disabled + span{opacity:.5}
+.fv-opt-abstain{border-style:dashed}
+.fv-refresh{text-align:center}

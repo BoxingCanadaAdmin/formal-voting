@@ -5,13 +5,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Voter-facing page: [formal_voting meeting="ID"]
- * Optional attribute show_results="yes" shows finalized results to signed-in voters.
+ * Optional show_results="no" hides result charts on the voter page.
  */
 class FV_Frontend {
 
 	public static function init() {
 		add_shortcode( 'formal_voting', array( __CLASS__, 'shortcode' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'handle' ), 1 );
+		add_action( 'wp_ajax_fv_status', array( __CLASS__, 'ajax_status' ) );
+		add_action( 'wp_ajax_nopriv_fv_status', array( __CLASS__, 'ajax_status' ) );
 	}
 
 	private static function page_url() {
@@ -24,6 +26,48 @@ class FV_Frontend {
 		exit;
 	}
 
+	/** Lightweight change check used by the 2-second poll (voter page and admin screens). */
+	public static function ajax_status() {
+		nocache_headers();
+		$meeting = FV_DB::meeting( absint( $_GET['meeting'] ?? 0 ) );
+		if ( ! $meeting ) {
+			wp_send_json_error( null, 404 );
+		}
+		FV_Voting::apply_schedule( $meeting->id );
+		$detail = ! empty( $_GET['detail'] ) && ( current_user_can( 'fv_manage' ) || current_user_can( 'manage_options' ) );
+		// Admin screens (detail) never mix in a voter session, so their signature stays comparable.
+		$voter = $detail ? null : FV_Auth::current_voter( $meeting->id );
+		wp_send_json_success( array( 'sig' => FV_Results::signature( $meeting, $voter, $detail ) ) );
+	}
+
+	/** Inline script: poll every 2 s, reload when something changed (unless a vote is being filled in). */
+	public static function poll_script( $meeting_id, $sig, $detail = false ) {
+		$url = add_query_arg( array( 'action' => 'fv_status', 'meeting' => (int) $meeting_id, 'detail' => $detail ? 1 : 0 ), admin_url( 'admin-ajax.php' ) );
+		ob_start();
+		?>
+		<script>
+		(function(){
+			var sig=<?php echo wp_json_encode( $sig ); ?>, url=<?php echo wp_json_encode( $url ); ?>, busy=false, pending=false;
+			function filling(){ return !!document.querySelector('.fv-vote input:checked'); }
+			function reload(){ var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.searchParams.delete('fv_lang'); u.hash=''; window.location.replace(u.toString()); }
+			function tick(){
+				if(busy || document.hidden){ return; }
+				busy=true;
+				fetch(url+'&_='+Date.now(),{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+					busy=false;
+					if(!j || !j.success || j.data.sig===sig){ return; }
+					if(filling()){ if(!pending){ pending=true; var n=document.getElementById('fv-pending'); if(n){ n.hidden=false; } } return; }
+					reload();
+				}).catch(function(){ busy=false; });
+			}
+			setInterval(tick,2000);
+			document.addEventListener('visibilitychange',function(){ if(!document.hidden){ tick(); } });
+		})();
+		</script>
+		<?php
+		return ob_get_clean();
+	}
+
 	public static function handle() {
 		$post = get_queried_object();
 		if ( $post instanceof WP_Post && has_shortcode( $post->post_content, 'formal_voting' ) ) {
@@ -32,14 +76,16 @@ class FV_Frontend {
 				define( 'DONOTCACHEPAGE', true );
 			}
 			nocache_headers();
+			FV_I18n::persist_choice();
 		}
 
 		// Magic link click.
 		if ( isset( $_GET['fv_token'], $_GET['fv_m'] ) ) {
+			FV_I18n::persist_choice();
 			$meeting_id = absint( $_GET['fv_m'] );
 			$voter      = FV_Auth::consume_link( sanitize_text_field( wp_unslash( $_GET['fv_token'] ) ), $meeting_id );
 			header( 'Referrer-Policy: no-referrer' );
-			$url = remove_query_arg( array( 'fv_token', 'fv_m', 'fv_msg' ) );
+			$url = remove_query_arg( array( 'fv_token', 'fv_m', 'fv_msg', 'fv_lang' ) );
 			self::redirect( $url, $voter ? 'verified' : 'badlink' );
 		}
 
@@ -64,7 +110,7 @@ class FV_Frontend {
 				$email = isset( $_POST['fv_email'] ) ? sanitize_email( wp_unslash( $_POST['fv_email'] ) ) : '';
 				$res   = FV_Auth::request_link( $meeting, $email, $url );
 				if ( is_wp_error( $res ) ) {
-					self::redirect( $url, 'rate' === substr( $res->get_error_code(), 5 ) ? 'rate' : 'bademail' );
+					self::redirect( $url, 'fv_rate' === $res->get_error_code() ? 'rate' : 'bademail' );
 				}
 				self::redirect( $url, 'sent' );
 				break;
@@ -79,16 +125,16 @@ class FV_Frontend {
 				if ( ! $voter ) {
 					self::redirect( $url, 'session' );
 				}
+				FV_Voting::apply_schedule( $meeting_id );
 				$ballot = FV_DB::ballot( isset( $_POST['fv_ballot'] ) ? absint( $_POST['fv_ballot'] ) : 0 );
 				if ( ! $ballot ) {
 					self::redirect( $url, 'closed' );
 				}
-				FV_Voting::apply_schedule( $meeting_id );
-				$ballot  = FV_DB::ballot( $ballot->id );
 				$choices = isset( $_POST['fv_choice'] ) ? wp_unslash( $_POST['fv_choice'] ) : array(); // Validated against option keys in cast().
-				$res     = FV_Voting::cast( $ballot, $voter, $meeting, $choices );
+				$res     = FV_Voting::cast( $ballot, $voter, $meeting, $choices, ! empty( $_POST['fv_abstain'] ) );
 				if ( is_wp_error( $res ) ) {
-					set_transient( 'fv_err_' . $voter->id, $res->get_error_message(), 60 );
+					$code = substr( $res->get_error_code(), 3 );
+					set_transient( 'fv_err_' . $voter->id, array( $code, $ballot->max_choices ), 60 );
 					self::redirect( $url, 'error' );
 				}
 				self::redirect( $url, 'voted' );
@@ -98,40 +144,57 @@ class FV_Frontend {
 
 	private static function message( $code, $voter ) {
 		$map = array(
-			'sent'      => array( 'info', __( 'If that email address is on the voter list for this meeting, a private voting link has been sent to it. Check your inbox (and spam folder). The link expires in 30 minutes.', 'formal-voting' ) ),
-			'verified'  => array( 'success', __( 'Your email has been verified. You can now vote.', 'formal-voting' ) ),
-			'badlink'   => array( 'error', __( 'That voting link is invalid or has expired. Please request a new one below.', 'formal-voting' ) ),
-			'bademail'  => array( 'error', __( 'Please enter a valid email address.', 'formal-voting' ) ),
-			'rate'      => array( 'error', __( 'Too many requests. Please wait a few minutes and try again.', 'formal-voting' ) ),
-			'expired'   => array( 'error', __( 'Your form expired. Please try again.', 'formal-voting' ) ),
-			'session'   => array( 'error', __( 'Your voting session has expired. Please verify your email again.', 'formal-voting' ) ),
-			'voted'     => array( 'success', __( 'Thank you — your vote has been received.', 'formal-voting' ) ),
-			'loggedout' => array( 'info', __( 'You have signed out.', 'formal-voting' ) ),
-			'closed'    => array( 'error', __( 'That ballot is not open for voting.', 'formal-voting' ) ),
+			'sent'      => 'info',
+			'verified'  => 'success',
+			'badlink'   => 'error',
+			'bademail'  => 'error',
+			'rate'      => 'error',
+			'expired'   => 'error',
+			'session'   => 'error',
+			'voted'     => 'success',
+			'loggedout' => 'info',
+			'closed'    => 'error',
 		);
 		if ( 'error' === $code && $voter ) {
-			$m = get_transient( 'fv_err_' . $voter->id );
+			$e = get_transient( 'fv_err_' . $voter->id );
 			delete_transient( 'fv_err_' . $voter->id );
-			return array( 'error', $m ? $m : __( 'Your vote could not be recorded.', 'formal-voting' ) );
+			$known = array( 'invalid', 'choose', 'toomany', 'dupe', 'dupe_block', 'nobranch', 'noweight', 'closed', 'error' );
+			if ( is_array( $e ) && in_array( $e[0], $known, true ) ) {
+				return array( 'error', FV_I18n::t( 'msg_' . $e[0], (int) $e[1] ) );
+			}
+			return array( 'error', FV_I18n::t( 'msg_error' ) );
 		}
-		return isset( $map[ $code ] ) ? $map[ $code ] : null;
+		return isset( $map[ $code ] ) ? array( $map[ $code ], FV_I18n::t( 'msg_' . $code ) ) : null;
+	}
+
+	private static function lang_toggle() {
+		$cur = FV_I18n::lang();
+		$out = '<nav class="fv-lang" aria-label="Language / Langue">';
+		foreach ( FV_I18n::langs() as $code => $label ) {
+			$url  = add_query_arg( 'fv_lang', $code, remove_query_arg( array( 'fv_msg', 'fv_lang' ) ) ) . '#fv';
+			$out .= $code === $cur
+				? '<span class="fv-lang-on" aria-current="true" lang="' . esc_attr( $code ) . '">' . esc_html( $label ) . '</span>'
+				: '<a href="' . esc_url( $url ) . '" lang="' . esc_attr( $code ) . '" hreflang="' . esc_attr( $code ) . '">' . esc_html( $label ) . '</a>';
+		}
+		return $out . '</nav>';
 	}
 
 	public static function shortcode( $atts ) {
-		$atts    = shortcode_atts( array( 'meeting' => 0, 'show_results' => 'no' ), $atts, 'formal_voting' );
+		$atts    = shortcode_atts( array( 'meeting' => 0, 'show_results' => 'yes' ), $atts, 'formal_voting' );
 		$meeting = FV_DB::meeting( absint( $atts['meeting'] ) );
 		if ( ! $meeting ) {
-			return '<p>' . esc_html__( 'Voting is not available: meeting not found.', 'formal-voting' ) . '</p>';
+			return '<p>' . esc_html( FV_I18n::t( 'not_found' ) ) . '</p>';
 		}
 		FV_Voting::apply_schedule( $meeting->id );
 		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
 
 		$voter = FV_Auth::current_voter( $meeting->id );
 		$msg   = isset( $_GET['fv_msg'] ) ? self::message( sanitize_key( $_GET['fv_msg'] ), $voter ) : null;
 
 		ob_start();
-		echo '<div id="fv" class="fv">';
-		echo '<h2 class="fv-title">' . esc_html( $meeting->title ) . '</h2>';
+		echo '<div id="fv" class="fv" lang="' . esc_attr( FV_I18n::lang() ) . '">';
+		echo '<div class="fv-top"><h2 class="fv-title">' . esc_html( FV_I18n::meeting_title( $meeting ) ) . '</h2>' . self::lang_toggle() . '</div>'; // phpcs:ignore -- escaped in lang_toggle().
 		if ( $msg ) {
 			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $msg[0] ), esc_html( $msg[1] ) );
 		}
@@ -139,7 +202,8 @@ class FV_Frontend {
 		if ( ! $voter ) {
 			self::render_login( $meeting );
 		} else {
-			self::render_ballots( $meeting, $voter, 'yes' === $atts['show_results'] );
+			self::render_ballots( $meeting, $voter, 'no' !== $atts['show_results'] );
+			echo self::poll_script( $meeting->id, FV_Results::signature( $meeting, $voter ) ); // phpcs:ignore
 		}
 		echo '</div>';
 		return ob_get_clean();
@@ -148,46 +212,42 @@ class FV_Frontend {
 	private static function render_login( $meeting ) {
 		?>
 		<div class="fv-card">
-			<h3><?php esc_html_e( 'Verify your email to vote', 'formal-voting' ); ?></h3>
-			<p><?php esc_html_e( 'Enter the email address registered for this meeting. We will send you a private link that signs you in to vote.', 'formal-voting' ); ?></p>
+			<h3><?php echo esc_html( FV_I18n::t( 'verify_title' ) ); ?></h3>
+			<p><?php echo esc_html( FV_I18n::t( 'verify_intro' ) ); ?></p>
 			<form method="post" class="fv-login">
 				<input type="hidden" name="fv_action" value="request">
 				<input type="hidden" name="fv_meeting" value="<?php echo esc_attr( $meeting->id ); ?>">
 				<?php wp_nonce_field( 'fv_request_' . $meeting->id, '_fv_nonce' ); ?>
-				<label for="fv_email"><?php esc_html_e( 'Email address', 'formal-voting' ); ?></label>
+				<label for="fv_email"><?php echo esc_html( FV_I18n::t( 'email_label' ) ); ?></label>
 				<input type="email" id="fv_email" name="fv_email" required autocomplete="email">
-				<button type="submit" class="fv-btn"><?php esc_html_e( 'Send my voting link', 'formal-voting' ); ?></button>
+				<button type="submit" class="fv-btn"><?php echo esc_html( FV_I18n::t( 'send_link' ) ); ?></button>
 			</form>
 		</div>
 		<?php
+	}
+
+	private static function votes_text( $n ) {
+		return 1 == $n ? FV_I18n::t( 'one_vote' ) : FV_I18n::t( 'n_votes', FV_I18n::num( $n ) );
 	}
 
 	private static function render_ballots( $meeting, $voter, $show_results ) {
 		$ballots = array_filter( FV_DB::ballots( $meeting->id ), function ( $b ) {
 			return 'draft' !== $b->status;
 		} );
-		$pending = 0;
 		?>
 		<div class="fv-who">
-			<span>
-				<?php
-				/* translators: %s: voter name or email */
-				printf( esc_html__( 'Voting as %s', 'formal-voting' ), '<strong>' . esc_html( $voter->name ? $voter->name : $voter->email ) . '</strong>' );
-				if ( $voter->province ) {
-					echo ' · ' . esc_html( $voter->province );
-				}
-				?>
-			</span>
+			<span><?php printf( esc_html( FV_I18n::t( 'voting_as', '%s' ) ), '<strong>' . esc_html( $voter->name ? $voter->name : $voter->email ) . '</strong>' ); ?><?php echo $voter->province ? ' · ' . esc_html( $voter->province ) : ''; ?></span>
 			<form method="post">
 				<input type="hidden" name="fv_action" value="logout">
 				<input type="hidden" name="fv_meeting" value="<?php echo esc_attr( $meeting->id ); ?>">
 				<?php wp_nonce_field( 'fv_logout_' . $meeting->id, '_fv_nonce' ); ?>
-				<button type="submit" class="fv-link"><?php esc_html_e( 'Sign out', 'formal-voting' ); ?></button>
+				<button type="submit" class="fv-link"><?php echo esc_html( FV_I18n::t( 'sign_out' ) ); ?></button>
 			</form>
 		</div>
+		<div id="fv-pending" class="fv-notice fv-info" role="status" hidden><?php echo esc_html( FV_I18n::t( 'updates_wait' ) ); ?></div>
 		<?php
 		if ( ! $ballots ) {
-			echo '<div class="fv-card"><p>' . esc_html__( 'No ballots are open yet. This page will refresh automatically when voting begins.', 'formal-voting' ) . '</p></div>';
+			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}
 
 		foreach ( $ballots as $b ) {
@@ -195,106 +255,87 @@ class FV_Frontend {
 			$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
 			$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
 			$accepting = FV_Voting::is_accepting( $b );
+			$desc      = FV_I18n::ballot_desc( $b );
+
 			echo '<div class="fv-card fv-ballot">';
-			echo '<div class="fv-ballot-head"><h3>' . esc_html( $b->title ) . '</h3>';
-			echo '<span class="fv-tag">' . esc_html( 'secret' === $b->secrecy ? __( 'Secret ballot', 'formal-voting' ) : __( 'Recorded vote', 'formal-voting' ) ) . '</span></div>';
-			if ( $b->description ) {
-				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $b->description ) ) . '</div>';
+			echo '<div class="fv-ballot-head"><h3>' . esc_html( FV_I18n::ballot_title( $b ) ) . '</h3>';
+			echo '<span class="fv-tag">' . esc_html( FV_I18n::t( 'secret' === $b->secrecy ? 'secret' : 'recorded' ) ) . '</span></div>';
+			if ( $desc ) {
+				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
 			}
 
 			if ( $is_block && ! $branch ) {
-				echo '<p class="fv-meta">' . esc_html__( 'This ballot is voted by Provincial/Territorial Branches. You are not registered as a delegate of a Branch, so you cannot vote on it.', 'formal-voting' ) . '</p>';
+				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'not_delegate' ) ) . '</p>';
 			} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id ) {
-				echo '<p class="fv-done">&#10003; ' . esc_html(
-					$is_block
-						/* translators: 1: branch 2: votes */
-						? sprintf( _n( "Your Branch's block vote (%2\$s vote for %1\$s) has been received.", "Your Branch's block vote (%2\$s votes for %1\$s) has been received.", (int) $cast->weight, 'formal-voting' ), $branch->name, FV_Weights::fmt( $cast->weight ) )
-						: __( 'Your vote on this ballot has been received.', 'formal-voting' )
-				) . '</p>';
+				echo '<p class="fv-done">&#10003; ' . esc_html( $is_block ? FV_I18n::t( 'received_block', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ) ) : FV_I18n::t( 'received' ) ) . '</p>';
 			} elseif ( $cast ) {
 				$by = FV_DB::voter( $cast->voter_id );
-				/* translators: 1: branch 2: votes 3: delegate name */
-				echo '<p class="fv-done">&#10003; ' . esc_html( sprintf( __( '%1$s\'s block of %2$s vote(s) has already been cast by %3$s.', 'formal-voting' ), $branch->name, FV_Weights::fmt( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : __( 'another delegate', 'formal-voting' ) ) ) . '</p>';
+				echo '<p class="fv-done">&#10003; ' . esc_html( FV_I18n::t( 'cast_by_other', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : FV_I18n::t( 'another_del' ) ) ) . '</p>';
 			} elseif ( $accepting ) {
-				$pending++;
-				$weight = FV_Weights::for_voter( $voter, $b, $meeting );
-				$multi  = $b->max_choices > 1;
-				?>
-				<form method="post" class="fv-vote" onsubmit="return confirm('<?php echo esc_js( __( 'Submit your vote? It cannot be changed afterwards.', 'formal-voting' ) ); ?>');">
-					<input type="hidden" name="fv_action" value="vote">
-					<input type="hidden" name="fv_meeting" value="<?php echo esc_attr( $meeting->id ); ?>">
-					<input type="hidden" name="fv_ballot" value="<?php echo esc_attr( $b->id ); ?>">
-					<?php wp_nonce_field( 'fv_vote_' . $meeting->id, '_fv_nonce' ); ?>
-					<fieldset>
-						<legend>
-							<?php
-							if ( $multi ) {
-								/* translators: %d: max choices */
-								printf( esc_html__( 'Select up to %d', 'formal-voting' ), (int) $b->max_choices );
-							} else {
-								esc_html_e( 'Select one', 'formal-voting' );
-							}
-							?>
-						</legend>
-						<?php foreach ( $b->options as $i => $label ) : ?>
-							<label class="fv-opt">
-								<input type="<?php echo $multi ? 'checkbox' : 'radio'; ?>" name="fv_choice[]" value="<?php echo esc_attr( $i ); ?>" <?php echo $multi ? '' : 'required'; ?>>
-								<span><?php echo esc_html( $label ); ?></span>
-							</label>
-						<?php endforeach; ?>
-					</fieldset>
-					<?php if ( $is_block ) : ?>
-						<p class="fv-weight">
-							<?php
-							$cls = FV_Weights::class_for( $branch->members );
-							/* translators: 1: branch 2: class letter 3: votes */
-							printf( esc_html( _n( 'You are voting for %1$s (Class %2$s Member): %3$d vote.', 'You are voting for %1$s (Class %2$s Member): %3$d votes, cast as one block.', (int) $weight, 'formal-voting' ) ), '<strong>' . esc_html( $branch->name ) . '</strong>', esc_html( $cls['class'] ), (int) $weight );
-							echo ' ' . esc_html__( 'The first delegate of your Branch to submit casts the whole block for the Branch.', 'formal-voting' );
-							?>
-						</p>
-					<?php endif; ?>
-					<?php if ( $b->closes_at ) : ?>
-						<p class="fv-meta">
-							<?php
-							/* translators: %s: date/time */
-							printf( esc_html__( 'Voting closes %s', 'formal-voting' ), esc_html( FV_DB::local( $b->closes_at ) ) );
-							?>
-						</p>
-					<?php endif; ?>
-					<button type="submit" class="fv-btn"><?php esc_html_e( 'Submit vote', 'formal-voting' ); ?></button>
-				</form>
-				<?php
+				self::render_form( $b, $meeting, $voter, $branch );
 			} else {
-				echo '<p class="fv-meta">' . esc_html__( 'Voting on this ballot is closed.', 'formal-voting' ) . '</p>';
+				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'closed_wait' ) ) . '</p>';
 			}
 
-			if ( $show_results && 'finalized' === $b->status && $b->results ) {
-				self::render_results( $b );
+			if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+				echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
 			}
 			echo '</div>';
 		}
-
-		// While nothing is waiting for this voter's input, refresh so newly opened ballots appear.
-		if ( 0 === $pending ) {
-			echo '<p class="fv-meta">' . esc_html__( 'This page refreshes every 30 seconds to show newly opened ballots.', 'formal-voting' ) . '</p>';
-			echo '<script>setTimeout(function(){var u=new URL(window.location.href);u.searchParams.delete("fv_msg");u.hash="";if(u.toString()===window.location.href){window.location.reload();}else{window.location.replace(u.toString());}},30000);</script>';
-		}
+		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
 	}
 
-	private static function render_results( $b ) {
-		$r        = $b->results;
-		$weighted = 'weighted' === $b->weighting;
-		$base     = $weighted ? (float) $r['weight_cast'] : (float) $r['ballots'];
-		echo '<table class="fv-results"><thead><tr><th>' . esc_html__( 'Option', 'formal-voting' ) . '</th><th>' . esc_html( $weighted ? __( 'Weighted', 'formal-voting' ) : __( 'Votes', 'formal-voting' ) ) . '</th><th>%</th></tr></thead><tbody>';
-		foreach ( $r['options'] as $o ) {
-			$v = $weighted ? (float) $o['weight'] : (float) $o['count'];
-			printf(
-				'<tr><td>%s</td><td>%s</td><td>%s</td></tr>',
-				esc_html( $o['label'] ),
-				esc_html( FV_Weights::fmt( $v ) ),
-				esc_html( $base > 0 ? number_format_i18n( 100 * $v / $base, 1 ) . '%' : '—' )
-			);
-		}
-		echo '</tbody></table>';
+	private static function render_form( $b, $meeting, $voter, $branch ) {
+		$weight = FV_Weights::for_voter( $voter, $b, $meeting );
+		$multi  = $b->max_choices > 1;
+		$elec   = 'election' === $b->ballot_type;
+		?>
+		<form method="post" class="fv-vote" onsubmit="return confirm(<?php echo esc_attr( wp_json_encode( FV_I18n::t( 'confirm' ) ) ); ?>);">
+			<input type="hidden" name="fv_action" value="vote">
+			<input type="hidden" name="fv_meeting" value="<?php echo esc_attr( $meeting->id ); ?>">
+			<input type="hidden" name="fv_ballot" value="<?php echo esc_attr( $b->id ); ?>">
+			<?php wp_nonce_field( 'fv_vote_' . $meeting->id, '_fv_nonce' ); ?>
+			<fieldset>
+				<legend><?php echo esc_html( $multi ? FV_I18n::t( 'select_up_to', (int) $b->max_choices ) : FV_I18n::t( 'select_one' ) ); ?></legend>
+				<?php foreach ( $b->options as $i => $unused ) : ?>
+					<label class="fv-opt">
+						<input class="fv-choice" type="<?php echo $multi ? 'checkbox' : 'radio'; ?>" name="fv_choice[]" value="<?php echo esc_attr( $i ); ?>" <?php echo ( $multi || $elec ) ? '' : 'required'; ?>>
+						<span><?php echo esc_html( FV_I18n::option( $b, $i ) ); ?></span>
+					</label>
+				<?php endforeach; ?>
+				<?php if ( $elec ) : ?>
+					<label class="fv-opt fv-opt-abstain">
+						<input class="fv-abstain" type="checkbox" name="fv_abstain" value="1">
+						<span><?php echo esc_html( FV_I18n::t( 'abstain_elec' ) ); ?></span>
+					</label>
+				<?php endif; ?>
+			</fieldset>
+			<?php if ( $branch ) : ?>
+				<?php $cls = FV_Weights::class_for( $branch->members ); ?>
+				<p class="fv-weight"><?php echo esc_html( FV_I18n::t( 'block_info', FV_I18n::branch_name( $branch ), $cls['class'], self::votes_text( $weight ) ) ); ?></p>
+			<?php endif; ?>
+			<?php if ( $b->closes_at ) : ?>
+				<p class="fv-meta"><?php echo esc_html( FV_I18n::t( 'closes', FV_I18n::datetime( $b->closes_at ) ) ); ?></p>
+			<?php endif; ?>
+			<button type="submit" class="fv-btn"><?php echo esc_html( FV_I18n::t( 'submit' ) ); ?></button>
+		</form>
+		<?php if ( $elec || $multi ) : ?>
+		<script>
+		(function(f){
+			var max=<?php echo (int) $b->max_choices; ?>, boxes=f.querySelectorAll('.fv-choice'), ab=f.querySelector('.fv-abstain');
+			function sync(){
+				var n=0; boxes.forEach(function(x){ if(x.checked){ n++; } });
+				boxes.forEach(function(x){ x.disabled = (ab && ab.checked) || (!x.checked && x.type==='checkbox' && n>=max); });
+			}
+			f.addEventListener('change',function(e){ if(ab && e.target===ab && ab.checked){ boxes.forEach(function(x){ x.checked=false; }); } sync(); });
+			f.addEventListener('submit',function(e){
+				var n=0; boxes.forEach(function(x){ if(x.checked){ n++; } });
+				if(!n && !(ab && ab.checked)){ e.preventDefault(); e.stopImmediatePropagation(); alert(<?php echo wp_json_encode( FV_I18n::t( 'msg_choose' ) ); ?>); }
+			}, true);
+			sync();
+		})(document.currentScript.previousElementSibling);
+		</script>
+		<?php endif; ?>
+		<?php
 	}
 }

@@ -1,0 +1,246 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * English / French for everything voters see (voting page, emails, results, PDF declarations).
+ * Independent of the site's WordPress language so voters can switch with one click.
+ */
+class FV_I18n {
+
+	const COOKIE = 'fv_lang';
+
+	private static $lang = null;
+
+	public static function langs() {
+		return array( 'en' => 'English', 'fr' => 'Français' );
+	}
+
+	/** Current voter language: ?fv_lang= > cookie > browser preference > English. */
+	public static function lang() {
+		if ( null !== self::$lang ) {
+			return self::$lang;
+		}
+		$l = '';
+		if ( isset( $_GET['fv_lang'] ) ) {
+			$l = sanitize_key( $_GET['fv_lang'] );
+		} elseif ( isset( $_COOKIE[ self::COOKIE ] ) ) {
+			$l = sanitize_key( $_COOKIE[ self::COOKIE ] );
+		} elseif ( ! empty( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) ), 'fr' ) ) {
+			$l = 'fr';
+		}
+		self::$lang = ( 'fr' === $l ) ? 'fr' : 'en';
+		return self::$lang;
+	}
+
+	public static function set( $lang ) {
+		self::$lang = ( 'fr' === $lang ) ? 'fr' : 'en';
+	}
+
+	/** Remember an explicit choice from the toggle. */
+	public static function persist_choice() {
+		if ( isset( $_GET['fv_lang'] ) && ! headers_sent() ) {
+			setcookie( self::COOKIE, self::lang(), array(
+				'expires'  => time() + YEAR_IN_SECONDS,
+				'path'     => COOKIEPATH ? COOKIEPATH : '/',
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			) );
+		}
+	}
+
+	/** Translate a key; extra args are sprintf'd in. */
+	public static function t( $key, ...$args ) {
+		return self::in( self::lang(), $key, ...$args );
+	}
+
+	public static function in( $lang, $key, ...$args ) {
+		$s = self::strings();
+		$str = isset( $s[ $key ][ $lang ] ) ? $s[ $key ][ $lang ] : ( isset( $s[ $key ]['en'] ) ? $s[ $key ]['en'] : $key );
+		return $args ? vsprintf( $str, $args ) : $str;
+	}
+
+	/** Pick the French value when French is active and filled in, else English. */
+	public static function pick( $en, $fr, $lang = null ) {
+		$lang = $lang ? $lang : self::lang();
+		return ( 'fr' === $lang && '' !== trim( (string) $fr ) ) ? $fr : $en;
+	}
+
+	public static function meeting_title( $m, $lang = null ) {
+		return self::pick( $m->title, isset( $m->title_fr ) ? $m->title_fr : '', $lang );
+	}
+
+	public static function ballot_title( $b, $lang = null ) {
+		return self::pick( $b->title, isset( $b->title_fr ) ? $b->title_fr : '', $lang );
+	}
+
+	public static function ballot_desc( $b, $lang = null ) {
+		return self::pick( (string) $b->description, isset( $b->description_fr ) ? (string) $b->description_fr : '', $lang );
+	}
+
+	/** Label of option $i in the given language. Motions use built-in bilingual labels. */
+	public static function option( $b, $i, $lang = null ) {
+		$lang = $lang ? $lang : self::lang();
+		if ( 'motion' === $b->ballot_type ) {
+			$keys = array( 'opt_for', 'opt_against', 'opt_abstain' );
+			return isset( $keys[ $i ] ) ? self::in( $lang, $keys[ $i ] ) : '#' . $i;
+		}
+		$en = isset( $b->options[ $i ] ) ? $b->options[ $i ] : '#' . $i;
+		$fr = isset( $b->options_fr[ $i ] ) ? $b->options_fr[ $i ] : '';
+		return self::pick( $en, $fr, $lang );
+	}
+
+	public static function branch_name( $p, $lang = null ) {
+		$lang = $lang ? $lang : self::lang();
+		if ( 'fr' === $lang ) {
+			$fr = self::province_fr();
+			$defaults = FV_DB::default_provinces();
+			// Use the French name only when the admin kept the standard English name.
+			if ( isset( $fr[ $p->code ], $defaults[ $p->code ] ) && $defaults[ $p->code ] === $p->name ) {
+				return $fr[ $p->code ];
+			}
+		}
+		return $p->name;
+	}
+
+	public static function province_fr() {
+		return array(
+			'AB' => 'Alberta',
+			'BC' => 'Colombie-Britannique',
+			'MB' => 'Manitoba',
+			'NB' => 'Nouveau-Brunswick',
+			'NL' => 'Terre-Neuve-et-Labrador',
+			'NS' => 'Nouvelle-Écosse',
+			'NT' => 'Territoires du Nord-Ouest',
+			'NU' => 'Nunavut',
+			'ON' => 'Ontario',
+			'PE' => 'Île-du-Prince-Édouard',
+			'QC' => 'Québec',
+			'SK' => 'Saskatchewan',
+			'YT' => 'Yukon',
+		);
+	}
+
+	/** Local date/time in the language's style. */
+	public static function datetime( $utc, $lang = null ) {
+		if ( empty( $utc ) ) {
+			return '—';
+		}
+		$lang = $lang ? $lang : self::lang();
+		$ts   = strtotime( $utc . ' UTC' );
+		if ( 'fr' === $lang ) {
+			$months = array( '', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre' );
+			$d      = wp_date( 'j n Y G i', $ts );
+			list( $day, $mon, $yr, $h, $min ) = explode( ' ', $d );
+			return sprintf( '%s %s %s à %s h %s', $day, $months[ (int) $mon ], $yr, $h, $min );
+		}
+		return wp_date( 'F j, Y \a\t g:i a', $ts );
+	}
+
+	public static function num( $n, $lang = null, $dec = 0 ) {
+		$lang = $lang ? $lang : self::lang();
+		$n    = (float) $n;
+		if ( 0 === $dec && floor( $n ) != $n ) {
+			$dec = 2;
+		}
+		return 'fr' === $lang ? number_format( $n, $dec, ',', "\u{202F}" ) : number_format( $n, $dec, '.', ',' );
+	}
+
+	public static function pct( $n, $lang = null ) {
+		$lang = $lang ? $lang : self::lang();
+		return 'fr' === $lang ? self::num( $n, $lang, 1 ) . "\u{00A0}%" : self::num( $n, $lang, 1 ) . '%';
+	}
+
+	private static function strings() {
+		static $s = null;
+		if ( null !== $s ) {
+			return $s;
+		}
+		$s = array(
+			// Login.
+			'verify_title'   => array( 'en' => 'Verify your email to vote', 'fr' => 'Confirmez votre courriel pour voter' ),
+			'verify_intro'   => array( 'en' => 'Enter the email address registered for this meeting. We will send you a private link that signs you in to vote.', 'fr' => 'Entrez l’adresse courriel inscrite pour cette assemblée. Nous vous enverrons un lien privé qui vous permettra de voter.' ),
+			'email_label'    => array( 'en' => 'Email address', 'fr' => 'Adresse courriel' ),
+			'send_link'      => array( 'en' => 'Send my voting link', 'fr' => 'Envoyer mon lien de vote' ),
+			'voting_as'      => array( 'en' => 'Voting as %s', 'fr' => 'Vous votez en tant que %s' ),
+			'sign_out'       => array( 'en' => 'Sign out', 'fr' => 'Se déconnecter' ),
+			'not_found'      => array( 'en' => 'Voting is not available: meeting not found.', 'fr' => 'Le vote n’est pas disponible : assemblée introuvable.' ),
+			// Notices.
+			'msg_sent'       => array( 'en' => 'If that email address is on the voter list for this meeting, a private voting link has been sent to it. Check your inbox (and spam folder). The link expires in 30 minutes.', 'fr' => 'Si cette adresse figure sur la liste des votants de cette assemblée, un lien de vote privé y a été envoyé. Vérifiez votre boîte de réception (et vos courriels indésirables). Le lien expire dans 30 minutes.' ),
+			'msg_verified'   => array( 'en' => 'Your email has been verified. You can now vote.', 'fr' => 'Votre courriel a été confirmé. Vous pouvez maintenant voter.' ),
+			'msg_badlink'    => array( 'en' => 'That voting link is invalid or has expired. Please request a new one below.', 'fr' => 'Ce lien de vote est invalide ou a expiré. Veuillez en demander un nouveau ci-dessous.' ),
+			'msg_bademail'   => array( 'en' => 'Please enter a valid email address.', 'fr' => 'Veuillez entrer une adresse courriel valide.' ),
+			'msg_rate'       => array( 'en' => 'Too many requests. Please wait a few minutes and try again.', 'fr' => 'Trop de demandes. Veuillez patienter quelques minutes avant de réessayer.' ),
+			'msg_expired'    => array( 'en' => 'Your form expired. Please try again.', 'fr' => 'Votre formulaire a expiré. Veuillez réessayer.' ),
+			'msg_session'    => array( 'en' => 'Your voting session has expired. Please verify your email again.', 'fr' => 'Votre session de vote a expiré. Veuillez confirmer votre courriel de nouveau.' ),
+			'msg_voted'      => array( 'en' => 'Thank you — your vote has been received.', 'fr' => 'Merci — votre vote a été reçu.' ),
+			'msg_loggedout'  => array( 'en' => 'You have signed out.', 'fr' => 'Vous êtes déconnecté.' ),
+			'msg_closed'     => array( 'en' => 'This ballot is not open for voting.', 'fr' => 'Ce scrutin n’est pas ouvert au vote.' ),
+			'msg_invalid'    => array( 'en' => 'Invalid selection.', 'fr' => 'Sélection invalide.' ),
+			'msg_choose'     => array( 'en' => 'Please make a selection before submitting.', 'fr' => 'Veuillez faire un choix avant de soumettre.' ),
+			'msg_toomany'    => array( 'en' => 'You may select at most %d.', 'fr' => 'Vous pouvez choisir au plus %d.' ),
+			'msg_dupe'       => array( 'en' => 'Your vote on this ballot has already been received.', 'fr' => 'Votre vote sur ce scrutin a déjà été reçu.' ),
+			'msg_dupe_block' => array( 'en' => 'Your Branch’s block vote on this ballot has already been received.', 'fr' => 'Le vote en bloc de votre section sur ce scrutin a déjà été reçu.' ),
+			'msg_nobranch'   => array( 'en' => 'This ballot is voted by Provincial/Territorial Branches, and you are not registered as a delegate of a Branch. Please contact the meeting secretary.', 'fr' => 'Ce scrutin est voté par les sections provinciales et territoriales, et vous n’êtes pas inscrit comme délégué d’une section. Veuillez communiquer avec le secrétaire d’assemblée.' ),
+			'msg_noweight'   => array( 'en' => 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'fr' => 'Aucun droit de vote ne vous est attribué pour ce scrutin. Veuillez communiquer avec le secrétaire d’assemblée.' ),
+			'msg_error'      => array( 'en' => 'Your vote could not be recorded. Please try again.', 'fr' => 'Votre vote n’a pas pu être enregistré. Veuillez réessayer.' ),
+			// Ballots.
+			'none_open'      => array( 'en' => 'No ballots are open yet.', 'fr' => 'Aucun scrutin n’est encore ouvert.' ),
+			'auto_refresh'   => array( 'en' => 'This page refreshes automatically.', 'fr' => 'Cette page s’actualise automatiquement.' ),
+			'updates_wait'   => array( 'en' => 'There are updates on this page. They will appear after you submit your vote.', 'fr' => 'Cette page comporte des mises à jour. Elles s’afficheront après la soumission de votre vote.' ),
+			'secret'         => array( 'en' => 'Secret ballot', 'fr' => 'Scrutin secret' ),
+			'recorded'       => array( 'en' => 'Recorded vote', 'fr' => 'Vote consigné' ),
+			'select_one'     => array( 'en' => 'Select one', 'fr' => 'Choisissez une option' ),
+			'select_up_to'   => array( 'en' => 'Select up to %d', 'fr' => 'Choisissez jusqu’à %d' ),
+			'abstain_elec'   => array( 'en' => 'I abstain', 'fr' => 'Je m’abstiens' ),
+			'submit'         => array( 'en' => 'Submit vote', 'fr' => 'Soumettre mon vote' ),
+			'confirm'        => array( 'en' => 'Submit your vote? It cannot be changed afterwards.', 'fr' => 'Soumettre votre vote? Il ne pourra pas être modifié par la suite.' ),
+			'closes'         => array( 'en' => 'Voting closes %s', 'fr' => 'Le vote se termine le %s' ),
+			'received'       => array( 'en' => 'Your vote on this ballot has been received.', 'fr' => 'Votre vote sur ce scrutin a été reçu.' ),
+			'received_block' => array( 'en' => 'Your Branch’s block vote (%2$s for %1$s) has been received.', 'fr' => 'Le vote en bloc de votre section (%2$s pour %1$s) a été reçu.' ),
+			'cast_by_other'  => array( 'en' => '%1$s’s block (%2$s) has already been cast by %3$s.', 'fr' => 'Le bloc de %1$s (%2$s) a déjà été exprimé par %3$s.' ),
+			'n_votes'        => array( 'en' => '%s votes', 'fr' => '%s voix' ),
+			'one_vote'       => array( 'en' => '1 vote', 'fr' => '1 voix' ),
+			'another_del'    => array( 'en' => 'another delegate', 'fr' => 'un autre délégué' ),
+			'not_delegate'   => array( 'en' => 'This ballot is voted by Provincial/Territorial Branches. You are not registered as a delegate of a Branch, so you cannot vote on it.', 'fr' => 'Ce scrutin est voté par les sections provinciales et territoriales. Vous n’êtes pas inscrit comme délégué d’une section et ne pouvez donc pas y voter.' ),
+			'block_info'     => array( 'en' => 'You are voting for %1$s (Class %2$s Member): %3$s, cast as one block. The first delegate of your Branch to submit casts the whole block for the Branch.', 'fr' => 'Vous votez pour %1$s (membre de catégorie %2$s) : %3$s, exprimées en un seul bloc. Le premier délégué de votre section à soumettre son vote exprime tout le bloc pour la section.' ),
+			'closed_wait'    => array( 'en' => 'Voting on this ballot is closed.', 'fr' => 'Le vote sur ce scrutin est terminé.' ),
+			// Options.
+			'opt_for'        => array( 'en' => 'In favour', 'fr' => 'Pour' ),
+			'opt_against'    => array( 'en' => 'Opposed', 'fr' => 'Contre' ),
+			'opt_abstain'    => array( 'en' => 'Abstain', 'fr' => 'Abstention' ),
+			// Results.
+			'results'        => array( 'en' => 'Results', 'fr' => 'Résultats' ),
+			'all_received'   => array( 'en' => 'All votes have been received.', 'fr' => 'Tous les votes ont été reçus.' ),
+			'still_open'     => array( 'en' => 'Voting remains open until the Chair closes the ballot.', 'fr' => 'Le vote demeure ouvert jusqu’à ce que la présidence ferme le scrutin.' ),
+			'votes_col'      => array( 'en' => 'Votes', 'fr' => 'Voix' ),
+			'abstentions'    => array( 'en' => 'Abstentions: %s (not counted as votes cast)', 'fr' => 'Abstentions : %s (non comptées comme voix exprimées)' ),
+			'turnout_w'      => array( 'en' => '%1$s of %2$s Branches voted, casting %3$s of %4$s votes.', 'fr' => '%1$s sections sur %2$s ont voté, exprimant %3$s voix sur %4$s.' ),
+			'turnout_e'      => array( 'en' => '%1$s of %2$s eligible voters voted.', 'fr' => '%1$s votants admissibles sur %2$s ont voté.' ),
+			'rule_majority'  => array( 'en' => 'Required to carry: a majority of the votes cast.', 'fr' => 'Requis pour l’adoption : la majorité des voix exprimées.' ),
+			'rule_twothirds' => array( 'en' => 'Required to carry: at least two-thirds (2/3) of the votes cast (special resolution).', 'fr' => 'Requis pour l’adoption : au moins les deux tiers (2/3) des voix exprimées (résolution extraordinaire).' ),
+			'carried'        => array( 'en' => 'The motion is CARRIED.', 'fr' => 'La proposition est ADOPTÉE.' ),
+			'defeated'       => array( 'en' => 'The motion is DEFEATED.', 'fr' => 'La proposition est REJETÉE.' ),
+			'motion_detail'  => array( 'en' => '%1$s in favour (%2$s) and %3$s opposed (%4$s) of %5$s votes cast.', 'fr' => '%1$s pour (%2$s) et %3$s contre (%4$s), sur %5$s voix exprimées.' ),
+			'tie_defeated'   => array( 'en' => 'The vote is tied; a tied motion is defeated.', 'fr' => 'Le vote est à égalité; une proposition à égalité est rejetée.' ),
+			'no_votes'       => array( 'en' => 'No votes were cast.', 'fr' => 'Aucune voix n’a été exprimée.' ),
+			'elected_one'    => array( 'en' => 'The following candidate is declared ELECTED:', 'fr' => 'La personne candidate suivante est déclarée ÉLUE :' ),
+			'elected_many'   => array( 'en' => 'The following candidates are declared ELECTED:', 'fr' => 'Les personnes candidates suivantes sont déclarées ÉLUES :' ),
+			'elec_tie'       => array( 'en' => 'There is a tie for the final seat between: %s. The tie must be resolved in accordance with the by-laws.', 'fr' => 'Il y a égalité pour le dernier siège entre : %s. L’égalité doit être tranchée conformément aux règlements administratifs.' ),
+			'elec_none'      => array( 'en' => 'No candidate received any votes; no one is declared elected.', 'fr' => 'Aucune personne candidate n’a obtenu de voix; personne n’est déclaré élu.' ),
+			'question_win'   => array( 'en' => 'The option receiving the most votes is: %s.', 'fr' => 'L’option ayant obtenu le plus de voix est : %s.' ),
+			'question_tie'   => array( 'en' => 'The vote is tied between: %s.', 'fr' => 'Le vote est à égalité entre : %s.' ),
+			'provisional'    => array( 'en' => 'Result as declared on %s.', 'fr' => 'Résultat déclaré le %s.' ),
+			// Email.
+			'mail_subject'   => array( 'en' => 'Your voting link: %s', 'fr' => 'Votre lien de vote : %s' ),
+			'mail_hello'     => array( 'en' => 'Hello %s,', 'fr' => 'Bonjour %s,' ),
+			'mail_hello0'    => array( 'en' => 'Hello,', 'fr' => 'Bonjour,' ),
+			'mail_use'       => array( 'en' => 'Use the private link below to verify your email and vote in: %s', 'fr' => 'Utilisez le lien privé ci-dessous pour confirmer votre courriel et voter à : %s' ),
+			'mail_expires'   => array( 'en' => 'This link expires in %s hours. Do not forward it — anyone with this link can vote as you.', 'fr' => 'Ce lien expire dans %s heures. Ne le transférez pas : toute personne qui l’a en main peut voter à votre place.' ),
+			'mail_ignore'    => array( 'en' => 'If you did not request this, you can ignore this email.', 'fr' => 'Si vous n’avez pas fait cette demande, vous pouvez ignorer ce courriel.' ),
+		);
+		return $s;
+	}
+}

@@ -30,8 +30,8 @@ class FV_Records {
 			'Meeting'      => $meeting->title,
 			'Meeting type' => isset( $types[ $meeting->meeting_type ] ) ? $types[ $meeting->meeting_type ] : $meeting->meeting_type,
 			'Meeting date' => $meeting->meeting_date ? mysql2date( get_option( 'date_format' ), $meeting->meeting_date ) : '—',
-			'Ballot'       => $ballot->title,
-			'Ballot type'  => 'election' === $ballot->ballot_type ? sprintf( 'Election (select up to %d)', $ballot->max_choices ) : 'Motion / question',
+			'Ballot'       => $ballot->title . ( $ballot->title_fr ? "\n" . $ballot->title_fr : '' ),
+			'Ballot type'  => 'election' === $ballot->ballot_type ? sprintf( 'Election (%d seat(s))', $ballot->max_choices ) : ( 'motion' === $ballot->ballot_type ? ( 'two_thirds' === $ballot->pass_rule ? 'Motion — special resolution (two-thirds of votes cast required)' : 'Motion — ordinary resolution (majority of votes cast required)' ) : 'Question'),
 			'Weighting'    => $weighted ? 'Weighted by Member class — each Provincial/Territorial Branch casts its votes as one block' : 'Equal — one vote per voter',
 			'Vote type'    => 'secret' === $ballot->secrecy ? 'Secret ballot' : 'Recorded vote',
 			'Opened'       => FV_DB::local( $ballot->opened_at ),
@@ -39,32 +39,73 @@ class FV_Records {
 			'Finalized'    => FV_DB::local( $ballot->finalized_at ),
 		) );
 
-		if ( $ballot->description ) {
-			$pdf->space( 6 );
-			$pdf->font( true, 10 );
-			$pdf->paragraph( 'Text of the motion / ballot' );
-			$pdf->font( false, 10 );
-			$pdf->paragraph( wp_strip_all_tags( $ballot->description ) );
+		foreach ( array( 'en' => array( 'description', 'Text of the motion / ballot' ), 'fr' => array( 'description_fr', 'Texte de la proposition / du scrutin' ) ) as $l => $f ) {
+			$text = isset( $ballot->{$f[0]} ) ? trim( wp_strip_all_tags( (string) $ballot->{$f[0]} ) ) : '';
+			if ( '' !== $text ) {
+				$pdf->space( 6 );
+				$pdf->font( true, 10 );
+				$pdf->paragraph( $f[1] );
+				$pdf->font( false, 10 );
+				$pdf->paragraph( $text );
+			}
 		}
 
 		// Results.
 		$pdf->space( 10 );
 		$pdf->heading( 'Results', 13 );
-		$base = $weighted ? (float) $results['weight_cast'] : (float) $results['ballots'];
+		$an   = FV_Results::analyse( $ballot, $meeting );
+		$bil  = function ( $i ) use ( $ballot ) {
+			$en = FV_I18n::option( $ballot, $i, 'en' );
+			$fr = FV_I18n::option( $ballot, $i, 'fr' );
+			return $en === $fr ? $en : $en . ' / ' . $fr;
+		};
 		$rows = array();
-		foreach ( $results['options'] as $o ) {
-			$val    = $weighted ? (float) $o['weight'] : (float) $o['count'];
-			$row    = array( $o['label'], number_format( $o['count'] ) );
+		foreach ( $an['bars'] as $bar ) {
+			$o      = $results['options'][ $bar['i'] ];
+			$row    = array( $bil( $bar['i'] ), number_format( $o['count'] ) );
 			if ( $weighted ) {
 				$row[] = FV_Weights::fmt( $o['weight'] );
 			}
-			$row[]  = $base > 0 ? number_format( 100 * $val / $base, 2 ) . '%' : '—';
+			$row[]  = number_format( $bar['pct'], 2 ) . '%';
 			$rows[] = $row;
 		}
+		if ( 'motion' === $ballot->ballot_type ) {
+			$o   = $results['options'][2];
+			$row = array( $bil( 2 ) . ' (not counted / non comptées)', number_format( $o['count'] ) );
+			if ( $weighted ) {
+				$row[] = FV_Weights::fmt( $o['weight'] );
+			}
+			$row[]  = '—';
+			$rows[] = $row;
+		} elseif ( ! empty( $results['abstentions']['count'] ) ) {
+			$row = array( 'Abstain / Abstention', number_format( $results['abstentions']['count'] ) );
+			if ( $weighted ) {
+				$row[] = FV_Weights::fmt( $results['abstentions']['weight'] );
+			}
+			$row[]  = '—';
+			$rows[] = $row;
+		}
+		$pct_head = 'motion' === $ballot->ballot_type ? '% of votes cast' : ( $weighted ? '% of votes' : '% of ballots' );
 		if ( $weighted ) {
-			$pdf->table( array( 'Option', 'Branches', 'Votes', '% of votes cast' ), $rows, array( 0.46, 0.14, 0.2, 0.2 ), array( 'L', 'R', 'R', 'R' ) );
+			$pdf->table( array( 'Option', 'Branches', 'Votes', $pct_head ), $rows, array( 0.46, 0.14, 0.2, 0.2 ), array( 'L', 'R', 'R', 'R' ) );
 		} else {
-			$pdf->table( array( 'Option', 'Votes', '% of ballots cast' ), $rows, array( 0.6, 0.2, 0.2 ), array( 'L', 'R', 'R' ) );
+			$pdf->table( array( 'Option', 'Votes', $pct_head ), $rows, array( 0.6, 0.2, 0.2 ), array( 'L', 'R', 'R' ) );
+		}
+
+		// Formal declaration in both languages.
+		$pdf->heading( 'Declaration of result / Déclaration du résultat', 12 );
+		foreach ( array( 'en', 'fr' ) as $l ) {
+			$d = FV_Results::declaration( $ballot, $an, $l );
+			$pdf->font( true, 11 );
+			$pdf->paragraph( $d['headline'] );
+			$pdf->font( false, 10 );
+			foreach ( $d['names'] as $n ) {
+				$pdf->paragraph( '•  ' . $n, 12 );
+			}
+			foreach ( $d['lines'] as $line ) {
+				$pdf->paragraph( $line );
+			}
+			$pdf->space( 6 );
 		}
 
 		$eligible_w = FV_Weights::eligible_total( $ballot, $meeting );
@@ -103,9 +144,9 @@ class FV_Records {
 		$labels = function ( $json ) use ( $ballot ) {
 			$out = array();
 			foreach ( (array) json_decode( $json, true ) as $c ) {
-				$out[] = isset( $ballot->options[ $c ] ) ? $ballot->options[ $c ] : '#' . $c;
+				$out[] = FV_I18n::option( $ballot, $c, 'en' );
 			}
-			return implode( '; ', $out );
+			return $out ? implode( '; ', $out ) : 'Abstain';
 		};
 
 		if ( 'secret' === $ballot->secrecy ) {

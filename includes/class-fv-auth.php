@@ -93,20 +93,23 @@ class FV_Auth {
 		$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$hours = round( $ttl / 3600, 1 );
 
-		$subject = $is_invite
-			/* translators: 1: site name 2: meeting title */
-			? sprintf( __( '[%1$s] Your voting link for %2$s', 'formal-voting' ), $site, $meeting->title )
-			/* translators: 1: site name 2: meeting title */
-			: sprintf( __( '[%1$s] Your sign-in link to vote: %2$s', 'formal-voting' ), $site, $meeting->title );
-
-		$greeting = $voter->name ? sprintf( __( 'Hello %s,', 'formal-voting' ), $voter->name ) : __( 'Hello,', 'formal-voting' );
-		$body     = $greeting . "\n\n"
-			/* translators: %s: meeting title */
-			. sprintf( __( 'Use the private link below to verify your email and vote in: %s', 'formal-voting' ), $meeting->title ) . "\n\n"
-			. $url . "\n\n"
-			/* translators: %s: hours */
-			. sprintf( __( 'This link expires in %s hours. Do not forward it — anyone with this link can vote as you.', 'formal-voting' ), $hours ) . "\n\n"
-			. __( 'If you did not request this, you can ignore this email.', 'formal-voting' ) . "\n";
+		// Bilingual email: the voter's current page language first, then the other.
+		$first = FV_I18n::lang();
+		$order = 'fr' === $first ? array( 'fr', 'en' ) : array( 'en', 'fr' );
+		$subject = sprintf( '[%s] %s / %s', $site,
+			FV_I18n::in( $order[0], 'mail_subject', FV_I18n::meeting_title( $meeting, $order[0] ) ),
+			FV_I18n::in( $order[1], 'mail_subject', FV_I18n::meeting_title( $meeting, $order[1] ) ) );
+		$body = '';
+		foreach ( $order as $k => $l ) {
+			if ( $k ) {
+				$body .= "\n----------------------------------------\n\n";
+			}
+			$body .= ( $voter->name ? FV_I18n::in( $l, 'mail_hello', $voter->name ) : FV_I18n::in( $l, 'mail_hello0' ) ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_use', FV_I18n::meeting_title( $meeting, $l ) ) . "\n\n"
+				. add_query_arg( 'fv_lang', $l, $url ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_expires', FV_I18n::num( $hours, $l ) ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_ignore' ) . "\n";
+		}
 
 		$body = apply_filters( 'fv_link_email_body', $body, $voter, $meeting, $url, $is_invite );
 		$sent = wp_mail( $voter->email, $subject, $body );

@@ -20,49 +20,50 @@ class FV_Voting {
 	}
 
 	/** Validate submitted option indexes. Returns sorted int array or WP_Error. */
-	public static function validate_choices( $ballot, $raw ) {
+	public static function validate_choices( $ballot, $raw, $abstain = false ) {
+		// Elections offer an explicit "I abstain", stored as an empty choice list.
+		if ( $abstain && 'election' === $ballot->ballot_type ) {
+			return array();
+		}
 		$raw = is_array( $raw ) ? $raw : ( '' === $raw || null === $raw ? array() : array( $raw ) );
 		$choices = array();
 		foreach ( $raw as $c ) {
 			if ( ! is_numeric( $c ) ) {
-				return new WP_Error( 'fv_choice', __( 'Invalid selection.', 'formal-voting' ) );
+				return new WP_Error( 'fv_invalid', 'Invalid selection.' );
 			}
 			$c = (int) $c;
 			if ( ! array_key_exists( $c, $ballot->options ) ) {
-				return new WP_Error( 'fv_choice', __( 'Invalid selection.', 'formal-voting' ) );
+				return new WP_Error( 'fv_invalid', 'Invalid selection.' );
 			}
 			$choices[ $c ] = $c;
 		}
 		$choices = array_values( $choices );
 		sort( $choices );
 		if ( count( $choices ) < 1 ) {
-			return new WP_Error( 'fv_choice', __( 'Please make a selection before submitting.', 'formal-voting' ) );
+			return new WP_Error( 'fv_choose', 'Please make a selection before submitting.' );
 		}
 		if ( count( $choices ) > $ballot->max_choices ) {
-			/* translators: %d: number */
-			return new WP_Error( 'fv_choice', sprintf( _n( 'You may select at most %d option.', 'You may select at most %d options.', $ballot->max_choices, 'formal-voting' ), $ballot->max_choices ) );
+			return new WP_Error( 'fv_toomany', sprintf( 'You may select at most %d.', $ballot->max_choices ) );
 		}
 		return $choices;
 	}
 
-	public static function cast( $ballot, $voter, $meeting, $raw_choices ) {
+	public static function cast( $ballot, $voter, $meeting, $raw_choices, $abstain = false ) {
 		global $wpdb;
 
 		if ( (int) $ballot->meeting_id !== (int) $voter->meeting_id ) {
-			return new WP_Error( 'fv_scope', __( 'You are not eligible for this ballot.', 'formal-voting' ) );
+			return new WP_Error( 'fv_invalid', 'Not eligible for this ballot.' );
 		}
 		if ( ! self::is_accepting( $ballot ) ) {
-			return new WP_Error( 'fv_closed', __( 'This ballot is not open for voting.', 'formal-voting' ) );
+			return new WP_Error( 'fv_closed', 'Ballot not open.' );
 		}
-		$choices = self::validate_choices( $ballot, $raw_choices );
+		$choices = self::validate_choices( $ballot, $raw_choices, $abstain );
 		if ( is_wp_error( $choices ) ) {
 			return $choices;
 		}
 		$weight = FV_Weights::for_voter( $voter, $ballot, $meeting );
 		if ( $weight <= 0 ) {
-			return new WP_Error( 'fv_weight', FV_Weights::is_block( $ballot )
-				? __( 'This ballot is voted by Provincial/Territorial Branches, and you are not registered as a delegate of a Branch. Please contact the meeting secretary.', 'formal-voting' )
-				: __( 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'formal-voting' ) );
+			return new WP_Error( FV_Weights::is_block( $ballot ) ? 'fv_nobranch' : 'fv_noweight', 'No voting weight.' );
 		}
 
 		$now = FV_DB::now();
@@ -82,9 +83,7 @@ class FV_Voting {
 
 		if ( ! $ok ) {
 			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'fv_dupe', FV_Weights::is_block( $ballot )
-				? __( "Your Branch's block vote on this ballot has already been received.", 'formal-voting' )
-				: __( 'Your vote on this ballot has already been received.', 'formal-voting' ) );
+			return new WP_Error( FV_Weights::is_block( $ballot ) ? 'fv_dupe_block' : 'fv_dupe', 'Already voted.' );
 		}
 
 		if ( 'secret' === $ballot->secrecy ) {
@@ -107,7 +106,7 @@ class FV_Voting {
 
 		if ( ! $ok ) {
 			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'fv_db', __( 'Your vote could not be saved. Please try again.', 'formal-voting' ) );
+			return new WP_Error( 'fv_error', 'Vote could not be saved.' );
 		}
 		$wpdb->query( 'COMMIT' );
 
@@ -132,10 +131,16 @@ class FV_Voting {
 			$opts[ $i ] = array( 'label' => $label, 'count' => 0, 'weight' => 0.0 );
 		}
 		$weight_cast = 0.0;
+		$abst        = array( 'count' => 0, 'weight' => 0.0 );
 		foreach ( $rows as $r ) {
 			$w            = (float) $r->weight;
 			$weight_cast += $w;
-			foreach ( (array) json_decode( $r->choices, true ) as $c ) {
+			$picked       = (array) json_decode( $r->choices, true );
+			if ( ! $picked ) {
+				$abst['count']++;
+				$abst['weight'] += $w;
+			}
+			foreach ( $picked as $c ) {
 				if ( isset( $opts[ $c ] ) ) {
 					$opts[ $c ]['count']++;
 					$opts[ $c ]['weight'] += $w;
@@ -146,6 +151,7 @@ class FV_Voting {
 			'options'     => array_values( $opts ),
 			'ballots'     => count( $rows ),
 			'weight_cast' => round( $weight_cast, 4 ),
+			'abstentions' => $abst,
 			'computed_at' => FV_DB::now(),
 		);
 	}

@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 2.0.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -13,7 +13,7 @@ Online voting for annual general meetings, board meetings and committee meetings
 3. Formal Voting > Add meeting. Choose the page you created as the "Voting page".
 4. Put the shortcode shown on the meeting screen on that page, for example:
        [formal_voting meeting="1"]
-   Add  show_results="yes"  if signed-in voters should see results once a ballot is finalized.
+   Add  show_results="no"  to keep result charts off the voter page.
 5. Enter each Branch's paid registered Registrants (only needed for weighted ballots).
 6. Import the voter roll as CSV:  email, name, province
 7. Add ballots, then "Send links" to email every voter a private voting link.
@@ -41,7 +41,25 @@ Record keeping
   stamp. Finalizing tallies the results, permanently deletes every individual ballot, and
   produces a PDF of the totals plus the list of who participated (never how).
 
-Results are not visible to anyone, administrators included, until a ballot is closed.
+Results are not visible to anyone, administrators included, until every eligible vote has been
+received or the ballot is closed. Then a chart and a formal declaration appear on every voter's
+screen (within about 2 seconds) and on the admin Results screen, in English and French.
+
+Ballot types
+* Motion: In favour / Opposed / Abstain. Carried by a majority of the votes cast (ordinary
+  resolution) or at least two-thirds of the votes cast (special resolution). Abstentions are not
+  votes cast; a tie is defeated.
+* Election: up to N seats; the candidates with the most votes are elected; voters may abstain;
+  a tie for the last seat is flagged for resolution under the by-laws.
+* Question: one of several options; the option with the most votes wins.
+
+Live updates: voter pages and the admin Results/Turnout screens check for changes every 2 seconds
+(paused while the browser tab is hidden). A voter who is part-way through choosing is not
+interrupted; they see a notice and the page updates after they submit.
+
+English / French: the voting page has an English | Français toggle (remembered per browser).
+Fill in the French title, motion text and options on each ballot; blank French fields fall back
+to English.
 
 == How voters are verified ==
 

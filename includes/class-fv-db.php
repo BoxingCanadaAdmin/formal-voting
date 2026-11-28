@@ -58,6 +58,16 @@ class FV_DB {
 		if ( ! is_array( $b->options ) ) {
 			$b->options = array();
 		}
+		$b->options_fr = isset( $b->options_fr ) && $b->options_fr ? json_decode( $b->options_fr, true ) : array();
+		if ( ! is_array( $b->options_fr ) ) {
+			$b->options_fr = array();
+		}
+		if ( 'motion' === $b->ballot_type ) {
+			// Motions always offer In favour / Opposed / Abstain (bilingual labels are built in).
+			$b->options     = array( 'In favour', 'Opposed', 'Abstain' );
+			$b->options_fr  = array( 'Pour', 'Contre', 'Abstention' );
+			$b->max_choices = 1;
+		}
 		$b->results     = $b->results ? json_decode( $b->results, true ) : null;
 		$b->max_choices = max( 1, (int) $b->max_choices );
 		return $b;

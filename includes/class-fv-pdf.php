@@ -34,7 +34,7 @@ class FV_PDF {
 	/* -------- text helpers -------- */
 
 	private function enc( $s ) {
-		$s = (string) $s;
+		$s = str_replace( array( "\u{202F}", "\u{00A0}", "\u{2019}" ), array( ' ', ' ', "'" ), (string) $s );
 		$out = function_exists( 'mb_convert_encoding' ) ? @mb_convert_encoding( $s, 'Windows-1252', 'UTF-8' ) : false;
 		if ( false === $out && function_exists( 'iconv' ) ) {
 			$out = @iconv( 'UTF-8', 'Windows-1252//TRANSLIT', $s );
@@ -56,7 +56,13 @@ class FV_PDF {
 		$len = strlen( $enc );
 		for ( $i = 0; $i < $len; $i++ ) {
 			$o  = ord( $enc[ $i ] );
-			$w += ( $o >= 32 && $o <= 126 ) ? $tbl[ $o - 32 ] : 556;
+			if ( $o >= 32 && $o <= 126 ) {
+				$w += $tbl[ $o - 32 ];
+			} else {
+				// A few common WinAnsi glyphs that are not 556 wide: bullet, en dash, em dash, quotes.
+				$extra = array( 0x95 => 350, 0x96 => 556, 0x97 => 1000, 0x91 => 222, 0x92 => 222, 0x93 => 333, 0x94 => 333, 0xA0 => 278 );
+				$w    += isset( $extra[ $o ] ) ? $extra[ $o ] : 556;
+			}
 		}
 		return $w * $this->size / 1000;
 	}
