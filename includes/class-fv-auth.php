@@ -111,7 +111,7 @@ class FV_Auth {
 		$body = apply_filters( 'fv_link_email_body', $body, $voter, $meeting, $url, $is_invite );
 		$sent = wp_mail( $voter->email, $subject, $body );
 
-		if ( $is_invite && $sent ) {
+		if ( $sent ) { // Shown as "Last link sent" on the voter list.
 			global $wpdb;
 			$wpdb->update( FV_DB::t( 'voters' ), array( 'invited_at' => FV_DB::now() ), array( 'id' => $voter->id ) );
 		}

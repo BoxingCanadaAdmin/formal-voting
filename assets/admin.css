@@ -21,3 +21,4 @@
 .fv-admin .fv-matrix td.fv-no{color:#8c8f94;text-align:center}
 .fv-admin .fv-matrix th:nth-child(n+3){text-align:center}
 .fv-admin .fv-prov tr.fv-muted td{opacity:.55}
+.fv-admin .fv-actions button[disabled]{color:#a7aaad!important;cursor:not-allowed}
