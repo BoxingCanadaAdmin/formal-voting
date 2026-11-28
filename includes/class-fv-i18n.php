@@ -40,7 +40,9 @@ class FV_I18n {
 
 	/** Remember an explicit choice from the toggle. */
 	public static function persist_choice() {
-		if ( isset( $_GET['fv_lang'] ) && ! headers_sent() ) {
+		static $done = false;
+		if ( ! $done && isset( $_GET['fv_lang'] ) && ! headers_sent() ) {
+			$done = true;
 			setcookie( self::COOKIE, self::lang(), array(
 				'expires'  => time() + YEAR_IN_SECONDS,
 				'path'     => COOKIEPATH ? COOKIEPATH : '/',
@@ -187,6 +189,11 @@ class FV_I18n {
 			'msg_noweight'   => array( 'en' => 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'fr' => 'Aucun droit de vote ne vous est attribué pour ce scrutin. Veuillez communiquer avec le secrétaire d’assemblée.' ),
 			'msg_error'      => array( 'en' => 'Your vote could not be recorded. Please try again.', 'fr' => 'Votre vote n’a pas pu être enregistré. Veuillez réessayer.' ),
 			// Ballots.
+			'badge_open'     => array( 'en' => 'Voting open', 'fr' => 'Vote en cours' ),
+			'badge_todo'     => array( 'en' => 'Your vote is needed', 'fr' => 'Votre vote est requis' ),
+			'badge_closed'   => array( 'en' => 'Voting closed', 'fr' => 'Vote terminé' ),
+			'badge_final'    => array( 'en' => 'Final', 'fr' => 'Final' ),
+			'show_details'   => array( 'en' => 'Show details', 'fr' => 'Afficher les détails' ),
 			'none_open'      => array( 'en' => 'No ballots are open yet.', 'fr' => 'Aucun scrutin n’est encore ouvert.' ),
 			'auto_refresh'   => array( 'en' => 'This page refreshes automatically.', 'fr' => 'Cette page s’actualise automatiquement.' ),
 			'updates_wait'   => array( 'en' => 'There are updates on this page. They will appear after you submit your vote.', 'fr' => 'Cette page comporte des mises à jour. Elles s’afficheront après la soumission de votre vote.' ),

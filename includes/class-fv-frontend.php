@@ -14,6 +14,93 @@ class FV_Frontend {
 		add_action( 'template_redirect', array( __CLASS__, 'handle' ), 1 );
 		add_action( 'wp_ajax_fv_status', array( __CLASS__, 'ajax_status' ) );
 		add_action( 'wp_ajax_nopriv_fv_status', array( __CLASS__, 'ajax_status' ) );
+
+		// Keep voting pages out of site navigation and search engines.
+		add_filter( 'wp_get_nav_menu_items', array( __CLASS__, 'hide_from_menus' ), 20 );
+		add_filter( 'wp_list_pages_excludes', array( __CLASS__, 'exclude_ids' ) );
+		add_filter( 'wp_page_menu_args', array( __CLASS__, 'page_menu_args' ) );
+		add_filter( 'get_pages', array( __CLASS__, 'hide_from_page_lists' ), 20 );
+		add_filter( 'wp_robots', array( __CLASS__, 'noindex' ) );
+
+		// Show the meeting's French title as the page heading when French is selected.
+		add_filter( 'the_title', array( __CLASS__, 'page_title' ), 10, 2 );
+		add_filter( 'document_title_parts', array( __CLASS__, 'document_title' ) );
+	}
+
+	private static function hide_pages() {
+		return (bool) apply_filters( 'fv_hide_vote_pages_from_menus', true );
+	}
+
+	public static function hide_from_menus( $items ) {
+		if ( is_admin() || ! self::hide_pages() ) {
+			return $items;
+		}
+		$ids = FV_DB::vote_page_ids();
+		return array_values( array_filter( (array) $items, function ( $i ) use ( $ids ) {
+			return ! ( isset( $i->object, $i->object_id ) && 'page' === $i->object && in_array( (int) $i->object_id, $ids, true ) );
+		} ) );
+	}
+
+	public static function exclude_ids( $exclude ) {
+		return self::hide_pages() ? array_merge( (array) $exclude, FV_DB::vote_page_ids() ) : $exclude;
+	}
+
+	public static function page_menu_args( $args ) {
+		if ( self::hide_pages() && FV_DB::vote_page_ids() ) {
+			$args['exclude'] = trim( ( isset( $args['exclude'] ) ? $args['exclude'] . ',' : '' ) . implode( ',', FV_DB::vote_page_ids() ), ',' );
+		}
+		return $args;
+	}
+
+	/** Block themes build their menu from a page list; leave admin screens untouched. */
+	public static function hide_from_page_lists( $pages ) {
+		if ( is_admin() || wp_doing_ajax() || ! self::hide_pages() || ! is_array( $pages ) ) {
+			return $pages;
+		}
+		$ids = FV_DB::vote_page_ids();
+		return array_values( array_filter( $pages, function ( $p ) use ( $ids ) {
+			return ! ( is_object( $p ) && in_array( (int) $p->ID, $ids, true ) );
+		} ) );
+	}
+
+	public static function noindex( $robots ) {
+		if ( is_page() && in_array( (int) get_queried_object_id(), FV_DB::vote_page_ids(), true ) ) {
+			$robots['noindex']  = true;
+			$robots['nofollow'] = true;
+		}
+		return $robots;
+	}
+
+	private static function current_meeting_page() {
+		if ( is_admin() || ! is_page() ) {
+			return null;
+		}
+		$id = (int) get_queried_object_id();
+		return in_array( $id, FV_DB::vote_page_ids(), true ) ? FV_DB::meeting_for_page( $id ) : null;
+	}
+
+	/** Set when the theme has already printed the meeting title as the page heading. */
+	private static $title_shown = false;
+
+	/** The voting page's heading shows the meeting title in the voter's language. */
+	public static function page_title( $title, $post_id = 0 ) {
+		if ( ! in_the_loop() || (int) $post_id !== (int) get_queried_object_id() || did_action( 'fv_rendering' ) ) {
+			return $title;
+		}
+		$m = self::current_meeting_page();
+		if ( ! $m ) {
+			return $title;
+		}
+		self::$title_shown = true;
+		return FV_I18n::meeting_title( $m );
+	}
+
+	public static function document_title( $parts ) {
+		$m = self::current_meeting_page();
+		if ( $m ) {
+			$parts['title'] = FV_I18n::meeting_title( $m );
+		}
+		return $parts;
 	}
 
 	private static function page_url() {
@@ -49,7 +136,7 @@ class FV_Frontend {
 		(function(){
 			var sig=<?php echo wp_json_encode( $sig ); ?>, url=<?php echo wp_json_encode( $url ); ?>, busy=false, pending=false;
 			function filling(){ return !!document.querySelector('.fv-vote input:checked'); }
-			function reload(){ var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.searchParams.delete('fv_lang'); u.hash=''; window.location.replace(u.toString()); }
+			function reload(){ var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.hash=''; window.location.replace(u.toString()); }
 			function tick(){
 				if(busy || document.hidden){ return; }
 				busy=true;
@@ -69,14 +156,16 @@ class FV_Frontend {
 	}
 
 	public static function handle() {
+		// Remember an explicit language choice on any page (works with page builders and blocks).
+		FV_I18n::persist_choice();
 		$post = get_queried_object();
-		if ( $post instanceof WP_Post && has_shortcode( $post->post_content, 'formal_voting' ) ) {
+		$is_vote_page = $post instanceof WP_Post && ( has_shortcode( $post->post_content, 'formal_voting' ) || in_array( (int) $post->ID, FV_DB::vote_page_ids(), true ) );
+		if ( $is_vote_page ) {
 			// Personalised, session-dependent page: never serve from cache.
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 				define( 'DONOTCACHEPAGE', true );
 			}
 			nocache_headers();
-			FV_I18n::persist_choice();
 		}
 
 		// Magic link click.
@@ -194,7 +283,9 @@ class FV_Frontend {
 
 		ob_start();
 		echo '<div id="fv" class="fv" lang="' . esc_attr( FV_I18n::lang() ) . '">';
-		echo '<div class="fv-top"><h2 class="fv-title">' . esc_html( FV_I18n::meeting_title( $meeting ) ) . '</h2>' . self::lang_toggle() . '</div>'; // phpcs:ignore -- escaped in lang_toggle().
+		// Skip our own heading when the theme already shows the meeting title as the page heading.
+		$heading = self::$title_shown ? '<span></span>' : '<h2 class="fv-title">' . esc_html( FV_I18n::meeting_title( $meeting ) ) . '</h2>';
+		echo '<div class="fv-top">' . $heading . self::lang_toggle() . '</div>'; // phpcs:ignore -- escaped above / in lang_toggle().
 		if ( $msg ) {
 			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $msg[0] ), esc_html( $msg[1] ) );
 		}
@@ -250,16 +341,51 @@ class FV_Frontend {
 			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}
 
-		foreach ( $ballots as $b ) {
+		// Open ballots first, then closed, then finalized (each group keeps the admin's order).
+		$rank = array( 'open' => 0, 'closed' => 1, 'finalized' => 2 );
+		$ballots = array_values( $ballots );
+		$order   = array_keys( $ballots );
+		usort( $order, function ( $x, $y ) use ( $ballots, $rank ) {
+			$rx = $rank[ $ballots[ $x ]->status ] ?? 1;
+			$ry = $rank[ $ballots[ $y ]->status ] ?? 1;
+			return $rx === $ry ? $x - $y : $rx - $ry;
+		} );
+
+		foreach ( $order as $k ) {
+			$b         = $ballots[ $k ];
 			$is_block  = FV_Weights::is_block( $b );
 			$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
 			$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
 			$accepting = FV_Voting::is_accepting( $b );
 			$desc      = FV_I18n::ballot_desc( $b );
+			$can_vote  = $accepting && ! $cast && ! ( $is_block && ! $branch );
+			$final     = 'finalized' === $b->status;
+			$results   = $show_results && FV_Results::available( $b, $meeting );
 
-			echo '<div class="fv-card fv-ballot">';
-			echo '<div class="fv-ballot-head"><h3>' . esc_html( FV_I18n::ballot_title( $b ) ) . '</h3>';
-			echo '<span class="fv-tag">' . esc_html( FV_I18n::t( 'secret' === $b->secrecy ? 'secret' : 'recorded' ) ) . '</span></div>';
+			if ( $accepting ) {
+				$badge = '<span class="fv-badge fv-badge-open"><span class="fv-dot" aria-hidden="true"></span>' . esc_html( FV_I18n::t( $can_vote ? 'badge_todo' : 'badge_open' ) ) . '</span>';
+			} elseif ( $final ) {
+				$badge = '<span class="fv-badge fv-badge-final">' . esc_html( FV_I18n::t( 'badge_final' ) ) . '</span>';
+			} else {
+				$badge = '<span class="fv-badge fv-badge-closed">' . esc_html( FV_I18n::t( 'badge_closed' ) ) . '</span>';
+			}
+			$tag   = '<span class="fv-tag">' . esc_html( FV_I18n::t( 'secret' === $b->secrecy ? 'secret' : 'recorded' ) ) . '</span>';
+			$title = '<h3>' . esc_html( FV_I18n::ballot_title( $b ) ) . '</h3>';
+
+			if ( $final ) {
+				// Finalized: compact one-line summary with the outcome; details on demand.
+				$outcome = '';
+				if ( $results ) {
+					$d       = FV_Results::declaration( $b, FV_Results::analyse( $b, $meeting ), FV_I18n::lang() );
+					$state   = null === $d['success'] ? 'neutral' : ( $d['success'] ? 'success' : 'fail' );
+					$outcome = '<span class="fv-outcome fv-outcome-' . $state . '">' . esc_html( $d['headline'] ) . ( $d['names'] ? ' ' . esc_html( implode( ', ', $d['names'] ) ) : '' ) . '</span>';
+				}
+				echo '<details class="fv-card fv-ballot fv-ballot-final"><summary><span class="fv-sum-main">' . $title . $outcome . '</span><span class="fv-sum-side">' . $badge . '<span class="fv-more">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- parts escaped above.
+			} else {
+				echo '<div class="fv-card fv-ballot' . ( $accepting ? ' fv-ballot-open' : ' fv-ballot-closed' ) . ( $can_vote ? ' fv-ballot-todo' : '' ) . '">';
+				echo '<div class="fv-ballot-head">' . $title . '<span class="fv-head-badges">' . $badge . $tag . '</span></div>'; // phpcs:ignore -- escaped above.
+			}
+
 			if ( $desc ) {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
 			}
@@ -273,14 +399,14 @@ class FV_Frontend {
 				echo '<p class="fv-done">&#10003; ' . esc_html( FV_I18n::t( 'cast_by_other', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : FV_I18n::t( 'another_del' ) ) ) . '</p>';
 			} elseif ( $accepting ) {
 				self::render_form( $b, $meeting, $voter, $branch );
-			} else {
+			} elseif ( ! $final ) {
 				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'closed_wait' ) ) . '</p>';
 			}
 
-			if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+			if ( $results ) {
 				echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
 			}
-			echo '</div>';
+			echo $final ? '</div></details>' : '</div>';
 		}
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
 	}

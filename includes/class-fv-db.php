@@ -139,6 +139,22 @@ class FV_DB {
 		) );
 	}
 
+	/** IDs of pages chosen as voting pages in any meeting. */
+	public static function vote_page_ids() {
+		static $ids = null;
+		if ( null === $ids ) {
+			global $wpdb;
+			$ids = array_values( array_filter( array_map( 'intval', (array) $wpdb->get_col( 'SELECT DISTINCT vote_page_id FROM ' . self::t( 'meetings' ) . ' WHERE vote_page_id IS NOT NULL' ) ) ) );
+		}
+		return $ids;
+	}
+
+	/** Meeting whose voting page is $page_id (most recent first), or null. */
+	public static function meeting_for_page( $page_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'meetings' ) . ' WHERE vote_page_id = %d ORDER BY id DESC LIMIT 1', $page_id ) );
+	}
+
 	public static function meeting_types() {
 		return array(
 			'agm'       => __( 'Annual General Meeting', 'formal-voting' ),

@@ -240,7 +240,7 @@ class FV_Admin {
 		}
 		foreach ( $ballots as $b ) {
 			$n = FV_Voting::participation_count( $b->id );
-			echo '<tr><td><strong>' . esc_html( $b->title ) . '</strong><br><span class="description">' . esc_html( 'election' === $b->ballot_type ? sprintf( __( 'Election · %d seat(s)', 'formal-voting' ), $b->max_choices ) : ( 'motion' === $b->ballot_type ? ( 'two_thirds' === $b->pass_rule ? __( 'Motion · 2/3 required', 'formal-voting' ) : __( 'Motion · majority', 'formal-voting' ) ) : __( 'Question', 'formal-voting' ) ) ) . ( $b->title_fr ? '' : ' · ' . __( 'French title missing', 'formal-voting' ) ) . '</span></td>';
+			echo '<tr><td><strong>' . esc_html( $b->title ) . '</strong>' . ( $b->title_fr ? '<br><span lang="fr">' . esc_html( $b->title_fr ) . '</span>' : '' ) . '<br><span class="description">' . esc_html( 'election' === $b->ballot_type ? sprintf( __( 'Election · %d seat(s)', 'formal-voting' ), $b->max_choices ) : ( 'motion' === $b->ballot_type ? ( 'two_thirds' === $b->pass_rule ? __( 'Motion · 2/3 required', 'formal-voting' ) : __( 'Motion · majority', 'formal-voting' ) ) : __( 'Question', 'formal-voting' ) ) ) . ( $b->title_fr ? '' : ' · ' . __( 'French title missing', 'formal-voting' ) ) . '</span></td>';
 			echo '<td>' . self::status_badge( $b->status ); // phpcs:ignore
 			if ( 'open' === $b->status && $b->closes_at ) {
 				echo '<br><span class="description">' . esc_html( sprintf( __( 'closes %s', 'formal-voting' ), FV_DB::local( $b->closes_at ) ) ) . '</span>';
