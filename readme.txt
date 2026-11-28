@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.

@@ -6,7 +6,7 @@ A WordPress plugin for secure online voting at annual general meetings, board me
 - **Equal or weighted votes** – each ballot counts one vote per voter, or uses Member-class block votes: each Provincial/Territorial Branch gets 5 votes (Class A, 1,500+ Registrants), 3 votes (Class B, 300–1,499) or 1 vote (Class C, under 300), cast as one block by the first of its delegates to vote.
 - **Recorded votes** – finalizing produces an official PDF record with results and every individual vote.
 - **Secret ballots** – votes are stored with no link to the voter; finalizing tallies them and permanently destroys every individual ballot, keeping only totals and who participated.
-- **Voter management** – edit a voter's name, email or Branch, resend their voting link, or remove them from the roll.
+- **Voter management** – edit a voter's name, email or Branch, resend their voting link, remove them from the roll, or export the roll as CSV.
 - **Turnout view** – a live voter-by-ballot grid showing who has voted (never how), with CSV export.
 
 ## Install

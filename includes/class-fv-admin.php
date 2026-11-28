@@ -10,7 +10,7 @@ class FV_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout' );
+		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout', 'export_voters' );
 		foreach ( $actions as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
@@ -270,6 +270,14 @@ class FV_Admin {
 		echo '</select> ';
 		submit_button( __( 'Send links', 'formal-voting' ), 'secondary', 'submit', false, $m->vote_page_id ? array( 'onclick' => "return confirm('" . esc_js( __( 'Email voting links now?', 'formal-voting' ) ) . "');" ) : array( 'disabled' => 'disabled' ) );
 		echo '</p><p class="description">' . esc_html__( 'Each voter gets a private link valid for 72 hours. Voters can also request a fresh link themselves on the voting page.', 'formal-voting' ) . '</p></form>';
+
+		echo '<h3>' . esc_html__( 'Export voters (CSV)', 'formal-voting' ) . '</h3>';
+		printf(
+			'<p><a class="button" href="%s">%s</a></p><p class="description">%s</p>',
+			esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_export_voters&meeting_id=' . $m->id ), 'fv_export_voters' ) ),
+			esc_html( sprintf( _n( 'Download %d voter', 'Download all %d voters', count( $voters ), 'formal-voting' ), count( $voters ) ) ),
+			esc_html__( 'The first three columns (email, name, province) match the import format, so the file can be edited and imported again, or used for a later meeting.', 'formal-voting' )
+		);
 
 		echo '<h3>' . esc_html__( 'Import voters (CSV)', 'formal-voting' ) . '</h3>';
 		self::form_open( 'import_voters', array( 'meeting_id' => $m->id ), 'enctype="multipart/form-data"' );
@@ -1103,6 +1111,53 @@ class FV_Admin {
 		exit;
 	}
 
+	/** Spreadsheet-safe CSV cell: neutralise formula injection. */
+	private static function csv_cell( $c ) {
+		$c = (string) $c;
+		return preg_match( '/^[=+\-@\t\r]/', $c ) ? "'" . $c : $c;
+	}
+
+	public static function do_export_voters() {
+		global $wpdb;
+		if ( ! current_user_can( self::cap() ) ) {
+			wp_die( '', 403 );
+		}
+		check_admin_referer( 'fv_export_voters' );
+		$m = FV_DB::meeting( absint( $_GET['meeting_id'] ?? 0 ) );
+		if ( ! $m ) {
+			wp_die( esc_html__( 'Meeting not found.', 'formal-voting' ), 404 );
+		}
+		$provinces = FV_DB::provinces( $m->id );
+		$voted     = $wpdb->get_results( $wpdb->prepare(
+			'SELECT p.voter_id, COUNT(*) AS n FROM ' . FV_DB::t( 'participation' ) . ' p JOIN ' . FV_DB::t( 'ballots' ) . ' b ON b.id = p.ballot_id WHERE b.meeting_id = %d GROUP BY p.voter_id',
+			$m->id
+		), OBJECT_K );
+
+		FV_DB::audit( 'voters_exported', '', $m->id );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="voters-' . sanitize_title( $m->title ) . '-' . gmdate( 'Y-m-d' ) . '.csv"' );
+		$out = fopen( 'php://output', 'w' );
+		fwrite( $out, "\xEF\xBB\xBF" ); // UTF-8 BOM so Excel shows accents correctly.
+		fputcsv( $out, array( 'email', 'name', 'province', 'branch_name', 'member_class', 'branch_votes', 'last_link_sent', 'ballots_voted' ) );
+		foreach ( FV_DB::voters( $m->id ) as $v ) {
+			$p   = ( $v->province && isset( $provinces[ $v->province ] ) ) ? $provinces[ $v->province ] : null;
+			$cls = $p ? FV_Weights::class_for( $p->members ) : null;
+			fputcsv( $out, array_map( array( __CLASS__, 'csv_cell' ), array(
+				$v->email,
+				$v->name,
+				$v->province,
+				$p ? $p->name : '',
+				$cls ? $cls['class'] : '',
+				$cls ? $cls['votes'] : '',
+				$v->invited_at ? FV_DB::local( $v->invited_at, 'Y-m-d H:i' ) : '',
+				isset( $voted[ $v->id ] ) ? (int) $voted[ $v->id ]->n : 0,
+			) ) );
+		}
+		fclose( $out );
+		exit;
+	}
+
 	public static function do_export_turnout() {
 		global $wpdb;
 		if ( ! current_user_can( self::cap() ) ) {
@@ -1130,8 +1185,7 @@ class FV_Admin {
 				$t     = $wpdb->get_var( $wpdb->prepare( 'SELECT voted_at FROM ' . FV_DB::t( 'participation' ) . ' WHERE ballot_id = %d AND voter_id = %d', $b->id, $v->id ) );
 				$row[] = $t ? FV_DB::local( $t, 'Y-m-d H:i:s' ) : '';
 			}
-			// Neutralise spreadsheet formula injection.
-			$row = array_map( function ( $c ) { return preg_match( '/^[=+\-@]/', (string) $c ) ? "'" . $c : $c; }, $row );
+			$row = array_map( array( __CLASS__, 'csv_cell' ), $row );
 			fputcsv( $out, $row );
 		}
 		fclose( $out );
