@@ -1,14 +1,15 @@
-# Builds formal-voting.zip and publishes a GitHub release when a version tag is pushed.
+# Publishes a GitHub release (with formal-voting.zip) whenever the plugin version changes on main.
 # WordPress sites running the plugin pick up the release as an update.
 #
-# To release:  bump "Version:" and FV_VERSION in formal-voting.php, commit, then
-#   git tag v1.2.0 && git push origin v1.2.0
+# To release: bump "Version:" and FV_VERSION in formal-voting.php to the same number, then push to main.
+# If a release for that version already exists, nothing happens.
 name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths: ['formal-voting.php']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,27 +20,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check tag matches plugin version
+      - name: Read plugin version
+        id: ver
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           HEADER=$(grep -m1 -E '^\s*\*\s*Version:' formal-voting.php | awk '{print $NF}')
           CONST=$(grep -m1 "define( 'FV_VERSION'" formal-voting.php | sed -E "s/.*'FV_VERSION', '([^']+)'.*/\1/")
-          echo "tag=$TAG header=$HEADER constant=$CONST"
-          if [ "$TAG" != "$HEADER" ] || [ "$TAG" != "$CONST" ]; then
-            echo "::error::Tag v$TAG does not match Version header ($HEADER) and FV_VERSION ($CONST) in formal-voting.php"
+          echo "header=$HEADER constant=$CONST"
+          if [ "$HEADER" != "$CONST" ]; then
+            echo "::error::Version header ($HEADER) and FV_VERSION ($CONST) in formal-voting.php must match"
             exit 1
+          fi
+          echo "version=$HEADER" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "Release v${{ steps.ver.outputs.version }} already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Lint PHP
+        if: steps.check.outputs.exists == 'false'
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
 
       - name: Build zip
+        if: steps.check.outputs.exists == 'false'
         run: |
           mkdir -p build/formal-voting
           rsync -a --exclude '.git' --exclude '.github' --exclude 'build' --exclude '.gitignore' ./ build/formal-voting/
           cd build && zip -qr ../formal-voting.zip formal-voting
 
       - name: Publish release
+        if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" formal-voting.zip --title "Formal Voting $GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" formal-voting.zip \
+            --target "$GITHUB_SHA" \
+            --title "Formal Voting v${{ steps.ver.outputs.version }}" \
+            --generate-notes

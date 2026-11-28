@@ -28,9 +28,9 @@ Sites running the plugin update themselves from this repository's GitHub release
 
 To publish an update:
 
-1. Change `Version:` and `FV_VERSION` in `formal-voting.php` (e.g. to `1.2.0`) and commit.
-2. Tag and push: `git tag v1.2.0 && git push origin main v1.2.0`
-3. The **Release** GitHub Action checks the version numbers match, builds `formal-voting.zip`, and publishes the release. Sites pick it up on their next check.
+1. Change `Version:` and `FV_VERSION` in `formal-voting.php` to the same new number (e.g. `1.2.0`).
+2. Commit and push to `main`.
+3. The **Release** GitHub Action checks the two numbers match, builds `formal-voting.zip`, and publishes release `v1.2.0`. Sites pick it up on their next check. (Pushes that don't change the version do nothing.)
 
 Optional `wp-config.php` settings:
 
