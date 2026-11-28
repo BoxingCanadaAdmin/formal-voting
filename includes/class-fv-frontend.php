@@ -341,15 +341,9 @@ class FV_Frontend {
 			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}
 
-		// Open ballots first, then closed, then finalized (each group keeps the admin's order).
-		$rank = array( 'open' => 0, 'closed' => 1, 'finalized' => 2 );
+		// Always the order set by the administrator on the meeting screen.
 		$ballots = array_values( $ballots );
 		$order   = array_keys( $ballots );
-		usort( $order, function ( $x, $y ) use ( $ballots, $rank ) {
-			$rx = $rank[ $ballots[ $x ]->status ] ?? 1;
-			$ry = $rank[ $ballots[ $y ]->status ] ?? 1;
-			return $rx === $ry ? $x - $y : $rx - $ry;
-		} );
 
 		foreach ( $order as $k ) {
 			$b         = $ballots[ $k ];

@@ -26,3 +26,14 @@
 .fv-admin .fv-ballot-form .fv-bi{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .fv-admin .fv-ballot-form .fv-bi input,.fv-admin .fv-ballot-form .fv-bi textarea{width:100%}
 .fv-admin .fv-ballot-form .fv-langhead{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-weight:600;padding-bottom:0}
+.fv-admin .fv-ballots .fv-col-order{width:92px;white-space:nowrap}
+.fv-admin .fv-handle{cursor:grab;color:#8c8f94;font-size:16px;letter-spacing:-4px;padding:0 8px 0 2px;user-select:none}
+.fv-admin .fv-handle:hover{color:#1d2327}
+.fv-admin .fv-pos{display:inline-block;min-width:16px;font-weight:600;text-align:center}
+.fv-admin .fv-arrows{display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:4px;line-height:1}
+.fv-admin .fv-move{font-size:10px;padding:1px 3px;color:#2271b1;cursor:pointer}
+.fv-admin .fv-move:disabled{color:#c3c4c7;cursor:default}
+.fv-admin .fv-sort-placeholder td{background:#f0f6fc;border:1px dashed #72aee6;height:40px}
+.fv-admin .ui-sortable-helper{background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15);display:table}
+.fv-admin #fv-order-status{font-weight:600;color:#00a32a;margin-left:6px}
+.fv-admin #fv-order-status.fv-err{color:#b32d2e}

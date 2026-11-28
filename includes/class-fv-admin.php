@@ -10,10 +10,11 @@ class FV_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout', 'export_voters' );
+		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout', 'export_voters', 'move_ballot' );
 		foreach ( $actions as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
+		add_action( 'wp_ajax_fv_reorder', array( __CLASS__, 'ajax_reorder' ) );
 	}
 
 	private static function cap() {
@@ -28,6 +29,9 @@ class FV_Admin {
 		if ( 'toplevel_page_fv' === $hook ) {
 			wp_enqueue_style( 'fv-admin', FV_URL . 'assets/admin.css', array(), FV_VERSION );
 			wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
+			if ( isset( $_GET['view'] ) && 'meeting' === $_GET['view'] ) {
+				wp_enqueue_script( 'jquery-ui-sortable' );
+			}
 		}
 	}
 
@@ -234,13 +238,31 @@ class FV_Admin {
 			esc_url( self::url( array( 'view' => 'turnout', 'id' => $m->id ) ) ),
 			esc_html__( 'Turnout: check all votes received', 'formal-voting' )
 		);
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Ballot', 'formal-voting' ) . '</th><th>' . esc_html__( 'Status', 'formal-voting' ) . '</th><th>' . esc_html__( 'Weighting', 'formal-voting' ) . '</th><th>' . esc_html__( 'Record', 'formal-voting' ) . '</th><th>' . esc_html__( 'Votes received', 'formal-voting' ) . '</th><th>' . esc_html__( 'Actions', 'formal-voting' ) . '</th></tr></thead><tbody>';
-		if ( ! $ballots ) {
-			echo '<tr><td colspan="6">' . esc_html__( 'No ballots yet.', 'formal-voting' ) . '</td></tr>';
+		if ( count( $ballots ) > 1 ) {
+			echo '<p class="description">' . esc_html__( 'Drag the handle (or use the arrows) to change the order. Voters see the ballots in this order.', 'formal-voting' ) . ' <span id="fv-order-status" role="status"></span></p>';
 		}
-		foreach ( $ballots as $b ) {
+		echo '<table class="widefat striped fv-ballots"><thead><tr><th class="fv-col-order">' . esc_html__( 'Order', 'formal-voting' ) . '</th><th>' . esc_html__( 'Ballot', 'formal-voting' ) . '</th><th>' . esc_html__( 'Status', 'formal-voting' ) . '</th><th>' . esc_html__( 'Weighting', 'formal-voting' ) . '</th><th>' . esc_html__( 'Record', 'formal-voting' ) . '</th><th>' . esc_html__( 'Votes received', 'formal-voting' ) . '</th><th>' . esc_html__( 'Actions', 'formal-voting' ) . '</th></tr></thead><tbody>';
+		echo '<tbody id="fv-ballot-sort" data-meeting="' . (int) $m->id . '">';
+		if ( ! $ballots ) {
+			echo '<tr><td colspan="7">' . esc_html__( 'No ballots yet.', 'formal-voting' ) . '</td></tr>';
+		}
+		$count = count( $ballots );
+		foreach ( array_values( $ballots ) as $pos => $b ) {
 			$n = FV_Voting::participation_count( $b->id );
-			echo '<tr><td><strong>' . esc_html( $b->title ) . '</strong>' . ( $b->title_fr ? '<br><span lang="fr">' . esc_html( $b->title_fr ) . '</span>' : '' ) . '<br><span class="description">' . esc_html( 'election' === $b->ballot_type ? sprintf( __( 'Election · %d seat(s)', 'formal-voting' ), $b->max_choices ) : ( 'motion' === $b->ballot_type ? ( 'two_thirds' === $b->pass_rule ? __( 'Motion · 2/3 required', 'formal-voting' ) : __( 'Motion · majority', 'formal-voting' ) ) : __( 'Question', 'formal-voting' ) ) ) . ( $b->title_fr ? '' : ' · ' . __( 'French title missing', 'formal-voting' ) ) . '</span></td>';
+			echo '<tr data-id="' . (int) $b->id . '"><td class="fv-col-order">';
+			if ( $count > 1 ) {
+				echo '<span class="fv-handle" title="' . esc_attr__( 'Drag to reorder', 'formal-voting' ) . '" aria-hidden="true">&#8942;&#8942;</span>';
+			}
+			echo '<span class="fv-pos">' . (int) ( $pos + 1 ) . '</span>';
+			if ( $count > 1 ) {
+				echo '<span class="fv-arrows">';
+				foreach ( array( 'up' => array( '&#9650;', __( 'Move up', 'formal-voting' ), 0 === $pos ), 'down' => array( '&#9660;', __( 'Move down', 'formal-voting' ), $pos === $count - 1 ) ) as $dir => $cfg ) {
+					self::form_open( 'move_ballot', array( 'ballot_id' => $b->id, 'dir' => $dir ), 'class="fv-inline"' );
+					printf( '<button class="button-link fv-move" %s aria-label="%s" title="%s">%s</button></form>', $cfg[2] ? 'disabled' : '', esc_attr( $cfg[1] . ': ' . $b->title ), esc_attr( $cfg[1] ), $cfg[0] ); // phpcs:ignore -- entity.
+				}
+				echo '</span>';
+			}
+			echo '</td><td><strong>' . esc_html( $b->title ) . '</strong>' . ( $b->title_fr ? '<br><span lang="fr">' . esc_html( $b->title_fr ) . '</span>' : '' ) . '<br><span class="description">' . esc_html( 'election' === $b->ballot_type ? sprintf( __( 'Election · %d seat(s)', 'formal-voting' ), $b->max_choices ) : ( 'motion' === $b->ballot_type ? ( 'two_thirds' === $b->pass_rule ? __( 'Motion · 2/3 required', 'formal-voting' ) : __( 'Motion · majority', 'formal-voting' ) ) : __( 'Question', 'formal-voting' ) ) ) . ( $b->title_fr ? '' : ' · ' . __( 'French title missing', 'formal-voting' ) ) . '</span></td>';
 			echo '<td>' . self::status_badge( $b->status ); // phpcs:ignore
 			if ( 'open' === $b->status && $b->closes_at ) {
 				echo '<br><span class="description">' . esc_html( sprintf( __( 'closes %s', 'formal-voting' ), FV_DB::local( $b->closes_at ) ) ) . '</span>';
@@ -255,6 +277,9 @@ class FV_Admin {
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
+		if ( $count > 1 ) {
+			self::sort_script( $m->id );
+		}
 
 		/* ---------- Voter roll ---------- */
 		echo '<h2>' . esc_html__( 'Voter roll', 'formal-voting' ) . ' <span class="count">(' . count( $voters ) . ')</span></h2>';
@@ -523,7 +548,6 @@ class FV_Admin {
 
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="opens_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Auto-open (optional)', 'formal-voting' ), esc_attr( $b ? self::in_local( $b->opens_at ) : '' ), esc_html( sprintf( __( 'Site time zone: %s. Leave blank to open manually.', 'formal-voting' ), wp_timezone_string() ) ) );
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="closes_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Auto-close (optional)', 'formal-voting' ), esc_attr( $b ? self::in_local( $b->closes_at ) : '' ), esc_html__( 'Votes are refused after this time even before the ballot is formally closed.', 'formal-voting' ) );
-		printf( '<tr><th>%s</th><td><input type="number" name="sort_order" value="%d" style="width:80px"></td></tr>', esc_html__( 'Order on voting page', 'formal-voting' ), $b ? (int) $b->sort_order : 0 );
 		echo '</tbody></table>';
 		submit_button( __( 'Save ballot', 'formal-voting' ) );
 		echo '</form>';
@@ -1033,6 +1057,83 @@ class FV_Admin {
 		self::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Voting links sent: %1$d. Failed: %2$d.', 'formal-voting' ), $sent, $fail ), $fail ? 'error' : 'success' );
 	}
 
+	/** Store a new order for a meeting's ballots: positions 10, 20, 30… in the order given. */
+	private static function set_order( $mid, $ids ) {
+		global $wpdb;
+		$current = array_map( 'intval', wp_list_pluck( FV_DB::ballots( $mid ), 'id' ) );
+		$ids     = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+		sort( $current );
+		$check = $ids;
+		sort( $check );
+		if ( $check !== $current ) {
+			return false; // Must be exactly this meeting's ballots.
+		}
+		foreach ( $ids as $i => $id ) {
+			$wpdb->update( FV_DB::t( 'ballots' ), array( 'sort_order' => ( $i + 1 ) * 10 ), array( 'id' => $id, 'meeting_id' => $mid ) );
+		}
+		FV_DB::audit( 'ballots_reordered', implode( ',', $ids ), $mid );
+		return true;
+	}
+
+	public static function do_move_ballot() {
+		self::guard( 'move_ballot' );
+		$b = FV_DB::ballot( absint( $_POST['ballot_id'] ?? 0 ) );
+		if ( ! $b ) {
+			self::back( array(), __( 'Ballot not found.', 'formal-voting' ), 'error' );
+		}
+		$ids = array_map( 'intval', wp_list_pluck( FV_DB::ballots( $b->meeting_id ), 'id' ) );
+		$pos = array_search( (int) $b->id, $ids, true );
+		$to  = 'up' === ( $_POST['dir'] ?? '' ) ? $pos - 1 : $pos + 1;
+		if ( false !== $pos && $to >= 0 && $to < count( $ids ) ) {
+			$ids[ $pos ] = $ids[ $to ];
+			$ids[ $to ]  = (int) $b->id;
+			self::set_order( $b->meeting_id, $ids );
+		}
+		wp_safe_redirect( self::url( array( 'view' => 'meeting', 'id' => $b->meeting_id ) ) . '#fv-ballot-sort' );
+		exit;
+	}
+
+	public static function ajax_reorder() {
+		if ( ! current_user_can( self::cap() ) || ! check_ajax_referer( 'fv_reorder', '_wpnonce', false ) ) {
+			wp_send_json_error( __( 'Permission denied. Reload the page and try again.', 'formal-voting' ), 403 );
+		}
+		$mid = absint( $_POST['meeting'] ?? 0 );
+		$ids = isset( $_POST['order'] ) ? explode( ',', sanitize_text_field( wp_unslash( $_POST['order'] ) ) ) : array();
+		if ( ! FV_DB::meeting( $mid ) || ! self::set_order( $mid, $ids ) ) {
+			wp_send_json_error( __( 'The ballot list changed. Reload the page and try again.', 'formal-voting' ), 409 );
+		}
+		wp_send_json_success();
+	}
+
+	private static function sort_script( $mid ) {
+		?>
+		<script>
+		jQuery(function($){
+			var $tb=$('#fv-ballot-sort'), $st=$('#fv-order-status');
+			function renumber(){
+				var rows=$tb.children('tr'); rows.each(function(i){
+					$(this).find('.fv-pos').text(i+1);
+					$(this).find('input[name=dir][value=up]').closest('form').find('button').prop('disabled', i===0);
+					$(this).find('input[name=dir][value=down]').closest('form').find('button').prop('disabled', i===rows.length-1);
+				});
+			}
+			$tb.sortable({
+				handle:'.fv-handle', axis:'y', cursor:'grabbing', placeholder:'fv-sort-placeholder',
+				helper:function(e,tr){ var $o=tr.children(), $h=tr.clone(); $h.children().each(function(i){ $(this).width($o.eq(i).width()); }); return $h; },
+				start:function(e,ui){ ui.placeholder.html('<td colspan="'+ui.item.children().length+'">&nbsp;</td>'); },
+				update:function(){
+					renumber();
+					$st.removeClass('fv-err').text(<?php echo wp_json_encode( __( 'Saving…', 'formal-voting' ) ); ?>);
+					$.post(ajaxurl,{action:'fv_reorder',meeting:<?php echo (int) $mid; ?>,order:$tb.children('tr').map(function(){return $(this).data('id');}).get().join(','),_wpnonce:<?php echo wp_json_encode( wp_create_nonce( 'fv_reorder' ) ); ?>})
+						.done(function(r){ if(r && r.success){ $st.text(<?php echo wp_json_encode( __( 'Order saved.', 'formal-voting' ) ); ?>); } else { $st.addClass('fv-err').text((r&&r.data)||'Error'); } })
+						.fail(function(x){ $st.addClass('fv-err').text((x.responseJSON&&x.responseJSON.data)||<?php echo wp_json_encode( __( 'Could not save the order. Reload the page and try again.', 'formal-voting' ) ); ?>); });
+				}
+			});
+		});
+		</script>
+		<?php
+	}
+
 	public static function do_save_ballot() {
 		global $wpdb;
 		self::guard( 'save_ballot' );
@@ -1095,7 +1196,6 @@ class FV_Admin {
 			'secrecy'        => 'secret' === ( $_POST['secrecy'] ?? '' ) ? 'secret' : 'recorded',
 			'opens_at'       => self::to_utc( sanitize_text_field( wp_unslash( $_POST['opens_at'] ?? '' ) ) ),
 			'closes_at'      => self::to_utc( sanitize_text_field( wp_unslash( $_POST['closes_at'] ?? '' ) ) ),
-			'sort_order'     => intval( $_POST['sort_order'] ?? 0 ),
 		);
 		if ( '' === $data['title'] ) {
 			self::back( $back, __( 'A ballot needs a title.', 'formal-voting' ), 'error' );
@@ -1103,7 +1203,8 @@ class FV_Admin {
 		if ( $id ) {
 			$wpdb->update( FV_DB::t( 'ballots' ), $data, array( 'id' => $id ) );
 		} else {
-			$data['status'] = 'draft';
+			$data['status']     = 'draft';
+			$data['sort_order'] = 10 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $mid ) ); // New ballots go last.
 			$wpdb->insert( FV_DB::t( 'ballots' ), $data );
 			$id = (int) $wpdb->insert_id;
 		}

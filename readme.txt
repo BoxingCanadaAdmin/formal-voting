@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.2.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -90,8 +90,9 @@ updates by hand instead.
 
 == Voting page ==
 
-* Open ballots are listed first and highlighted; finalized ballots fold down to one line with
-  their outcome (voters can expand them for the full result).
+* Ballots appear in the order set on the meeting screen (drag the handle or use the arrows).
+  Open ballots are highlighted; finalized ballots fold down to one line with their outcome
+  (voters can expand them for the full result). Voter pages pick up a new order within seconds.
 * The voting page's heading and browser title show the meeting title in the voter's language.
 * Voting pages are kept out of site menus, page lists and search engines. A developer can turn
   the menu hiding off with  add_filter( 'fv_hide_vote_pages_from_menus', '__return_false' );
