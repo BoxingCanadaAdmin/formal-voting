@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -57,6 +57,13 @@ the same reply whether or not an email is on the roll, and requests are rate-lim
 * Admin actions are logged in the wp_fv_audit table.
 * Uninstalling the plugin keeps all data unless  define( 'FV_REMOVE_ALL_DATA', true );
   is added to wp-config.php first.
+
+== Updates ==
+
+The plugin updates itself from GitHub releases of BoxingCanadaAdmin/formal-voting through the
+normal WordPress update screens. Automatic updates are on by default but are skipped while any
+ballot is open. Add  define( 'FV_DISABLE_AUTO_UPDATE', true );  to wp-config.php to install
+updates by hand instead.
 
 == Before a real meeting ==
 

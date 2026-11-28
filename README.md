@@ -22,6 +22,23 @@ Copy this repository into `wp-content/plugins/formal-voting/` (or zip it and upl
 
 Results stay hidden from everyone, administrators included, until a ballot is closed.
 
+## Updates
+
+Sites running the plugin update themselves from this repository's GitHub releases, through the normal WordPress update system (checked roughly twice a day, or immediately with **Dashboard → Updates → Check again**). Automatic installation is on by default, but **never happens while a ballot is open**; the update waits until voting closes.
+
+To publish an update:
+
+1. Change `Version:` and `FV_VERSION` in `formal-voting.php` (e.g. to `1.2.0`) and commit.
+2. Tag and push: `git tag v1.2.0 && git push origin main v1.2.0`
+3. The **Release** GitHub Action checks the version numbers match, builds `formal-voting.zip`, and publishes the release. Sites pick it up on their next check.
+
+Optional `wp-config.php` settings:
+
+```php
+define( 'FV_DISABLE_AUTO_UPDATE', true );   // show updates, but install them by hand
+define( 'FV_GITHUB_TOKEN', 'github_pat_…' ); // only if this repository is made private
+```
+
 ## Requirements and recommendations
 
 - WordPress 6.0+, PHP 7.4+, MySQL/MariaDB (InnoDB).
@@ -44,5 +61,7 @@ See [`readme.txt`](readme.txt) for full details on weighting, safeguards and pre
 | `includes/class-fv-pdf.php` | Dependency-free PDF writer |
 | `includes/class-fv-frontend.php` | Voter page shortcode |
 | `includes/class-fv-admin.php` | Admin screens and actions |
+| `includes/class-fv-updater.php` | Updates from GitHub releases |
+| `.github/workflows/release.yml` | Builds and publishes release zips |
 
 Uninstalling keeps all voting data unless `define( 'FV_REMOVE_ALL_DATA', true );` is set in `wp-config.php`.

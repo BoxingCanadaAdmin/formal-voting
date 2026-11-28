@@ -2,10 +2,12 @@
 /**
  * Plugin Name:       Formal Voting
  * Description:       Secure online voting for annual general meetings, board and committee meetings. Email-verified voters, equal or provincially weighted votes, recorded votes with PDF records, and secret ballots whose individual votes are destroyed after tallying.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
- * Author:            Your Organization
+ * Author:            Boxing Canada
+ * Plugin URI:        https://github.com/BoxingCanadaAdmin/formal-voting
+ * Update URI:        https://github.com/BoxingCanadaAdmin/formal-voting
  * License:           GPL-2.0-or-later
  * Text Domain:       formal-voting
  */
@@ -14,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FV_VERSION', '1.0.0' );
+define( 'FV_VERSION', '1.1.0' );
 define( 'FV_DB_VERSION', '1' );
 define( 'FV_FILE', __FILE__ );
 define( 'FV_DIR', plugin_dir_path( __FILE__ ) );
@@ -29,12 +31,14 @@ require_once FV_DIR . 'includes/class-fv-pdf.php';
 require_once FV_DIR . 'includes/class-fv-records.php';
 require_once FV_DIR . 'includes/class-fv-frontend.php';
 require_once FV_DIR . 'includes/class-fv-admin.php';
+require_once FV_DIR . 'includes/class-fv-updater.php';
 
 register_activation_hook( __FILE__, array( 'FV_Install', 'activate' ) );
 
 add_action( 'plugins_loaded', function () {
 	FV_Install::maybe_upgrade();
 	FV_Frontend::init();
+	FV_Updater::init();
 	if ( is_admin() ) {
 		FV_Admin::init();
 	}
