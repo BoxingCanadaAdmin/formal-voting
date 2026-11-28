@@ -32,7 +32,7 @@ class FV_Records {
 			'Meeting date' => $meeting->meeting_date ? mysql2date( get_option( 'date_format' ), $meeting->meeting_date ) : '—',
 			'Ballot'       => $ballot->title,
 			'Ballot type'  => 'election' === $ballot->ballot_type ? sprintf( 'Election (select up to %d)', $ballot->max_choices ) : 'Motion / question',
-			'Weighting'    => $weighted ? ( $meeting->weight_split ? 'Weighted by provincial membership (split among delegates)' : 'Weighted by provincial membership (full weight per delegate)' ) : 'Equal — one vote per voter',
+			'Weighting'    => $weighted ? 'Weighted by Member class — each Provincial/Territorial Branch casts its votes as one block' : 'Equal — one vote per voter',
 			'Vote type'    => 'secret' === $ballot->secrecy ? 'Secret ballot' : 'Recorded vote',
 			'Opened'       => FV_DB::local( $ballot->opened_at ),
 			'Closed'       => FV_DB::local( $ballot->closed_at ),
@@ -62,17 +62,19 @@ class FV_Records {
 			$rows[] = $row;
 		}
 		if ( $weighted ) {
-			$pdf->table( array( 'Option', 'Ballots', 'Weighted votes', '% of weight cast' ), $rows, array( 0.46, 0.14, 0.2, 0.2 ), array( 'L', 'R', 'R', 'R' ) );
+			$pdf->table( array( 'Option', 'Branches', 'Votes', '% of votes cast' ), $rows, array( 0.46, 0.14, 0.2, 0.2 ), array( 'L', 'R', 'R', 'R' ) );
 		} else {
 			$pdf->table( array( 'Option', 'Votes', '% of ballots cast' ), $rows, array( 0.6, 0.2, 0.2 ), array( 'L', 'R', 'R' ) );
 		}
 
 		$eligible_w = FV_Weights::eligible_total( $ballot, $meeting );
-		$summary    = array(
-			'Ballots cast'    => sprintf( '%d of %d eligible voters (%s%%)', $results['ballots'], count( $voters ), count( $voters ) ? number_format( 100 * $results['ballots'] / count( $voters ), 1 ) : '0' ),
-		);
+		$units      = FV_Weights::eligible_units( $ballot, $meeting );
+		$summary    = array();
 		if ( $weighted ) {
-			$summary['Weight cast'] = sprintf( '%s of %s eligible (%s%%)', FV_Weights::fmt( $results['weight_cast'] ), FV_Weights::fmt( $eligible_w ), $eligible_w > 0 ? number_format( 100 * $results['weight_cast'] / $eligible_w, 1 ) : '0' );
+			$summary['Branches voting'] = sprintf( '%d of %d Branches with registered delegates', $results['ballots'], $units );
+			$summary['Votes cast']      = sprintf( '%s of %s available (%s%%)', FV_Weights::fmt( $results['weight_cast'] ), FV_Weights::fmt( $eligible_w ), $eligible_w > 0 ? number_format( 100 * $results['weight_cast'] / $eligible_w, 1 ) : '0' );
+		} else {
+			$summary['Ballots cast'] = sprintf( '%d of %d eligible voters (%s%%)', $results['ballots'], $units, $units ? number_format( 100 * $results['ballots'] / $units, 1 ) : '0' );
 		}
 		if ( 'election' === $ballot->ballot_type && $ballot->max_choices > 1 ) {
 			$summary['Note'] = 'Voters could select more than one option, so percentages may total more than 100%.';
@@ -84,8 +86,27 @@ class FV_Records {
 		}
 		$pdf->definition_list( $summary );
 
-		// Per-voter section.
-		$voted = $wpdb->get_results( $wpdb->prepare( 'SELECT voter_id, weight, voted_at FROM ' . FV_DB::t( 'participation' ) . ' WHERE ballot_id = %d', $ballot->id ), OBJECT_K );
+		$voted  = $wpdb->get_results( $wpdb->prepare( 'SELECT voter_id, block_key, weight, voted_at FROM ' . FV_DB::t( 'participation' ) . ' WHERE ballot_id = %d', $ballot->id ), OBJECT_K );
+		$blocks = array();
+		foreach ( $voted as $row ) {
+			$blocks[ $row->block_key ] = $row;
+		}
+		$by_id = array();
+		foreach ( $voters as $v ) {
+			$by_id[ $v->id ] = $v;
+		}
+		$who = function ( $voter_id ) use ( $by_id ) {
+			$v = isset( $by_id[ $voter_id ] ) ? $by_id[ $voter_id ] : null;
+			return $v ? ( $v->name ? $v->name . ' (' . $v->email . ')' : $v->email ) : 'Delegate #' . $voter_id;
+		};
+		$votes = 'secret' === $ballot->secrecy ? array() : $wpdb->get_results( $wpdb->prepare( 'SELECT voter_id, choices, weight, cast_at FROM ' . FV_DB::t( 'votes' ) . ' WHERE ballot_id = %d', $ballot->id ), OBJECT_K );
+		$labels = function ( $json ) use ( $ballot ) {
+			$out = array();
+			foreach ( (array) json_decode( $json, true ) as $c ) {
+				$out[] = isset( $ballot->options[ $c ] ) ? $ballot->options[ $c ] : '#' . $c;
+			}
+			return implode( '; ', $out );
+		};
 
 		if ( 'secret' === $ballot->secrecy ) {
 			$pdf->space( 10 );
@@ -96,40 +117,51 @@ class FV_Records {
 				isset( $results['destroyed'] ) ? $results['destroyed'] : 0
 			) );
 			$pdf->space( 8 );
-			$pdf->heading( 'Participation (who voted — not how)', 12 );
+			$pdf->heading( $weighted ? 'Participation by Branch (who voted — not how)' : 'Participation (who voted — not how)', 12 );
+		} else {
+			$pdf->space( 10 );
+			$pdf->heading( $weighted ? 'Votes by Branch' : 'Individual votes', 13 );
+		}
+
+		if ( $weighted ) {
+			$rows = array();
+			foreach ( FV_Weights::voting_branches( $meeting->id ) as $code => $p ) {
+				$cls  = FV_Weights::class_for( $p->members );
+				$cast = isset( $blocks[ 'P:' . $code ] ) ? $blocks[ 'P:' . $code ] : null;
+				$row  = array(
+					$p->name . ' (' . $code . ')',
+					$cls['class'],
+					FV_Weights::fmt( $cast ? $cast->weight : $cls['votes'] ),
+					$cast ? $who( $cast->voter_id ) : 'Did not vote',
+				);
+				if ( 'secret' !== $ballot->secrecy ) {
+					$row[] = $cast && isset( $votes[ $cast->voter_id ] ) ? $labels( $votes[ $cast->voter_id ]->choices ) : '';
+				}
+				$row[]  = $cast ? FV_DB::local( $cast->voted_at, 'Y-m-d H:i' ) : '';
+				$rows[] = $row;
+			}
+			if ( 'secret' === $ballot->secrecy ) {
+				$pdf->table( array( 'Branch', 'Class', 'Votes', 'Cast by', 'Time' ), $rows, array( 0.3, 0.08, 0.09, 0.36, 0.17 ), array( 'L', 'L', 'R', 'L', 'L' ), 8 );
+			} else {
+				$pdf->table( array( 'Branch', 'Class', 'Votes', 'Cast by', 'Vote', 'Time' ), $rows, array( 0.22, 0.07, 0.08, 0.27, 0.22, 0.14 ), array( 'L', 'L', 'R', 'L', 'L', 'L' ), 8 );
+			}
+			$pdf->font( false, 8 );
+			$pdf->paragraph( 'Member class is based on paid registered Registrants as of December 31 of the preceding year: ' . implode( '; ', array_map( function ( $c ) { return 'Class ' . $c['class'] . ' = ' . $c['votes'] . ( 1 === (int) $c['votes'] ? ' vote' : ' votes' ); }, FV_Weights::classes() ) ) . '. Each Branch\'s votes were cast as a single block by the first of its delegates to vote.' );
+			$pdf->font( false, 10 );
+		} elseif ( 'secret' === $ballot->secrecy ) {
 			$rows = array();
 			foreach ( $voters as $v ) {
 				$rows[] = array( $v->name ? $v->name : $v->email, $v->province, isset( $voted[ $v->id ] ) ? 'Voted' : 'Did not vote' );
 			}
-			$pdf->table( array( 'Voter', 'Province', 'Status' ), $rows, array( 0.55, 0.15, 0.3 ) );
+			$pdf->table( array( 'Voter', 'Branch', 'Status' ), $rows, array( 0.55, 0.15, 0.3 ) );
 		} else {
-			$votes = $wpdb->get_results( $wpdb->prepare( 'SELECT voter_id, choices, weight, cast_at FROM ' . FV_DB::t( 'votes' ) . ' WHERE ballot_id = %d', $ballot->id ), OBJECT_K );
-			$pdf->space( 10 );
-			$pdf->heading( 'Individual votes', 13 );
 			$rows = array();
 			foreach ( $voters as $v ) {
-				if ( isset( $votes[ $v->id ] ) ) {
-					$labels = array();
-					foreach ( (array) json_decode( $votes[ $v->id ]->choices, true ) as $c ) {
-						$labels[] = isset( $ballot->options[ $c ] ) ? $ballot->options[ $c ] : '#' . $c;
-					}
-					$row = array( $v->name ? $v->name : '—', $v->email, $v->province, implode( '; ', $labels ), FV_DB::local( $votes[ $v->id ]->cast_at, 'Y-m-d H:i' ) );
-					if ( $weighted ) {
-						array_splice( $row, 3, 0, FV_Weights::fmt( $votes[ $v->id ]->weight ) );
-					}
-				} else {
-					$row = array( $v->name ? $v->name : '—', $v->email, $v->province, 'Did not vote', '' );
-					if ( $weighted ) {
-						array_splice( $row, 3, 0, '' );
-					}
-				}
-				$rows[] = $row;
+				$rows[] = isset( $votes[ $v->id ] )
+					? array( $v->name ? $v->name : '—', $v->email, $v->province, $labels( $votes[ $v->id ]->choices ), FV_DB::local( $votes[ $v->id ]->cast_at, 'Y-m-d H:i' ) )
+					: array( $v->name ? $v->name : '—', $v->email, $v->province, 'Did not vote', '' );
 			}
-			if ( $weighted ) {
-				$pdf->table( array( 'Name', 'Email', 'Prov.', 'Weight', 'Vote', 'Time' ), $rows, array( 0.18, 0.25, 0.07, 0.1, 0.25, 0.15 ), array( 'L', 'L', 'L', 'R', 'L', 'L' ), 8 );
-			} else {
-				$pdf->table( array( 'Name', 'Email', 'Prov.', 'Vote', 'Time' ), $rows, array( 0.2, 0.3, 0.08, 0.27, 0.15 ), array(), 8 );
-			}
+			$pdf->table( array( 'Name', 'Email', 'Branch', 'Vote', 'Time' ), $rows, array( 0.2, 0.3, 0.08, 0.27, 0.15 ), array(), 8 );
 		}
 
 		$pdf->space( 14 );

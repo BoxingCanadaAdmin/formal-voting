@@ -191,7 +191,9 @@ class FV_Frontend {
 		}
 
 		foreach ( $ballots as $b ) {
-			$voted     = FV_DB::has_voted( $b->id, $voter->id );
+			$is_block  = FV_Weights::is_block( $b );
+			$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
+			$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
 			$accepting = FV_Voting::is_accepting( $b );
 			echo '<div class="fv-card fv-ballot">';
 			echo '<div class="fv-ballot-head"><h3>' . esc_html( $b->title ) . '</h3>';
@@ -200,8 +202,19 @@ class FV_Frontend {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $b->description ) ) . '</div>';
 			}
 
-			if ( $voted ) {
-				echo '<p class="fv-done">&#10003; ' . esc_html__( 'Your vote on this ballot has been received.', 'formal-voting' ) . '</p>';
+			if ( $is_block && ! $branch ) {
+				echo '<p class="fv-meta">' . esc_html__( 'This ballot is voted by Provincial/Territorial Branches. You are not registered as a delegate of a Branch, so you cannot vote on it.', 'formal-voting' ) . '</p>';
+			} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id ) {
+				echo '<p class="fv-done">&#10003; ' . esc_html(
+					$is_block
+						/* translators: 1: branch 2: votes */
+						? sprintf( _n( "Your Branch's block vote (%2\$s vote for %1\$s) has been received.", "Your Branch's block vote (%2\$s votes for %1\$s) has been received.", (int) $cast->weight, 'formal-voting' ), $branch->name, FV_Weights::fmt( $cast->weight ) )
+						: __( 'Your vote on this ballot has been received.', 'formal-voting' )
+				) . '</p>';
+			} elseif ( $cast ) {
+				$by = FV_DB::voter( $cast->voter_id );
+				/* translators: 1: branch 2: votes 3: delegate name */
+				echo '<p class="fv-done">&#10003; ' . esc_html( sprintf( __( '%1$s\'s block of %2$s vote(s) has already been cast by %3$s.', 'formal-voting' ), $branch->name, FV_Weights::fmt( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : __( 'another delegate', 'formal-voting' ) ) ) . '</p>';
 			} elseif ( $accepting ) {
 				$pending++;
 				$weight = FV_Weights::for_voter( $voter, $b, $meeting );
@@ -230,11 +243,13 @@ class FV_Frontend {
 							</label>
 						<?php endforeach; ?>
 					</fieldset>
-					<?php if ( 'weighted' === $b->weighting ) : ?>
+					<?php if ( $is_block ) : ?>
 						<p class="fv-weight">
 							<?php
-							/* translators: %s: weight */
-							printf( esc_html__( 'Your vote carries a weight of %s.', 'formal-voting' ), esc_html( FV_Weights::fmt( $weight ) ) );
+							$cls = FV_Weights::class_for( $branch->members );
+							/* translators: 1: branch 2: class letter 3: votes */
+							printf( esc_html( _n( 'You are voting for %1$s (Class %2$s Member): %3$d vote.', 'You are voting for %1$s (Class %2$s Member): %3$d votes, cast as one block.', (int) $weight, 'formal-voting' ) ), '<strong>' . esc_html( $branch->name ) . '</strong>', esc_html( $cls['class'] ), (int) $weight );
+							echo ' ' . esc_html__( 'The first delegate of your Branch to submit casts the whole block for the Branch.', 'formal-voting' );
 							?>
 						</p>
 					<?php endif; ?>

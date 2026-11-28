@@ -107,6 +107,16 @@ class FV_DB {
 		) );
 	}
 
+	/** Participation row for a voting unit (person or Branch block), or null. */
+	public static function block_cast( $ballot_id, $block_key ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare(
+			'SELECT * FROM ' . self::t( 'participation' ) . ' WHERE ballot_id = %d AND block_key = %s',
+			$ballot_id,
+			$block_key
+		) );
+	}
+
 	public static function audit( $action, $detail = '', $meeting_id = null, $ballot_id = null ) {
 		global $wpdb;
 		$wpdb->insert( self::t( 'audit' ), array(

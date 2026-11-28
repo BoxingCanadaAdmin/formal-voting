@@ -6,50 +6,103 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Vote weighting.
  *
- * Equal:    every voter = 1.
- * Weighted: a province carries its membership count as its total weight.
- *           - split mode (default): divided evenly among that province's registered voters,
- *             so a province's total weight never depends on how many delegates it registers.
- *           - full mode: every voter from the province carries the full membership count.
- *           A per-voter override (e.g. a proxy holder) replaces the computed weight.
+ * Equal:    one vote per registered voter.
+ *
+ * Weighted (Members' class votes, per the by-laws):
+ *   Each Provincial/Territorial Branch is assigned a class from its paid registered
+ *   Registrants as of December 31 of the preceding year:
+ *     Class A  1,500 or more Registrants        5 votes
+ *     Class B  300 to 1,499 Registrants         3 votes
+ *     Class C  fewer than 300 Registrants       1 vote
+ *   A Branch's votes are cast as a single block: the first of its registered delegates to
+ *   vote casts all of them, and no other delegate of that Branch can vote on that ballot.
+ *
+ * The class table can be changed with the 'fv_member_classes' filter.
  */
 class FV_Weights {
 
-	public static function for_voter( $voter, $ballot, $meeting ) {
-		if ( 'weighted' !== $ballot->weighting ) {
-			return 1.0;
-		}
-		if ( null !== $voter->weight_override && '' !== $voter->weight_override ) {
-			return (float) $voter->weight_override;
-		}
-		$provinces = FV_DB::provinces( $meeting->id );
-		if ( empty( $voter->province ) || ! isset( $provinces[ $voter->province ] ) ) {
-			return 0.0;
-		}
-		$members = (float) $provinces[ $voter->province ]->members;
-		if ( ! $meeting->weight_split ) {
-			return $members;
-		}
-		$count = self::province_voter_count( $meeting->id, $voter->province );
-		return $count > 0 ? round( $members / $count, 4 ) : 0.0;
-	}
-
-	public static function province_voter_count( $meeting_id, $province ) {
-		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare(
-			'SELECT COUNT(*) FROM ' . FV_DB::t( 'voters' ) . ' WHERE meeting_id = %d AND province = %s AND weight_override IS NULL',
-			$meeting_id,
-			$province
+	public static function classes() {
+		return apply_filters( 'fv_member_classes', array(
+			array( 'class' => 'A', 'min' => 1500, 'votes' => 5 ),
+			array( 'class' => 'B', 'min' => 300, 'votes' => 3 ),
+			array( 'class' => 'C', 'min' => 0, 'votes' => 1 ),
 		) );
 	}
 
-	/** Total weight that could be cast on a ballot (for turnout %). */
+	/** Class row (class, min, votes) for a registrant count. */
+	public static function class_for( $registrants ) {
+		$registrants = (int) $registrants;
+		$rows        = self::classes();
+		usort( $rows, function ( $a, $b ) {
+			return $b['min'] - $a['min'];
+		} );
+		foreach ( $rows as $row ) {
+			if ( $registrants >= $row['min'] ) {
+				return $row;
+			}
+		}
+		return end( $rows );
+	}
+
+	public static function is_block( $ballot ) {
+		return 'weighted' === $ballot->weighting;
+	}
+
+	/** The unit that may vote once: the Branch for weighted ballots, the person otherwise. */
+	public static function block_key( $voter, $ballot ) {
+		return self::is_block( $ballot ) ? 'P:' . $voter->province : 'V:' . (int) $voter->id;
+	}
+
+	/** Returns the province row for a voter, or null if they don't represent a known Branch. */
+	public static function branch( $voter, $meeting_id ) {
+		if ( empty( $voter->province ) ) {
+			return null;
+		}
+		$provinces = FV_DB::provinces( $meeting_id );
+		return isset( $provinces[ $voter->province ] ) ? $provinces[ $voter->province ] : null;
+	}
+
+	public static function for_voter( $voter, $ballot, $meeting ) {
+		if ( ! self::is_block( $ballot ) ) {
+			return 1.0;
+		}
+		$branch = self::branch( $voter, $meeting->id );
+		if ( ! $branch ) {
+			return 0.0;
+		}
+		$c = self::class_for( $branch->members );
+		return (float) $c['votes'];
+	}
+
+	/** Branches that can vote on a weighted ballot: known provinces with at least one registered delegate. */
+	public static function voting_branches( $meeting_id ) {
+		$provinces = FV_DB::provinces( $meeting_id );
+		$out       = array();
+		foreach ( FV_DB::voters( $meeting_id ) as $v ) {
+			if ( $v->province && isset( $provinces[ $v->province ] ) ) {
+				$out[ $v->province ] = $provinces[ $v->province ];
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** Total weight that could be cast on a ballot. */
 	public static function eligible_total( $ballot, $meeting ) {
+		if ( ! self::is_block( $ballot ) ) {
+			return (float) count( FV_DB::voters( $meeting->id ) );
+		}
 		$total = 0.0;
-		foreach ( FV_DB::voters( $meeting->id ) as $v ) {
-			$total += self::for_voter( $v, $ballot, $meeting );
+		foreach ( self::voting_branches( $meeting->id ) as $p ) {
+			$c      = self::class_for( $p->members );
+			$total += $c['votes'];
 		}
 		return $total;
+	}
+
+	/** Number of voting units (Branches or people). */
+	public static function eligible_units( $ballot, $meeting ) {
+		return self::is_block( $ballot ) ? count( self::voting_branches( $meeting->id ) ) : count( FV_DB::voters( $meeting->id ) );
 	}
 
 	public static function fmt( $w ) {

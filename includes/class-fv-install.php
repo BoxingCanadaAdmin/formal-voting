@@ -19,9 +19,23 @@ class FV_Install {
 
 	public static function maybe_upgrade() {
 		if ( get_option( 'fv_db_version' ) !== FV_DB_VERSION ) {
+			self::migrate_block_key();
 			self::create_tables();
 			self::create_records_dir();
 		}
+	}
+
+	/** v2: fill block_key on existing participation rows before the unique key is added. */
+	private static function migrate_block_key() {
+		global $wpdb;
+		$t = $wpdb->prefix . 'fv_participation';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) !== $t ) {
+			return;
+		}
+		if ( ! $wpdb->get_var( "SHOW COLUMNS FROM {$t} LIKE 'block_key'" ) ) { // phpcs:ignore
+			$wpdb->query( "ALTER TABLE {$t} ADD COLUMN block_key varchar(40) NOT NULL DEFAULT '' AFTER voter_id" ); // phpcs:ignore
+		}
+		$wpdb->query( "UPDATE {$t} SET block_key = CONCAT('V:', voter_id) WHERE block_key = ''" ); // phpcs:ignore
 	}
 
 	public static function records_dir() {
@@ -108,13 +122,16 @@ class FV_Install {
   KEY meeting_id (meeting_id)
 ) $c;";
 
-		// Who has voted (never how, for secret ballots). Unique key prevents double voting.
+		// Who has voted (never how, for secret ballots). block_key is "V:<voter>" for equal ballots
+		// and "P:<province>" for weighted block votes; its unique key prevents double voting.
 		$sql[] = "CREATE TABLE {$p}participation (
   ballot_id bigint(20) unsigned NOT NULL,
   voter_id bigint(20) unsigned NOT NULL,
+  block_key varchar(40) NOT NULL DEFAULT '',
   weight decimal(14,4) NOT NULL DEFAULT 1,
   voted_at datetime NOT NULL,
-  PRIMARY KEY  (ballot_id,voter_id)
+  PRIMARY KEY  (ballot_id,voter_id),
+  UNIQUE KEY ballot_block (ballot_id,block_key)
 ) $c;";
 
 		// Recorded ballots: vote linked to voter.

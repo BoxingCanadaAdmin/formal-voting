@@ -10,7 +10,7 @@ class FV_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'update_voter', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout' );
+		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'delete_voter', 'send_invites', 'save_ballot', 'ballot_action', 'download_record', 'export_turnout' );
 		foreach ( $actions as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
@@ -85,6 +85,26 @@ class FV_Admin {
 			return null;
 		}
 		return get_gmt_from_date( str_replace( 'T', ' ', $local ) . ( 16 === strlen( $local ) ? ':00' : '' ), 'Y-m-d H:i:s' );
+	}
+
+	private static function class_rule_text() {
+		$parts = array();
+		$rows  = FV_Weights::classes();
+		usort( $rows, function ( $a, $b ) { return $b['min'] - $a['min']; } );
+		$prev = null;
+		foreach ( $rows as $r ) {
+			if ( null === $prev ) {
+				$range = sprintf( __( '%s+ Registrants', 'formal-voting' ), number_format_i18n( $r['min'] ) );
+			} elseif ( 0 === (int) $r['min'] ) {
+				$range = sprintf( __( 'under %s', 'formal-voting' ), number_format_i18n( $prev ) );
+			} else {
+				$range = sprintf( __( '%1$s–%2$s', 'formal-voting' ), number_format_i18n( $r['min'] ), number_format_i18n( $prev - 1 ) );
+			}
+			/* translators: 1: class 2: range 3: votes */
+			$parts[] = sprintf( _n( 'Class %1$s (%2$s) = %3$d vote', 'Class %1$s (%2$s) = %3$d votes', $r['votes'], 'formal-voting' ), $r['class'], $range, $r['votes'] );
+			$prev    = (int) $r['min'];
+		}
+		return implode( '; ', $parts ) . '.';
 	}
 
 	private static function roll_locked( $meeting_id ) {
@@ -171,10 +191,7 @@ class FV_Admin {
 		echo '<tr><th>' . esc_html__( 'Voting page', 'formal-voting' ) . '</th><td>';
 		wp_dropdown_pages( array( 'name' => 'vote_page_id', 'selected' => $m ? (int) $m->vote_page_id : 0, 'show_option_none' => __( '— Select the page with the voting shortcode —', 'formal-voting' ), 'option_none_value' => 0 ) );
 		echo '<p class="description">' . esc_html__( 'Invitation emails link to this page. Put the shortcode shown on the meeting screen on it.', 'formal-voting' ) . '</p></td></tr>';
-		echo '<tr><th>' . esc_html__( 'Weighted votes', 'formal-voting' ) . '</th><td>';
-		printf( '<label><input type="radio" name="weight_split" value="1" %s> %s</label><br>', checked( ! $m || $m->weight_split, true, false ), esc_html__( "Split each province's membership weight evenly among its registered voters (recommended)", 'formal-voting' ) );
-		printf( '<label><input type="radio" name="weight_split" value="0" %s> %s</label>', checked( $m && ! $m->weight_split, true, false ), esc_html__( "Give every voter from a province that province's full membership weight", 'formal-voting' ) );
-		echo '<p class="description">' . esc_html__( 'Applies only to ballots set to "Weighted by provincial membership". Equal ballots always count one vote per voter.', 'formal-voting' ) . '</p></td></tr>';
+		echo '<tr><th>' . esc_html__( 'Weighted votes', 'formal-voting' ) . '</th><td><p class="description">' . esc_html( self::class_rule_text() ) . ' ' . esc_html__( 'Each Branch casts its votes as one block. Applies to ballots set to "Weighted by Member class"; equal ballots count one vote per voter.', 'formal-voting' ) . '</p></td></tr>';
 		printf( '<tr><th>%s</th><td><textarea name="description" rows="3" class="large-text">%s</textarea></td></tr>', esc_html__( 'Notes', 'formal-voting' ), esc_textarea( $m ? $m->description : '' ) );
 		echo '</tbody></table>';
 		submit_button( $m ? __( 'Save meeting', 'formal-voting' ) : __( 'Create meeting', 'formal-voting' ) );
@@ -225,7 +242,7 @@ class FV_Admin {
 				echo '<br><span class="description">' . esc_html( sprintf( __( 'opens %s', 'formal-voting' ), FV_DB::local( $b->opens_at ) ) ) . '</span>';
 			}
 			echo '</td>';
-			echo '<td>' . esc_html( 'weighted' === $b->weighting ? __( 'Provincial', 'formal-voting' ) : __( 'Equal', 'formal-voting' ) ) . '</td>';
+			echo '<td>' . esc_html( 'weighted' === $b->weighting ? __( 'Member class (block)', 'formal-voting' ) : __( 'Equal', 'formal-voting' ) ) . '</td>';
 			echo '<td>' . esc_html( 'secret' === $b->secrecy ? __( 'Secret — destroyed after tally', 'formal-voting' ) : __( 'Recorded — PDF record', 'formal-voting' ) ) . '</td>';
 			echo '<td>' . (int) $n . ' / ' . count( $voters ) . '</td><td class="fv-actions">';
 			self::ballot_buttons( $b );
@@ -252,7 +269,7 @@ class FV_Admin {
 
 		echo '<h3>' . esc_html__( 'Import voters (CSV)', 'formal-voting' ) . '</h3>';
 		self::form_open( 'import_voters', array( 'meeting_id' => $m->id ), 'enctype="multipart/form-data"' );
-		echo '<p class="description">' . esc_html__( 'Columns: email, name, province, weight (optional override). A header row is detected automatically. Province is a code such as ON, QC, BC.', 'formal-voting' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Columns: email, name, province. A header row is detected automatically. Province is the Branch code, e.g. ON, QC, BC; leave it blank for people who vote only on equal ballots (e.g. directors).', 'formal-voting' ) . '</p>';
 		echo '<p><input type="file" name="csv" accept=".csv,text/csv"></p>';
 		echo '<p>' . esc_html__( 'or paste:', 'formal-voting' ) . '<br><textarea name="csv_text" rows="5" class="large-text code" placeholder="jane@example.org,Jane Doe,ON"></textarea></p>';
 		echo '<p><label><input type="checkbox" name="replace" value="1"> ' . esc_html__( 'Replace the whole roll (only allowed before any votes are cast)', 'formal-voting' ) . '</label></p>';
@@ -261,54 +278,57 @@ class FV_Admin {
 
 		echo '<h3>' . esc_html__( 'Add one voter', 'formal-voting' ) . '</h3>';
 		self::form_open( 'add_voter', array( 'meeting_id' => $m->id ) );
-		echo '<p><input type="email" name="email" required placeholder="email"> <input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input name="province" size="4" placeholder="ON"> <input name="weight_override" size="6" placeholder="' . esc_attr__( 'weight', 'formal-voting' ) . '"> ';
+		echo '<p><input type="email" name="email" required placeholder="email"> <input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input name="province" size="4" placeholder="ON"> ';
 		submit_button( __( 'Add', 'formal-voting' ), 'secondary', 'submit', false, $locked ? array( 'disabled' => 'disabled' ) : array() );
 		echo '</p></form>';
 		echo '</div>';
 
 		/* ---------- Provinces ---------- */
-		echo '<div><h3>' . esc_html__( 'Provincial membership (for weighted ballots)', 'formal-voting' ) . '</h3>';
+		echo '<div><h3>' . esc_html__( 'Branches and Member class (for weighted ballots)', 'formal-voting' ) . '</h3>';
+		echo '<p class="description">' . esc_html( self::class_rule_text() ) . ' ' . esc_html__( 'Enter paid registered Registrants as validated at December 31 of the preceding year.', 'formal-voting' ) . '</p>';
 		self::form_open( 'save_provinces', array( 'meeting_id' => $m->id ) );
-		echo '<table class="widefat striped fv-prov"><thead><tr><th>' . esc_html__( 'Code', 'formal-voting' ) . '</th><th>' . esc_html__( 'Province / chapter', 'formal-voting' ) . '</th><th>' . esc_html__( 'Members', 'formal-voting' ) . '</th><th>' . esc_html__( 'Voters', 'formal-voting' ) . '</th><th>' . esc_html__( 'Weight / voter', 'formal-voting' ) . '</th></tr></thead><tbody>';
+		echo '<table class="widefat striped fv-prov"><thead><tr><th>' . esc_html__( 'Code', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Registrants', 'formal-voting' ) . '</th><th>' . esc_html__( 'Class', 'formal-voting' ) . '</th><th>' . esc_html__( 'Votes', 'formal-voting' ) . '</th><th>' . esc_html__( 'Delegates', 'formal-voting' ) . '</th></tr></thead><tbody>';
 		$counts = array();
 		foreach ( $voters as $v ) {
-			if ( null === $v->weight_override ) {
-				$counts[ $v->province ] = ( $counts[ $v->province ] ?? 0 ) + 1;
-			}
+			$counts[ $v->province ] = ( $counts[ $v->province ] ?? 0 ) + 1;
 		}
-		$rows = $provinces;
+		$rows          = $provinces;
 		$rows['__new'] = (object) array( 'code' => '', 'name' => '', 'members' => '' );
+		$total_votes   = 0;
 		foreach ( $rows as $key => $p ) {
+			$new = '__new' === $key;
 			$c   = $counts[ $p->code ] ?? 0;
-			$per = '__new' === $key ? '' : ( $c ? FV_Weights::fmt( $m->weight_split ? $p->members / $c : $p->members ) : '—' );
+			$cls = $new ? null : FV_Weights::class_for( $p->members );
+			if ( $cls && $c ) {
+				$total_votes += $cls['votes'];
+			}
 			printf(
-				'<tr><td><input name="prov[%1$s][code]" value="%2$s" size="4" %6$s></td><td><input name="prov[%1$s][name]" value="%3$s"></td><td><input type="number" min="0" name="prov[%1$s][members]" value="%4$s" style="width:90px"></td><td>%5$s</td><td>%7$s</td></tr>',
+				'<tr%8$s><td><input name="prov[%1$s][code]" value="%2$s" size="4" %6$s></td><td><input name="prov[%1$s][name]" value="%3$s"></td><td><input type="number" min="0" name="prov[%1$s][members]" value="%4$s" style="width:90px"></td><td>%7$s</td><td>%9$s</td><td>%5$s</td></tr>',
 				esc_attr( $key ),
 				esc_attr( $p->code ),
 				esc_attr( $p->name ),
 				esc_attr( $p->members ),
-				'__new' === $key ? '' : (int) $c,
-				'__new' === $key ? 'placeholder="' . esc_attr__( 'new', 'formal-voting' ) . '"' : 'readonly',
-				esc_html( $per )
+				$new ? '' : ( $c ? (int) $c : '<span class="description">' . esc_html__( 'none', 'formal-voting' ) . '</span>' ),
+				$new ? 'placeholder="' . esc_attr__( 'new', 'formal-voting' ) . '"' : 'readonly',
+				$cls ? esc_html( $cls['class'] ) : '',
+				( ! $new && ! $c ) ? ' class="fv-muted"' : '',
+				$cls ? (int) $cls['votes'] : ''
 			);
 		}
-		echo '</tbody></table><p class="description">' . esc_html__( 'Clear the name to remove a province. Voters with a weight override are not counted in the split.', 'formal-voting' ) . '</p>';
-		submit_button( __( 'Save membership numbers', 'formal-voting' ), 'secondary', 'submit', true, $locked ? array( 'disabled' => 'disabled' ) : array() );
+		echo '</tbody></table><p class="description">';
+		/* translators: %d: votes */
+		echo esc_html( sprintf( __( 'Total votes available on weighted ballots: %d (Branches with at least one registered delegate). Clear a name to remove a Branch.', 'formal-voting' ), $total_votes ) );
+		echo '</p>';
+		submit_button( __( 'Save registrant numbers', 'formal-voting' ), 'secondary', 'submit', true, $locked ? array( 'disabled' => 'disabled' ) : array() );
 		echo '</form></div></div>';
 
 		/* ---------- Voter list ---------- */
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Province', 'formal-voting' ) . '</th><th>' . esc_html__( 'Weight override', 'formal-voting' ) . '</th><th>' . esc_html__( 'Invited', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Invited', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		if ( ! $voters ) {
-			echo '<tr><td colspan="6">' . esc_html__( 'No voters yet.', 'formal-voting' ) . '</td></tr>';
+			echo '<tr><td colspan="5">' . esc_html__( 'No voters yet.', 'formal-voting' ) . '</td></tr>';
 		}
 		foreach ( $voters as $v ) {
-			echo '<tr><td>' . esc_html( $v->email ) . '</td><td>' . esc_html( $v->name ) . '</td><td>' . esc_html( $v->province ) . '</td><td>';
-			if ( $locked ) {
-				echo esc_html( null === $v->weight_override ? '—' : FV_Weights::fmt( $v->weight_override ) );
-			} else {
-				self::form_open( 'update_voter', array( 'voter_id' => $v->id ), 'class="fv-inline"' );
-				printf( '<input name="weight_override" size="6" value="%s" placeholder="—"> <button class="button button-small">%s</button></form>', esc_attr( null === $v->weight_override ? '' : (float) $v->weight_override ), esc_html__( 'Set', 'formal-voting' ) );
-			}
+			echo '<tr><td>' . esc_html( $v->email ) . '</td><td>' . esc_html( $v->name ) . '</td><td>' . esc_html( $v->province ? $v->province : '—' );
 			echo '</td><td>' . esc_html( FV_DB::local( $v->invited_at ) ) . '</td><td>';
 			if ( ! $locked ) {
 				self::form_open( 'delete_voter', array( 'voter_id' => $v->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Remove this voter?', 'formal-voting' ) ) . '\');"' );
@@ -393,7 +413,7 @@ class FV_Admin {
 
 		echo '<tr><th>' . esc_html__( 'Weighting', 'formal-voting' ) . '</th><td>';
 		printf( '<label><input type="radio" name="weighting" value="equal" %s> %s</label><br>', checked( ! $b || 'equal' === $b->weighting, true, false ), esc_html__( 'Equal — one vote per voter', 'formal-voting' ) );
-		printf( '<label><input type="radio" name="weighting" value="weighted" %s> %s</label>', checked( $b && 'weighted' === $b->weighting, true, false ), esc_html__( 'Weighted by provincial membership', 'formal-voting' ) );
+		printf( '<label><input type="radio" name="weighting" value="weighted" %s> %s</label>', checked( $b && 'weighted' === $b->weighting, true, false ), esc_html__( 'Weighted by Member class — each Branch casts a block of votes', 'formal-voting' ) . ' <span class="description">(' . esc_html( self::class_rule_text() ) . ')</span>' );
 		echo '</td></tr>';
 
 		echo '<tr><th>' . esc_html__( 'Record keeping', 'formal-voting' ) . '</th><td>';
@@ -446,9 +466,13 @@ class FV_Admin {
 			);
 		}
 		echo '</tbody></table>';
-		echo '<p>' . esc_html( sprintf( __( '%1$d ballots cast of %2$d eligible voters.', 'formal-voting' ), $r['ballots'], count( FV_DB::voters( $m->id ) ) ) );
+		echo '<p>' . esc_html( $weighted
+			/* translators: 1: cast 2: eligible */
+			? sprintf( __( '%1$d of %2$d Branches voted.', 'formal-voting' ), $r['ballots'], FV_Weights::eligible_units( $b, $m ) )
+			/* translators: 1: cast 2: eligible */
+			: sprintf( __( '%1$d ballots cast of %2$d eligible voters.', 'formal-voting' ), $r['ballots'], count( FV_DB::voters( $m->id ) ) ) );
 		if ( $weighted ) {
-			echo ' ' . esc_html( sprintf( __( 'Weight cast: %1$s of %2$s.', 'formal-voting' ), FV_Weights::fmt( $r['weight_cast'] ), FV_Weights::fmt( FV_Weights::eligible_total( $b, $m ) ) ) );
+			echo ' ' . esc_html( sprintf( __( 'Votes cast: %1$s of %2$s.', 'formal-voting' ), FV_Weights::fmt( $r['weight_cast'] ), FV_Weights::fmt( FV_Weights::eligible_total( $b, $m ) ) ) );
 		}
 		echo '</p>';
 
@@ -482,13 +506,20 @@ class FV_Admin {
 		$voters  = FV_DB::voters( $m->id );
 		$auto    = ! empty( $_GET['auto'] );
 
-		$part = array();
+		$part   = array(); // [ballot][voter_id] => row
+		$blocks = array(); // [ballot][block_key] => row
 		if ( $ballots ) {
 			$ids  = implode( ',', array_map( 'intval', wp_list_pluck( $ballots, 'id' ) ) );
-			$rows = $wpdb->get_results( 'SELECT ballot_id, voter_id, weight, voted_at FROM ' . FV_DB::t( 'participation' ) . " WHERE ballot_id IN ($ids)" ); // phpcs:ignore -- ints only.
+			$rows = $wpdb->get_results( 'SELECT ballot_id, voter_id, block_key, weight, voted_at FROM ' . FV_DB::t( 'participation' ) . " WHERE ballot_id IN ($ids)" ); // phpcs:ignore -- ints only.
 			foreach ( $rows as $r ) {
-				$part[ $r->ballot_id ][ $r->voter_id ] = $r;
+				$part[ $r->ballot_id ][ $r->voter_id ]    = $r;
+				$blocks[ $r->ballot_id ][ $r->block_key ] = $r;
 			}
+		}
+		$branches = FV_Weights::voting_branches( $m->id );
+		$by_id    = array();
+		foreach ( $voters as $v ) {
+			$by_id[ $v->id ] = $v;
 		}
 
 		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
@@ -509,34 +540,64 @@ class FV_Admin {
 		// Summary cards.
 		echo '<div class="fv-summary">';
 		foreach ( $ballots as $b ) {
-			$n   = isset( $part[ $b->id ] ) ? count( $part[ $b->id ] ) : 0;
-			$pct = count( $voters ) ? round( 100 * $n / count( $voters ) ) : 0;
+			$is_block = FV_Weights::is_block( $b );
+			$n        = isset( $part[ $b->id ] ) ? count( $part[ $b->id ] ) : 0;
+			$units    = $is_block ? count( $branches ) : count( $voters );
+			$pct      = $units ? round( 100 * $n / $units ) : 0;
 			echo '<div class="fv-sum-card"><div class="fv-sum-title">' . esc_html( $b->title ) . ' ' . self::status_badge( $b->status ) . '</div>'; // phpcs:ignore
-			echo '<div class="fv-sum-num">' . (int) $n . ' <small>/ ' . count( $voters ) . '</small></div>';
+			echo '<div class="fv-sum-num">' . (int) $n . ' <small>/ ' . (int) $units . ' ' . esc_html( $is_block ? __( 'Branches', 'formal-voting' ) : __( 'voters', 'formal-voting' ) ) . '</small></div>';
 			echo '<div class="fv-bar"><span style="width:' . (int) $pct . '%"></span></div>';
-			if ( 'weighted' === $b->weighting ) {
+			$missing = array();
+			if ( $is_block ) {
 				$w = 0;
 				foreach ( $part[ $b->id ] ?? array() as $p ) {
 					$w += $p->weight;
 				}
-				echo '<div class="description">' . esc_html( sprintf( __( 'Weight: %1$s of %2$s', 'formal-voting' ), FV_Weights::fmt( $w ), FV_Weights::fmt( FV_Weights::eligible_total( $b, $m ) ) ) ) . '</div>';
+				/* translators: 1: cast 2: total */
+				echo '<div class="description">' . esc_html( sprintf( __( 'Votes: %1$s of %2$s', 'formal-voting' ), FV_Weights::fmt( $w ), FV_Weights::fmt( FV_Weights::eligible_total( $b, $m ) ) ) ) . '</div>';
+				foreach ( $branches as $code => $p ) {
+					if ( ! isset( $blocks[ $b->id ][ 'P:' . $code ] ) ) {
+						$missing[] = $code;
+					}
+				}
+			} else {
+				$missing = array_fill( 0, count( $voters ) - $n, 1 );
 			}
-			$missing = count( $voters ) - $n;
-			echo '<div class="description">' . ( $missing ? esc_html( sprintf( _n( '%d outstanding', '%d outstanding', $missing, 'formal-voting' ), $missing ) ) : '<strong>' . esc_html__( 'All votes received', 'formal-voting' ) . '</strong>' ) . '</div></div>';
+			if ( ! $missing ) {
+				echo '<div class="description"><strong>' . esc_html__( 'All votes received', 'formal-voting' ) . '</strong></div>';
+			} elseif ( $is_block ) {
+				/* translators: %s: list of branch codes */
+				echo '<div class="description">' . esc_html( sprintf( __( 'Waiting for: %s', 'formal-voting' ), implode( ', ', $missing ) ) ) . '</div>';
+			} else {
+				echo '<div class="description">' . esc_html( sprintf( _n( '%d outstanding', '%d outstanding', count( $missing ), 'formal-voting' ), count( $missing ) ) ) . '</div>';
+			}
+			echo '</div>';
 		}
 		echo '</div>';
 
 		// Matrix.
-		echo '<table class="widefat striped fv-matrix"><thead><tr><th>' . esc_html__( 'Voter', 'formal-voting' ) . '</th><th>' . esc_html__( 'Prov.', 'formal-voting' ) . '</th>';
+		echo '<table class="widefat striped fv-matrix"><thead><tr><th>' . esc_html__( 'Voter', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th>';
 		foreach ( $ballots as $b ) {
-			echo '<th>' . esc_html( $b->title ) . '</th>';
+			echo '<th>' . esc_html( $b->title ) . ( FV_Weights::is_block( $b ) ? '<br><span class="description">' . esc_html__( 'Branch block vote', 'formal-voting' ) . '</span>' : '' ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $voters as $v ) {
-			echo '<tr><td>' . esc_html( $v->name ? $v->name : $v->email ) . ( $v->name ? '<br><span class="description">' . esc_html( $v->email ) . '</span>' : '' ) . '</td><td>' . esc_html( $v->province ) . '</td>';
+			echo '<tr><td>' . esc_html( $v->name ? $v->name : $v->email ) . ( $v->name ? '<br><span class="description">' . esc_html( $v->email ) . '</span>' : '' ) . '</td><td>' . esc_html( $v->province ? $v->province : '—' ) . '</td>';
 			foreach ( $ballots as $b ) {
+				$is_block = FV_Weights::is_block( $b );
 				if ( isset( $part[ $b->id ][ $v->id ] ) ) {
-					printf( '<td class="fv-yes" title="%s">&#10003;</td>', esc_attr( FV_DB::local( $part[ $b->id ][ $v->id ]->voted_at ) ) );
+					$r = $part[ $b->id ][ $v->id ];
+					printf(
+						'<td class="fv-yes" title="%s">&#10003;%s</td>',
+						esc_attr( FV_DB::local( $r->voted_at ) ),
+						$is_block ? ' <span class="description">' . esc_html( sprintf( _n( '%s vote', '%s votes', (int) $r->weight, 'formal-voting' ), FV_Weights::fmt( $r->weight ) ) ) . '</span>' : ''
+					);
+				} elseif ( $is_block && ( ! $v->province || ! isset( $branches[ $v->province ] ) ) ) {
+					echo '<td class="fv-no">' . esc_html__( 'not a delegate', 'formal-voting' ) . '</td>';
+				} elseif ( $is_block && isset( $blocks[ $b->id ][ 'P:' . $v->province ] ) ) {
+					$caster = $by_id[ $blocks[ $b->id ][ 'P:' . $v->province ]->voter_id ] ?? null;
+					/* translators: %s: delegate who cast the block */
+					echo '<td class="fv-no">' . esc_html( sprintf( __( 'cast by %s', 'formal-voting' ), $caster ? ( $caster->name ? $caster->name : $caster->email ) : __( 'another delegate', 'formal-voting' ) ) ) . '</td>';
 				} else {
 					echo '<td class="fv-no">' . ( 'open' === $b->status ? esc_html__( 'waiting', 'formal-voting' ) : '—' ) . '</td>';
 				}
@@ -563,17 +624,12 @@ class FV_Admin {
 			'description'  => sanitize_textarea_field( wp_unslash( $_POST['description'] ?? '' ) ),
 			'vote_page_id' => absint( $_POST['vote_page_id'] ?? 0 ) ? absint( $_POST['vote_page_id'] ) : null,
 		);
-		$split = ! empty( $_POST['weight_split'] ) ? 1 : 0;
 		if ( '' === $data['title'] ) {
 			self::back( $id ? array( 'view' => 'meeting', 'id' => $id ) : array(), __( 'Title is required.', 'formal-voting' ), 'error' );
 		}
 		if ( $id ) {
-			if ( ! self::roll_locked( $id ) ) {
-				$data['weight_split'] = $split;
-			}
 			$wpdb->update( FV_DB::t( 'meetings' ), $data, array( 'id' => $id ) );
 		} else {
-			$data['weight_split'] = $split;
 			$data['created_at']   = FV_DB::now();
 			$wpdb->insert( FV_DB::t( 'meetings' ), $data );
 			$id = (int) $wpdb->insert_id;
@@ -632,10 +688,10 @@ class FV_Admin {
 			$wpdb->replace( FV_DB::t( 'provinces' ), array( 'meeting_id' => $mid, 'code' => $code, 'name' => $name, 'members' => absint( $r['members'] ?? 0 ) ) );
 		}
 		FV_DB::audit( 'provinces_saved', '', $mid );
-		self::back( array( 'view' => 'meeting', 'id' => $mid ), __( 'Membership numbers saved.', 'formal-voting' ) );
+		self::back( array( 'view' => 'meeting', 'id' => $mid ), __( 'Registrant numbers saved.', 'formal-voting' ) );
 	}
 
-	private static function upsert_voter( $mid, $email, $name, $province, $weight ) {
+	private static function upsert_voter( $mid, $email, $name, $province ) {
 		global $wpdb;
 		$email = strtolower( sanitize_email( $email ) );
 		if ( ! is_email( $email ) ) {
@@ -647,7 +703,6 @@ class FV_Admin {
 			'email'           => $email,
 			'name'            => sanitize_text_field( $name ),
 			'province'        => $province,
-			'weight_override' => ( '' === trim( (string) $weight ) || ! is_numeric( $weight ) ) ? null : (float) $weight,
 		);
 		$existing = FV_DB::voter_by_email( $mid, $email );
 		if ( $existing ) {
@@ -702,7 +757,7 @@ class FV_Admin {
 			if ( 0 === $i && ! is_email( $cols[0] ?? '' ) && false !== stripos( $cols[0] ?? '', 'mail' ) ) {
 				continue; // Header row.
 			}
-			if ( self::upsert_voter( $mid, $cols[0] ?? '', $cols[1] ?? '', $cols[2] ?? '', $cols[3] ?? '' ) ) {
+			if ( self::upsert_voter( $mid, $cols[0] ?? '', $cols[1] ?? '', $cols[2] ?? '' ) ) {
 				$ok++;
 			} else {
 				$bad++;
@@ -720,24 +775,8 @@ class FV_Admin {
 		if ( self::roll_locked( $mid ) ) {
 			self::back( $back, __( 'Locked while a ballot is open.', 'formal-voting' ), 'error' );
 		}
-		$ok = self::upsert_voter( $mid, wp_unslash( $_POST['email'] ?? '' ), wp_unslash( $_POST['name'] ?? '' ), wp_unslash( $_POST['province'] ?? '' ), wp_unslash( $_POST['weight_override'] ?? '' ) );
+		$ok = self::upsert_voter( $mid, wp_unslash( $_POST['email'] ?? '' ), wp_unslash( $_POST['name'] ?? '' ), wp_unslash( $_POST['province'] ?? '' ) );
 		self::back( $back, $ok ? __( 'Voter saved.', 'formal-voting' ) : __( 'Invalid email address.', 'formal-voting' ), $ok ? 'success' : 'error' );
-	}
-
-	public static function do_update_voter() {
-		global $wpdb;
-		self::guard( 'update_voter' );
-		$v = FV_DB::voter( absint( $_POST['voter_id'] ?? 0 ) );
-		if ( ! $v ) {
-			self::back( array(), __( 'Voter not found.', 'formal-voting' ), 'error' );
-		}
-		$back = array( 'view' => 'meeting', 'id' => $v->meeting_id );
-		if ( self::roll_locked( $v->meeting_id ) ) {
-			self::back( $back, __( 'Locked while a ballot is open.', 'formal-voting' ), 'error' );
-		}
-		$w = trim( (string) wp_unslash( $_POST['weight_override'] ?? '' ) );
-		$wpdb->update( FV_DB::t( 'voters' ), array( 'weight_override' => ( '' === $w || ! is_numeric( $w ) ) ? null : (float) $w ), array( 'id' => $v->id ) );
-		self::back( $back, __( 'Voter updated.', 'formal-voting' ) );
 	}
 
 	public static function do_delete_voter() {

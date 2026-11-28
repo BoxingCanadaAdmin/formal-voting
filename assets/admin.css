@@ -20,3 +20,4 @@
 .fv-admin .fv-matrix td.fv-yes{color:#00a32a;font-weight:700;text-align:center}
 .fv-admin .fv-matrix td.fv-no{color:#8c8f94;text-align:center}
 .fv-admin .fv-matrix th:nth-child(n+3){text-align:center}
+.fv-admin .fv-prov tr.fv-muted td{opacity:.55}

@@ -3,7 +3,7 @@
 A WordPress plugin for secure online voting at annual general meetings, board meetings and committee meetings.
 
 - **Email verification** – voters sign in with a private link sent to the email address on the meeting's voter roll.
-- **Equal or weighted votes** – each ballot counts one vote per voter, or is weighted by provincial membership (split evenly among a province's delegates, or full weight per delegate). Per-voter weight overrides cover proxy holders.
+- **Equal or weighted votes** – each ballot counts one vote per voter, or uses Member-class block votes: each Provincial/Territorial Branch gets 5 votes (Class A, 1,500+ Registrants), 3 votes (Class B, 300–1,499) or 1 vote (Class C, under 300), cast as one block by the first of its delegates to vote.
 - **Recorded votes** – finalizing produces an official PDF record with results and every individual vote.
 - **Secret ballots** – votes are stored with no link to the voter; finalizing tallies them and permanently destroys every individual ballot, keeping only totals and who participated.
 - **Turnout view** – a live voter-by-ballot grid showing who has voted (never how), with CSV export.
@@ -16,7 +16,7 @@ Copy this repository into `wp-content/plugins/formal-voting/` (or zip it and upl
 
 1. **Formal Voting → Add meeting**, and choose the page voters will use.
 2. Put the shortcode shown on the meeting screen on that page, e.g. `[formal_voting meeting="1"]` (add `show_results="yes"` to show finalized results to voters).
-3. Enter provincial membership counts (for weighted ballots) and import the voter roll as CSV: `email, name, province, weight(optional)`.
+3. Enter each Branch's paid registered Registrants as of December 31 of the preceding year (the class and votes are worked out automatically), and import the voter roll as CSV: `email, name, province` — the province code makes that person a delegate of the Branch; leave it blank for people who only vote on equal ballots.
 4. Add ballots, then **Send links** to email every voter.
 5. During the meeting: **Open voting** → watch **Turnout** → **Close voting** → **Finalize**.
 

@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -14,8 +14,8 @@ Online voting for annual general meetings, board meetings and committee meetings
 4. Put the shortcode shown on the meeting screen on that page, for example:
        [formal_voting meeting="1"]
    Add  show_results="yes"  if signed-in voters should see results once a ballot is finalized.
-5. Enter each province's membership count (only needed for weighted ballots).
-6. Import the voter roll as CSV:  email, name, province, weight(optional)
+5. Enter each Branch's paid registered Registrants (only needed for weighted ballots).
+6. Import the voter roll as CSV:  email, name, province
 7. Add ballots, then "Send links" to email every voter a private voting link.
 8. During the meeting: Open voting, watch the Turnout screen, Close, then Finalize.
 
@@ -23,11 +23,16 @@ Online voting for annual general meetings, board meetings and committee meetings
 
 Weighting
 * Equal: one vote per voter.
-* Weighted by provincial membership: each province carries its membership count.
-  By default that weight is split evenly among the province's registered voters, so a
-  province's total never depends on how many delegates it sends. A meeting setting can
-  instead give every delegate the province's full weight. A per-voter weight override
-  (for example a proxy holder) replaces the calculated weight and is excluded from the split.
+* Weighted by Member class (per the by-laws): each Provincial/Territorial Branch is classed
+  from its paid registered Registrants as of December 31 of the preceding year:
+    Class A  1,500 or more Registrants   5 votes
+    Class B  300 to 1,499                3 votes
+    Class C  fewer than 300              1 vote
+  A Branch's votes are cast as one block. Any registered delegate of the Branch may cast it;
+  the first to submit casts all of the Branch's votes and the Branch's other delegates can no
+  longer vote on that ballot. Voters with no Branch can vote only on equal ballots.
+  Only Branches with at least one registered delegate count toward the total available votes.
+  The class table can be changed in code with the 'fv_member_classes' filter.
 
 Record keeping
 * Recorded vote: each vote is stored with the voter's identity. Finalizing produces a PDF
@@ -75,6 +80,10 @@ updates by hand instead.
 * On Nginx hosts the .htaccess rule does not apply; add a rule denying
   /wp-content/uploads/formal-voting-records/ (file names are random, so they are hard to guess
   either way).
+* Secret ballots that use Member-class weighting: with only a handful of Branches holding
+  different numbers of votes, the weighted totals can show how an individual Branch voted
+  (for example, a candidate receiving exactly 5 votes when only one Branch has 5). This is a
+  limit of block voting, not of the software.
 * Database backups taken while a secret ballot is open will contain its anonymous ballot
   rows; schedule backups accordingly if that matters to your bylaws.
 * Run a trial meeting with a few test voters first.

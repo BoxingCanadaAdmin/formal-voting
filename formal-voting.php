@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Formal Voting
  * Description:       Secure online voting for annual general meetings, board and committee meetings. Email-verified voters, equal or provincially weighted votes, recorded votes with PDF records, and secret ballots whose individual votes are destroyed after tallying.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FV_VERSION', '1.1.0' );
-define( 'FV_DB_VERSION', '1' );
+define( 'FV_VERSION', '1.2.0' );
+define( 'FV_DB_VERSION', '2' );
 define( 'FV_FILE', __FILE__ );
 define( 'FV_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FV_URL', plugin_dir_url( __FILE__ ) );

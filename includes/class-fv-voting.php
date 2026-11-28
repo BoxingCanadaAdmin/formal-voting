@@ -60,17 +60,21 @@ class FV_Voting {
 		}
 		$weight = FV_Weights::for_voter( $voter, $ballot, $meeting );
 		if ( $weight <= 0 ) {
-			return new WP_Error( 'fv_weight', __( 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'formal-voting' ) );
+			return new WP_Error( 'fv_weight', FV_Weights::is_block( $ballot )
+				? __( 'This ballot is voted by Provincial/Territorial Branches, and you are not registered as a delegate of a Branch. Please contact the meeting secretary.', 'formal-voting' )
+				: __( 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'formal-voting' ) );
 		}
 
 		$now = FV_DB::now();
 		$wpdb->query( 'START TRANSACTION' );
 
-		// The primary key (ballot_id, voter_id) makes a second vote fail atomically.
+		// Unique keys on (ballot_id, voter_id) and (ballot_id, block_key) make a second vote by the
+		// same person — or by another delegate of a Branch that has already cast its block — fail atomically.
 		$suppress = $wpdb->suppress_errors( true );
 		$ok       = $wpdb->insert( FV_DB::t( 'participation' ), array(
 			'ballot_id' => $ballot->id,
 			'voter_id'  => $voter->id,
+			'block_key' => FV_Weights::block_key( $voter, $ballot ),
 			'weight'    => $weight,
 			'voted_at'  => $now,
 		) );
@@ -78,7 +82,9 @@ class FV_Voting {
 
 		if ( ! $ok ) {
 			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'fv_dupe', __( 'Your vote on this ballot has already been received.', 'formal-voting' ) );
+			return new WP_Error( 'fv_dupe', FV_Weights::is_block( $ballot )
+				? __( "Your Branch's block vote on this ballot has already been received.", 'formal-voting' )
+				: __( 'Your vote on this ballot has already been received.', 'formal-voting' ) );
 		}
 
 		if ( 'secret' === $ballot->secrecy ) {
