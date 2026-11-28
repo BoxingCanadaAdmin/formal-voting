@@ -1,0 +1,22 @@
+.fv-admin .fv-shortcode{background:#fff;border:1px solid #c3c4c7;border-left:4px solid #2271b1;padding:10px 14px;margin:12px 0 20px}
+.fv-admin .fv-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;line-height:1.6;vertical-align:middle;background:#dcdcde;color:#1d2327}
+.fv-admin .fv-badge-open{background:#00a32a;color:#fff}
+.fv-admin .fv-badge-closed{background:#dba617;color:#1d2327}
+.fv-admin .fv-badge-finalized{background:#2271b1;color:#fff}
+.fv-admin .fv-inline{display:inline}
+.fv-admin .fv-actions .button{margin:2px 2px 2px 0}
+.fv-admin .fv-danger{color:#b32d2e!important}
+.fv-admin .fv-cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-bottom:20px}
+@media (max-width:1100px){.fv-admin .fv-cols{grid-template-columns:1fr}}
+.fv-admin .fv-prov input[type=text],.fv-admin .fv-prov input:not([type]){width:100%}
+.fv-admin .fv-bar{background:#f0f0f1;border-radius:3px;height:10px;overflow:hidden;margin:6px 0}
+.fv-admin .fv-bar span{display:block;height:100%;background:#2271b1}
+.fv-admin .fv-results .fv-lead td{font-weight:600}
+.fv-admin .fv-summary{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
+.fv-admin .fv-sum-card{background:#fff;border:1px solid #c3c4c7;padding:12px 16px;min-width:220px;flex:1 1 220px}
+.fv-admin .fv-sum-title{font-weight:600;margin-bottom:6px}
+.fv-admin .fv-sum-num{font-size:28px;font-weight:600;line-height:1.2}
+.fv-admin .fv-sum-num small{font-size:14px;color:#646970}
+.fv-admin .fv-matrix td.fv-yes{color:#00a32a;font-weight:700;text-align:center}
+.fv-admin .fv-matrix td.fv-no{color:#8c8f94;text-align:center}
+.fv-admin .fv-matrix th:nth-child(n+3){text-align:center}

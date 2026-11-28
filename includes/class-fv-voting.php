@@ -1,0 +1,258 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class FV_Voting {
+
+	/* ------------------------------------------------------------------ */
+	/* Casting                                                             */
+	/* ------------------------------------------------------------------ */
+
+	public static function is_accepting( $ballot ) {
+		if ( 'open' !== $ballot->status ) {
+			return false;
+		}
+		if ( $ballot->closes_at && $ballot->closes_at <= FV_DB::now() ) {
+			return false;
+		}
+		return true;
+	}
+
+	/** Validate submitted option indexes. Returns sorted int array or WP_Error. */
+	public static function validate_choices( $ballot, $raw ) {
+		$raw = is_array( $raw ) ? $raw : ( '' === $raw || null === $raw ? array() : array( $raw ) );
+		$choices = array();
+		foreach ( $raw as $c ) {
+			if ( ! is_numeric( $c ) ) {
+				return new WP_Error( 'fv_choice', __( 'Invalid selection.', 'formal-voting' ) );
+			}
+			$c = (int) $c;
+			if ( ! array_key_exists( $c, $ballot->options ) ) {
+				return new WP_Error( 'fv_choice', __( 'Invalid selection.', 'formal-voting' ) );
+			}
+			$choices[ $c ] = $c;
+		}
+		$choices = array_values( $choices );
+		sort( $choices );
+		if ( count( $choices ) < 1 ) {
+			return new WP_Error( 'fv_choice', __( 'Please make a selection before submitting.', 'formal-voting' ) );
+		}
+		if ( count( $choices ) > $ballot->max_choices ) {
+			/* translators: %d: number */
+			return new WP_Error( 'fv_choice', sprintf( _n( 'You may select at most %d option.', 'You may select at most %d options.', $ballot->max_choices, 'formal-voting' ), $ballot->max_choices ) );
+		}
+		return $choices;
+	}
+
+	public static function cast( $ballot, $voter, $meeting, $raw_choices ) {
+		global $wpdb;
+
+		if ( (int) $ballot->meeting_id !== (int) $voter->meeting_id ) {
+			return new WP_Error( 'fv_scope', __( 'You are not eligible for this ballot.', 'formal-voting' ) );
+		}
+		if ( ! self::is_accepting( $ballot ) ) {
+			return new WP_Error( 'fv_closed', __( 'This ballot is not open for voting.', 'formal-voting' ) );
+		}
+		$choices = self::validate_choices( $ballot, $raw_choices );
+		if ( is_wp_error( $choices ) ) {
+			return $choices;
+		}
+		$weight = FV_Weights::for_voter( $voter, $ballot, $meeting );
+		if ( $weight <= 0 ) {
+			return new WP_Error( 'fv_weight', __( 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'formal-voting' ) );
+		}
+
+		$now = FV_DB::now();
+		$wpdb->query( 'START TRANSACTION' );
+
+		// The primary key (ballot_id, voter_id) makes a second vote fail atomically.
+		$suppress = $wpdb->suppress_errors( true );
+		$ok       = $wpdb->insert( FV_DB::t( 'participation' ), array(
+			'ballot_id' => $ballot->id,
+			'voter_id'  => $voter->id,
+			'weight'    => $weight,
+			'voted_at'  => $now,
+		) );
+		$wpdb->suppress_errors( $suppress );
+
+		if ( ! $ok ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'fv_dupe', __( 'Your vote on this ballot has already been received.', 'formal-voting' ) );
+		}
+
+		if ( 'secret' === $ballot->secrecy ) {
+			// No voter id, no timestamp, random key: the stored ballot cannot be linked back to the voter.
+			$ok = $wpdb->insert( FV_DB::t( 'secret_votes' ), array(
+				'id'        => bin2hex( random_bytes( 16 ) ),
+				'ballot_id' => $ballot->id,
+				'choices'   => wp_json_encode( $choices ),
+				'weight'    => $weight,
+			) );
+		} else {
+			$ok = $wpdb->insert( FV_DB::t( 'votes' ), array(
+				'ballot_id' => $ballot->id,
+				'voter_id'  => $voter->id,
+				'choices'   => wp_json_encode( $choices ),
+				'weight'    => $weight,
+				'cast_at'   => $now,
+			) );
+		}
+
+		if ( ! $ok ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'fv_db', __( 'Your vote could not be saved. Please try again.', 'formal-voting' ) );
+		}
+		$wpdb->query( 'COMMIT' );
+
+		do_action( 'fv_vote_cast', $ballot->id, $voter->id );
+		return true;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Tallying                                                            */
+	/* ------------------------------------------------------------------ */
+
+	public static function tally( $ballot ) {
+		global $wpdb;
+		if ( $ballot->results && 'finalized' === $ballot->status ) {
+			return $ballot->results;
+		}
+		$table = 'secret' === $ballot->secrecy ? FV_DB::t( 'secret_votes' ) : FV_DB::t( 'votes' );
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT choices, weight FROM {$table} WHERE ballot_id = %d", $ballot->id ) );
+
+		$opts = array();
+		foreach ( $ballot->options as $i => $label ) {
+			$opts[ $i ] = array( 'label' => $label, 'count' => 0, 'weight' => 0.0 );
+		}
+		$weight_cast = 0.0;
+		foreach ( $rows as $r ) {
+			$w            = (float) $r->weight;
+			$weight_cast += $w;
+			foreach ( (array) json_decode( $r->choices, true ) as $c ) {
+				if ( isset( $opts[ $c ] ) ) {
+					$opts[ $c ]['count']++;
+					$opts[ $c ]['weight'] += $w;
+				}
+			}
+		}
+		return array(
+			'options'     => array_values( $opts ),
+			'ballots'     => count( $rows ),
+			'weight_cast' => round( $weight_cast, 4 ),
+			'computed_at' => FV_DB::now(),
+		);
+	}
+
+	public static function participation_count( $ballot_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'participation' ) . ' WHERE ballot_id = %d', $ballot_id ) );
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Lifecycle                                                           */
+	/* ------------------------------------------------------------------ */
+
+	public static function open( $ballot ) {
+		global $wpdb;
+		if ( ! in_array( $ballot->status, array( 'draft', 'closed' ), true ) ) {
+			return new WP_Error( 'fv_state', __( 'Only draft or closed ballots can be opened.', 'formal-voting' ) );
+		}
+		if ( count( $ballot->options ) < 2 ) {
+			return new WP_Error( 'fv_opts', __( 'A ballot needs at least two options.', 'formal-voting' ) );
+		}
+		$data = array( 'status' => 'open', 'closed_at' => null );
+		if ( ! $ballot->opened_at ) {
+			$data['opened_at'] = FV_DB::now();
+		}
+		if ( $ballot->closes_at && $ballot->closes_at <= FV_DB::now() ) {
+			$data['closes_at'] = null; // Re-opening manually clears a passed deadline.
+		}
+		$wpdb->update( FV_DB::t( 'ballots' ), $data, array( 'id' => $ballot->id ) );
+		FV_DB::audit( 'ballot_opened', '', $ballot->meeting_id, $ballot->id );
+		return true;
+	}
+
+	public static function close( $ballot ) {
+		global $wpdb;
+		if ( 'open' !== $ballot->status ) {
+			return new WP_Error( 'fv_state', __( 'Only open ballots can be closed.', 'formal-voting' ) );
+		}
+		$wpdb->update( FV_DB::t( 'ballots' ), array( 'status' => 'closed', 'closed_at' => FV_DB::now() ), array( 'id' => $ballot->id ) );
+		FV_DB::audit( 'ballot_closed', '', $ballot->meeting_id, $ballot->id );
+		return true;
+	}
+
+	/**
+	 * Finalize: freeze results, generate the PDF record, and — for secret ballots —
+	 * permanently delete every individual ballot.
+	 */
+	public static function finalize( $ballot ) {
+		global $wpdb;
+		if ( 'closed' !== $ballot->status ) {
+			return new WP_Error( 'fv_state', __( 'Close the ballot before finalizing.', 'formal-voting' ) );
+		}
+
+		$results       = self::tally( $ballot );
+		$participation = self::participation_count( $ballot->id );
+		$results['participation'] = $participation;
+		$results['integrity_ok']  = ( $participation === (int) $results['ballots'] );
+
+		if ( ! $results['integrity_ok'] ) {
+			FV_DB::audit( 'integrity_warning', sprintf( 'participation=%d ballots=%d', $participation, $results['ballots'] ), $ballot->meeting_id, $ballot->id );
+		}
+
+		if ( 'secret' === $ballot->secrecy ) {
+			$deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . FV_DB::t( 'secret_votes' ) . ' WHERE ballot_id = %d', $ballot->id ) );
+			$results['destroyed']    = (int) $deleted;
+			$results['destroyed_at'] = FV_DB::now();
+			// Reclaim the space so deleted rows are not left in the table's free pages.
+			$wpdb->query( 'OPTIMIZE TABLE ' . FV_DB::t( 'secret_votes' ) );
+			FV_DB::audit( 'secret_ballots_destroyed', sprintf( '%d individual ballots destroyed', $deleted ), $ballot->meeting_id, $ballot->id );
+		}
+
+		$now = FV_DB::now();
+		$wpdb->update( FV_DB::t( 'ballots' ), array(
+			'status'       => 'finalized',
+			'finalized_at' => $now,
+			'results'      => wp_json_encode( $results ),
+		), array( 'id' => $ballot->id ) );
+
+		$ballot = FV_DB::ballot( $ballot->id );
+		$record = FV_Records::generate( $ballot );
+		if ( ! is_wp_error( $record ) ) {
+			$wpdb->update( FV_DB::t( 'ballots' ), array(
+				'record_file' => $record['file'],
+				'record_hash' => $record['hash'],
+			), array( 'id' => $ballot->id ) );
+		}
+		FV_DB::audit( 'ballot_finalized', '', $ballot->meeting_id, $ballot->id );
+		return true;
+	}
+
+	/** Apply scheduled open/close times. Called lazily on page views and hourly by cron. */
+	public static function apply_schedule( $meeting_id = null ) {
+		global $wpdb;
+		$t   = FV_DB::t( 'ballots' );
+		$now = FV_DB::now();
+		$scope = $meeting_id ? $wpdb->prepare( ' AND meeting_id = %d', $meeting_id ) : '';
+
+		$to_open = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE status = 'draft' AND opens_at IS NOT NULL AND opens_at <= %s AND (closes_at IS NULL OR closes_at > %s)" . $scope, $now, $now ) );
+		foreach ( $to_open as $id ) {
+			self::open( FV_DB::ballot( $id ) );
+		}
+		$to_close = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE status = 'open' AND closes_at IS NOT NULL AND closes_at <= %s" . $scope, $now ) );
+		foreach ( $to_close as $id ) {
+			self::close( FV_DB::ballot( $id ) );
+		}
+	}
+
+	public static function cron() {
+		FV_Auth::purge_expired();
+		self::apply_schedule();
+	}
+
+	public static function meeting_has_open_ballot( $meeting_id ) {
+		return (bool) FV_DB::ballots( $meeting_id, 'open' );
+	}
+}

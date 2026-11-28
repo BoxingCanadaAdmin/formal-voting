@@ -1,0 +1,73 @@
+=== Formal Voting ===
+Requires at least: 6.0
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+
+Online voting for annual general meetings, board meetings and committee meetings.
+
+== Quick start ==
+
+1. Upload the plugin folder (or the zip, under Plugins > Add New > Upload) and activate it.
+2. Create a page (for example "Vote") and leave it empty for now.
+3. Formal Voting > Add meeting. Choose the page you created as the "Voting page".
+4. Put the shortcode shown on the meeting screen on that page, for example:
+       [formal_voting meeting="1"]
+   Add  show_results="yes"  if signed-in voters should see results once a ballot is finalized.
+5. Enter each province's membership count (only needed for weighted ballots).
+6. Import the voter roll as CSV:  email, name, province, weight(optional)
+7. Add ballots, then "Send links" to email every voter a private voting link.
+8. During the meeting: Open voting, watch the Turnout screen, Close, then Finalize.
+
+== Ballot settings ==
+
+Weighting
+* Equal: one vote per voter.
+* Weighted by provincial membership: each province carries its membership count.
+  By default that weight is split evenly among the province's registered voters, so a
+  province's total never depends on how many delegates it sends. A meeting setting can
+  instead give every delegate the province's full weight. A per-voter weight override
+  (for example a proxy holder) replaces the calculated weight and is excluded from the split.
+
+Record keeping
+* Recorded vote: each vote is stored with the voter's identity. Finalizing produces a PDF
+  record listing results and every individual vote.
+* Secret ballot (elections): votes are stored with a random id, no voter link and no time
+  stamp. Finalizing tallies the results, permanently deletes every individual ballot, and
+  produces a PDF of the totals plus the list of who participated (never how).
+
+Results are not visible to anyone, administrators included, until a ballot is closed.
+
+== How voters are verified ==
+
+A voter enters their email on the voting page (or clicks an emailed invitation). If the email
+is on that meeting's roll, they get a private sign-in link (30 minutes for self-requested
+links, 72 hours for invitations). The link creates a 4-hour voting session. The page gives
+the same reply whether or not an email is on the roll, and requests are rate-limited.
+
+== Safeguards ==
+
+* One vote per voter per ballot, enforced by a database key (no double voting, even with
+  two tabs or a replayed form).
+* The voter roll and membership numbers lock while any ballot is open.
+* Votes are refused after a ballot's closing time even before it is formally closed.
+* PDF records are stored in wp-content/uploads/formal-voting-records/ with random file names
+  and a deny-all .htaccess, are served only to administrators, and their SHA-256 fingerprint
+  is shown on the results screen.
+* Admin actions are logged in the wp_fv_audit table.
+* Uninstalling the plugin keeps all data unless  define( 'FV_REMOVE_ALL_DATA', true );
+  is added to wp-config.php first.
+
+== Before a real meeting ==
+
+* Install an SMTP plugin (WP Mail SMTP, Post SMTP, or similar) so invitation emails arrive.
+  Default PHP mail from many hosts lands in spam.
+* Use HTTPS.
+* Exclude the voting page from any caching plugin or CDN (the plugin sends no-cache headers
+  and DONOTCACHEPAGE, but some hosts' server caches ignore those).
+* On Nginx hosts the .htaccess rule does not apply; add a rule denying
+  /wp-content/uploads/formal-voting-records/ (file names are random, so they are hard to guess
+  either way).
+* Database backups taken while a secret ballot is open will contain its anonymous ballot
+  rows; schedule backups accordingly if that matters to your bylaws.
+* Run a trial meeting with a few test voters first.
