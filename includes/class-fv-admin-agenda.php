@@ -257,6 +257,7 @@ class FV_Admin_Agenda {
 				'question'   => __( 'Question — choose one of several options; the option with the most votes wins', 'formal-voting' ),
 				'discussion' => __( 'Discussion — a topic for discussion; no vote unless a motion is made', 'formal-voting' ),
 				'report'     => __( 'Report — presented to the meeting; may be received or adopted by motion', 'formal-voting' ),
+				'minutes'    => __( 'Approval of minutes — of an earlier meeting; when carried, those minutes are approved and published', 'formal-voting' ),
 			);
 			foreach ( $types as $k => $label ) {
 				printf( '<label><input type="radio" name="ballot_type" value="%s" %s> %s</label><br>', esc_attr( $k ), checked( $type, $k, false ), esc_html( $label ) );
@@ -285,6 +286,14 @@ class FV_Admin_Agenda {
 				esc_textarea( $v( 'amended_text_fr', $parent->motion_text_fr ) )
 			);
 		} else {
+			$earlier = array_filter( FV_Committees::meetings( $m->committee_id ), function ( $x ) use ( $m, $b ) {
+				return (int) $x->id !== (int) $m->id && ( 'approved' !== $x->minutes_status || ( $b && (int) $b->approves_meeting_id === (int) $x->id ) );
+			} );
+			echo '<tr class="fv-if-minutes"><th>' . esc_html__( 'Minutes of', 'formal-voting' ) . '</th><td><select name="approves_meeting_id"><option value="">' . esc_html__( '— Choose the meeting —', 'formal-voting' ) . '</option>';
+			foreach ( $earlier as $x ) {
+				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $v( 'approves_meeting_id' ), (int) $x->id, false ), esc_html( $x->title . ( $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
+			}
+			echo '</select><p class="description">' . esc_html__( 'Meetings of this committee whose minutes are not yet approved. The motion wording is filled in for you if left blank.', 'formal-voting' ) . '</p></td></tr>';
 			printf( '<tr class="fv-if-optmotion"><th>%s</th><td><label><input type="checkbox" name="has_motion" value="1" %s> %s</label></td></tr>', esc_html__( 'Motion', 'formal-voting' ), checked( (bool) $v( 'has_motion' ), true, false ), esc_html__( 'This item has a motion (e.g. "That the report be received")', 'formal-voting' ) );
 			printf(
 				'<tr class="fv-if-motion"><th>%s<p class="description">%s</p></th><td class="fv-bi"><textarea name="motion_text" rows="4" placeholder="%s">%s</textarea><textarea name="motion_text_fr" lang="fr" rows="4" placeholder="%s">%s</textarea></td></tr>',
@@ -344,11 +353,12 @@ class FV_Admin_Agenda {
 				function sync(){
 					var t=(f.querySelector('input[name=ballot_type]:checked')||{}).value||'motion';
 					var opt=f.querySelector('input[name=has_motion]');
-					var motion = t==='motion' || (t!=='election' && opt.checked);
-					var vote = t==='motion' || t==='election' || t==='question' || motion;
+					var motion = t==='motion' || t==='minutes' || (t!=='election' && opt.checked);
+					var vote = t==='motion' || t==='minutes' || t==='election' || t==='question' || motion;
 					show('.fv-if-optmotion', t==='question' || t==='discussion' || t==='report');
 					show('.fv-if-motion', motion);
-					show('.fv-if-motionvote', t==='motion' || ((t==='discussion'||t==='report') && motion));
+					show('.fv-if-motionvote', t==='motion' || t==='minutes' || ((t==='discussion'||t==='report') && motion));
+					show('.fv-if-minutes', t==='minutes');
 					show('.fv-if-options', t==='election' || t==='question');
 					show('.fv-if-election', t==='election');
 					show('.fv-if-vote', vote);
@@ -427,8 +437,21 @@ class FV_Admin_Agenda {
 			}
 		} else {
 			$type = sanitize_key( $_POST['ballot_type'] ?? 'motion' );
-			$type = in_array( $type, array( 'motion', 'election', 'question', 'discussion', 'report' ), true ) ? $type : 'motion';
-			$has  = 'motion' === $type ? 1 : ( 'election' === $type ? 0 : ( empty( $_POST['has_motion'] ) ? 0 : 1 ) );
+			$type = in_array( $type, array( 'motion', 'election', 'question', 'discussion', 'report', 'minutes' ), true ) ? $type : 'motion';
+			$has  = in_array( $type, array( 'motion', 'minutes' ), true ) ? 1 : ( 'election' === $type ? 0 : ( empty( $_POST['has_motion'] ) ? 0 : 1 ) );
+			$data['approves_meeting_id'] = null;
+			if ( 'minutes' === $type ) {
+				$target = FV_DB::meeting( absint( $_POST['approves_meeting_id'] ?? 0 ) );
+				if ( ! $target || (int) $target->committee_id !== (int) $m->committee_id || (int) $target->id === (int) $mid ) {
+					FV_Admin::back( $back, __( 'Choose the earlier meeting whose minutes are being approved.', 'formal-voting' ), 'error' );
+				}
+				$data['approves_meeting_id'] = $target->id;
+				$when = $target->starts_at ? $target->starts_at : ( $target->meeting_date ? $target->meeting_date . ' 12:00:00' : '' );
+				if ( '' === trim( wp_strip_all_tags( (string) ( $_POST['motion_text'] ?? '' ) ) ) ) {
+					$_POST['motion_text']    = sprintf( 'THAT the minutes of the meeting of %s be approved as circulated.', $when ? get_date_from_gmt( $when, 'F j, Y' ) : $target->title );
+					$_POST['motion_text_fr'] = sprintf( 'QUE le procès-verbal de la réunion du %s soit adopté tel que distribué.', $when ? wp_date( 'j/m/Y', strtotime( $when . ' UTC' ) ) : FV_I18n::meeting_title( $target, 'fr' ) );
+				}
+			}
 			$data += array(
 				'ballot_type'    => $type,
 				'has_motion'     => $has,
@@ -572,6 +595,7 @@ class FV_Admin_Agenda {
 				if ( 'moved' === $state ) {
 					$opts['died'] = array( __( 'Died for lack of a seconder', 'formal-voting' ), '' );
 				}
+				$opts['consent']   = array( __( 'Carried by unanimous consent (no objection)', 'formal-voting' ), '' );
 				$opts['withdrawn'] = array( __( 'Withdrawn by the mover', 'formal-voting' ), '' );
 				if ( 'seconded' === $state ) {
 					$opts['tabled']          = array( __( 'Tabled (majority)', 'formal-voting' ), '' );
@@ -587,9 +611,11 @@ class FV_Admin_Agenda {
 					}
 					echo '</form>';
 				}
-				echo '<p class="description">' . esc_html__( 'Tabling, referring and postponing are decided by a majority of the meeting (taken by show of hands or consent); record the result here. A tabled motion that is not taken from the table by the end of the next meeting dies.', 'formal-voting' ) . '</p></div>';
+				echo '<p class="description">' . esc_html__( 'Unanimous consent: the chair asks whether there is any objection and, hearing none, declares the motion carried — suited to routine matters such as approving minutes. Tabling, referring and postponing are decided by a majority of the meeting (taken by show of hands or consent); record the result here. A tabled motion that is not taken from the table by the end of the next meeting dies.', 'formal-voting' ) . '</p></div>';
 			}
-			if ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
+			if ( 'consent' === $b->motion_state ) {
+				echo '<p><strong>' . esc_html( FV_Items::state_label( 'consent' ) ) . '</strong></p>';
+			} elseif ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
 				echo '<p><strong>' . esc_html( FV_Items::state_label( $b->motion_state ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( $b->disposition_note ) : '' ) . '</p>';
 				FV_Admin::form_open( 'item_reinstate', array( 'item_id' => $b->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Undo this outcome and put the motion back before the meeting (e.g. taken from the table)?', 'formal-voting' ) ) . '\');"' );
 				echo '<button class="button">' . esc_html( 'tabled' === $b->motion_state ? __( 'Take from the table', 'formal-voting' ) : __( 'Undo outcome', 'formal-voting' ) ) . '</button></form>';
@@ -665,8 +691,9 @@ class FV_Admin_Agenda {
 		}
 	}
 
-	private static function attachments_panel( $b ) {
-		$list = FV_Attachments::for_item( $b->id );
+	/** Attachments of an agenda item ($b), or of a committee (terms of reference) when $b is null. */
+	public static function attachments_panel( $b, $committee = null ) {
+		$list = $b ? FV_Attachments::for_item( $b->id ) : FV_Attachments::for_committee( $committee->id );
 		echo '<div class="fv-panel fv-attach-panel"><h2>' . esc_html__( 'Attachments', 'formal-voting' ) . '</h2>';
 		if ( $list ) {
 			echo '<table class="widefat striped"><tbody>';
@@ -691,12 +718,13 @@ class FV_Admin_Agenda {
 		} else {
 			echo '<p class="description">' . esc_html__( 'No attachments yet.', 'formal-voting' ) . '</p>';
 		}
-		FV_Admin::form_open( 'attach_add', array( 'item_id' => $b->id ), 'enctype="multipart/form-data" class="fv-attach-form" id="fv-attach-form"' );
+		FV_Admin::form_open( 'attach_add', $b ? array( 'item_id' => $b->id ) : array( 'committee_id' => $committee->id ), 'enctype="multipart/form-data" class="fv-attach-form" id="fv-attach-form"' );
 		echo '<h3>' . esc_html__( 'Add an attachment', 'formal-voting' ) . '</h3>';
 		echo '<p><label><input type="radio" name="kind" value="url" checked> ' . esc_html__( 'Link (web address)', 'formal-voting' ) . '</label> &nbsp; <label><input type="radio" name="kind" value="file"> ' . esc_html__( 'Document (upload)', 'formal-voting' ) . '</label></p>';
 		echo '<p class="fv-if-url"><input type="url" name="url" class="large-text" placeholder="https://"></p>';
 		/* translators: %s: size */
-		echo '<p class="fv-if-file" hidden><input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png"><br><span class="description">' . esc_html( sprintf( __( 'PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG or PNG, up to %s. Stored privately: only voters signed in to this meeting and administrators can open it.', 'formal-voting' ), size_format( wp_max_upload_size() ) ) ) . '</span></p>';
+		$who = $b ? __( 'Who can open it: anyone for an open committee; for a closed committee, only its members, this meeting\'s guests and administrators.', 'formal-voting' ) : __( 'Terms of reference documents are public.', 'formal-voting' );
+		echo '<p class="fv-if-file" hidden><input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png"><br><span class="description">' . esc_html( sprintf( __( 'PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG or PNG, up to %s.', 'formal-voting' ), size_format( wp_max_upload_size() ) ) . ' ' . $who ) . '</span></p>';
 		echo '<div class="fv-bi"><input type="text" name="title" placeholder="' . esc_attr__( 'Title (English) — optional', 'formal-voting' ) . '"><input type="text" name="title_fr" lang="fr" placeholder="' . esc_attr( 'Titre (français) — facultatif' ) . '"></div>';
 		echo '<p><label>' . esc_html__( 'Language of the content:', 'formal-voting' ) . ' <select name="lang"><option value="">' . esc_html__( 'Both / not language-specific', 'formal-voting' ) . '</option><option value="en">' . esc_html__( 'English', 'formal-voting' ) . '</option><option value="fr">' . esc_html__( 'French', 'formal-voting' ) . '</option></select></label></p>';
 		echo '<p><button class="button button-primary">' . esc_html__( 'Add attachment', 'formal-voting' ) . '</button></p></form>';
@@ -716,14 +744,22 @@ class FV_Admin_Agenda {
 	/* ================================================================== */
 
 	public static function do_attach_add() {
-		$b     = self::load_item( 'attach_add' );
-		$back  = array( 'view' => 'item', 'id' => $b->id );
+		$cid = absint( $_POST['committee_id'] ?? 0 );
+		if ( $cid ) {
+			FV_Admin::guard( 'attach_add' );
+			$owner = FV_Committees::get( $cid );
+			$back  = array( 'view' => 'committee', 'id' => $cid );
+		} else {
+			$owner = self::load_item( 'attach_add' );
+			$back  = array( 'view' => 'item', 'id' => $owner->id );
+		}
+		$b     = $owner;
 		$title = wp_unslash( $_POST['title'] ?? '' );
 		$tfr   = wp_unslash( $_POST['title_fr'] ?? '' );
 		$lang  = sanitize_key( $_POST['lang'] ?? '' );
 		$r     = 'file' === ( $_POST['kind'] ?? '' )
-			? FV_Attachments::add_file( $b, $_FILES['file'] ?? array(), $title, $tfr, $lang )
-			: FV_Attachments::add_link( $b, wp_unslash( $_POST['url'] ?? '' ), $title, $tfr, $lang );
+			? FV_Attachments::add_file( $b, $_FILES['file'] ?? array(), $title, $tfr, $lang, (bool) $cid )
+			: FV_Attachments::add_link( $b, wp_unslash( $_POST['url'] ?? '' ), $title, $tfr, $lang, (bool) $cid );
 		FV_Admin::back( $back, is_wp_error( $r ) ? $r->get_error_message() : __( 'Attachment added.', 'formal-voting' ), is_wp_error( $r ) ? 'error' : 'success' );
 	}
 
@@ -741,13 +777,13 @@ class FV_Admin_Agenda {
 		$b = FV_DB::ballot( $a->ballot_id );
 		FV_Attachments::delete( $a );
 		FV_DB::audit( 'attachment_removed', FV_Attachments::title( $a, 'en' ), $b ? $b->meeting_id : null, $a->ballot_id );
-		FV_Admin::back( array( 'view' => 'item', 'id' => $a->ballot_id ), __( 'Attachment removed.', 'formal-voting' ) );
+		FV_Admin::back( $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id ), __( 'Attachment removed.', 'formal-voting' ) );
 	}
 
 	public static function do_attach_move() {
 		$a = self::load_attachment( 'attach_move' );
 		FV_Attachments::move( $a, 'up' === ( $_POST['dir'] ?? '' ) ? 'up' : 'down' );
-		wp_safe_redirect( FV_Admin::url( array( 'view' => 'item', 'id' => $a->ballot_id ) ) . '#fv-attach-form' );
+		wp_safe_redirect( FV_Admin::url( $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id ) ) . '#fv-attach-form' );
 		exit;
 	}
 
@@ -856,10 +892,8 @@ class FV_Admin_Agenda {
 	}
 
 	public static function do_download_minutes() {
-		if ( ! current_user_can( 'fv_manage' ) && ! current_user_can( 'manage_options' ) ) {
-			wp_die( '', 403 );
-		}
 		check_admin_referer( 'fv_download_minutes' );
+		FV_Admin::require_edit( FV_Perm::committee_from_request() );
 		$m    = FV_DB::meeting( absint( $_GET['meeting_id'] ?? 0 ) );
 		$lang = 'fr' === ( $_GET['lang'] ?? '' ) ? 'fr' : 'en';
 		if ( ! $m ) {

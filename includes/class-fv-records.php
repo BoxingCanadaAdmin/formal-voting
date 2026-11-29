@@ -220,7 +220,7 @@ class FV_Records {
 
 		$pdf->space( 14 );
 		$pdf->font( false, 8 );
-		$pdf->paragraph( 'Voters were verified by a private link sent to their registered email address. This record was generated automatically by the Boxing Canada Meetings system; its SHA-256 fingerprint is stored in the system so later copies can be checked against the original.' );
+		$pdf->paragraph( 'Voters were verified by a private link sent to their registered email address. This record was generated automatically by the Boxing Canada Committees system; its SHA-256 fingerprint is stored in the system so later copies can be checked against the original.' );
 		$pdf->space( 24 );
 		$pdf->font( false, 10 );
 		$pdf->paragraph( 'Certified by: ____________________________      Date: ________________' );

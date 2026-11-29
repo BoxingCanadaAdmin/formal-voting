@@ -28,11 +28,11 @@ class FV_Auth {
 		return bin2hex( random_bytes( 32 ) );
 	}
 
-	private static function hash( $token ) {
+	public static function hash( $token ) {
 		return hash( 'sha256', (string) $token );
 	}
 
-	private static function store( $voter_id, $kind, $ttl ) {
+	public static function store( $voter_id, $kind, $ttl ) {
 		global $wpdb;
 		$token = self::new_token();
 		$wpdb->insert( FV_DB::t( 'auth' ), array(
@@ -137,20 +137,114 @@ class FV_Auth {
 		return $voter;
 	}
 
+	/**
+	 * The roster entry of the person viewing a meeting: a per-meeting email-link session (guests,
+	 * or a member's emailed meeting link), otherwise the committee member signed in by WordPress
+	 * account or committee email link.
+	 */
 	public static function current_voter( $meeting_id ) {
 		$name = self::cookie_name( $meeting_id );
+		if ( ! empty( $_COOKIE[ $name ] ) ) {
+			$row = self::lookup( sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ), 'session' );
+			if ( $row ) {
+				$voter = FV_DB::voter( $row->voter_id );
+				if ( $voter && (int) $voter->meeting_id === (int) $meeting_id ) {
+					return $voter;
+				}
+			}
+		}
+		$m = FV_DB::meeting( $meeting_id );
+		if ( ! $m || ! $m->committee_id ) {
+			return null;
+		}
+		$member = FV_Perm::viewer_member( $m->committee_id );
+		if ( ! $member ) {
+			return null;
+		}
+		$voter = FV_DB::voter_by_member( $meeting_id, $member->id );
+		if ( ! $voter && 'adjourned' !== $m->status ) {
+			FV_Committees::sync_roster( $m );
+			$voter = FV_DB::voter_by_member( $meeting_id, $member->id );
+		}
+		return $voter;
+	}
+
+	/* ---------- Committee-level email links (members without a password) ---------- */
+
+	public static function committee_cookie( $cid ) {
+		return 'fv_c_' . (int) $cid;
+	}
+
+	/** Member signed in to the committee by email link, or null. */
+	public static function current_member( $cid ) {
+		$name = self::committee_cookie( $cid );
 		if ( empty( $_COOKIE[ $name ] ) ) {
 			return null;
 		}
-		$row = self::lookup( sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ), 'session' );
+		$row = self::lookup( sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ), 'csession' );
 		if ( ! $row ) {
 			return null;
 		}
-		$voter = FV_DB::voter( $row->voter_id );
-		if ( ! $voter || (int) $voter->meeting_id !== (int) $meeting_id ) {
+		$mem = FV_Committees::member( $row->voter_id );
+		return ( $mem && (int) $mem->committee_id === (int) $cid ) ? $mem : null;
+	}
+
+	/** Email a committee sign-in link. Same reply whether or not the address belongs to a member. */
+	public static function request_committee_link( $c, $email, $return_url ) {
+		$email = strtolower( sanitize_email( $email ) );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'fv_email', 'invalid' );
+		}
+		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$k_mail = 'fv_rl_ce_' . md5( $c->id . '|' . $email );
+		$k_ip   = 'fv_rl_i_' . md5( $ip );
+		if ( (int) get_transient( $k_mail ) >= 3 || (int) get_transient( $k_ip ) >= 20 ) {
+			return new WP_Error( 'fv_rate', 'rate' );
+		}
+		set_transient( $k_mail, (int) get_transient( $k_mail ) + 1, 15 * MINUTE_IN_SECONDS );
+		set_transient( $k_ip, (int) get_transient( $k_ip ) + 1, 15 * MINUTE_IN_SECONDS );
+		$mem = FV_Committees::member_by_email( $c->id, $email );
+		if ( ! $mem ) {
+			return true;
+		}
+		$token = self::store( $mem->id, 'clink', self::LINK_TTL_REQUEST );
+		$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$body  = '';
+		foreach ( array( FV_I18n::lang(), 'fr' === FV_I18n::lang() ? 'en' : 'fr' ) as $k => $l ) {
+			$url   = add_query_arg( array( 'fv_ctoken' => $token, 'fv_c' => $c->id, 'fv_lang' => $l ), $return_url );
+			$body .= ( $k ? "\n----------------------------------------\n\n" : '' )
+				. ( $mem->name ? FV_I18n::in( $l, 'mail_hello', $mem->name ) : FV_I18n::in( $l, 'mail_hello0' ) ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_csignin', FV_Committees::name( $c, $l ) ) . "\n\n" . $url . "\n\n"
+				. FV_I18n::in( $l, 'mail_expires', FV_I18n::num( round( self::LINK_TTL_REQUEST / 3600, 1 ), $l ) ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_ignore' ) . "\n";
+		}
+		wp_mail( $mem->email, sprintf( '[%s] %s / %s', $site, FV_Committees::name( $c, 'en' ), FV_Committees::name( $c, 'fr' ) ), $body );
+		return true;
+	}
+
+	public static function consume_committee_link( $token, $cid ) {
+		$row = self::lookup( $token, 'clink' );
+		if ( ! $row ) {
 			return null;
 		}
-		return $voter;
+		$mem = FV_Committees::member( $row->voter_id );
+		if ( ! $mem || (int) $mem->committee_id !== (int) $cid ) {
+			return null;
+		}
+		$session = self::store( $mem->id, 'csession', self::SESSION_TTL );
+		self::set_cookie( self::committee_cookie( $cid ), $session, time() + self::SESSION_TTL );
+		$_COOKIE[ self::committee_cookie( $cid ) ] = $session;
+		return $mem;
+	}
+
+	public static function committee_logout( $cid ) {
+		global $wpdb;
+		$name = self::committee_cookie( $cid );
+		if ( ! empty( $_COOKIE[ $name ] ) ) {
+			$wpdb->delete( FV_DB::t( 'auth' ), array( 'token_hash' => self::hash( sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ) ), 'kind' => 'csession' ) );
+		}
+		self::set_cookie( $name, '', time() - 3600 );
+		unset( $_COOKIE[ $name ] );
 	}
 
 	public static function logout( $meeting_id ) {

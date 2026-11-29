@@ -1,16 +1,38 @@
-=== Boxing Canada Meetings ===
+=== Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 3.1.0
+Stable tag: 4.0.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
+
+== Committees ==
+
+Committees have members (Chair, Secretary, Member, Non-voting member), terms of reference, and
+meetings. A meeting's attendees are the committee's members plus invited guests. Committees are
+open (agendas, documents, results, members and minutes public) or closed (the public sees only
+the terms of reference and minutes approved at a later meeting).
+
+Committee page shortcode:  [bc_committee id="3"]   (or slug="audit-committee")
+
+Chairs and secretaries sign in with email and password and manage only their own committees.
+Other members sign in with a private email link from the committee page (or a password account).
+Guests get a private link to one meeting and cannot vote. Only voting members vote; when presence
+is required (default), only those marked present. Members who sign in while the meeting is in
+progress are marked present automatically.
+
+Approval of minutes: add an "Approval of minutes" item to a later meeting. When it carries (by
+vote, or by unanimous consent recorded by the chair) the earlier meeting's minutes are frozen as
+PDFs in English and French and published on the committee page.
+
+Upgrading: meetings created before committees were introduced are placed in a closed committee
+called "Members' Meetings", with their voters as its members.
 
 == Quick start ==
 
 1. Upload the plugin folder (or the zip, under Plugins > Add New > Upload) and activate it.
 2. Create a page (for example "Vote") and leave it empty for now.
-3. Boxing Canada Meetings > Add meeting. Choose the page you created as the "Voting page".
+3. Boxing Canada Committees > Add meeting. Choose the page you created as the "Voting page".
 4. Put the shortcode shown on the meeting screen on that page, for example:
        [formal_voting meeting="1"]
    Add  show_results="no"  to keep result charts off the voter page.

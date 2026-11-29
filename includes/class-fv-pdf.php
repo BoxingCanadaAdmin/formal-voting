@@ -270,7 +270,7 @@ class FV_PDF {
 		$objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
 		$objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
 		$objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-		$objs[5] = sprintf( '<< /Title (%s) /Producer (Boxing Canada Meetings) /CreationDate (D:%s) >>', $this->esc( $this->enc( $this->title ) ), gmdate( 'YmdHis' ) . 'Z' );
+		$objs[5] = sprintf( '<< /Title (%s) /Producer (Boxing Canada Committees) /CreationDate (D:%s) >>', $this->esc( $this->enc( $this->title ) ), gmdate( 'YmdHis' ) . 'Z' );
 
 		$kids = array();
 		$next = 6;

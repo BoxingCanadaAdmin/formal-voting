@@ -36,7 +36,16 @@ class FV_Minutes {
 			'document'     => array( 'document', 'document' ),
 			'chair'        => array( 'Chair', 'Présidence' ),
 			'secretary'    => array( 'Secretary', 'Secrétaire' ),
-			'generated'    => array( 'Generated %s. Draft until approved by the members.', 'Produit le %s. Ébauche jusqu’à son approbation par les membres.' ),
+			'generated'    => array( 'Generated %s.', 'Produit le %s.' ),
+			'draft'        => array( 'DRAFT — not yet approved.', 'ÉBAUCHE — non encore approuvé.' ),
+			'approved'     => array( 'Approved on %s.', 'Approuvé le %s.' ),
+			'committee'    => array( 'Committee', 'Comité' ),
+			'location'     => array( 'Location', 'Lieu' ),
+			'present'      => array( 'Present: %s.', 'Présents : %s.' ),
+			'absent'       => array( 'Absent: %s.', 'Absents : %s.' ),
+			'guests'       => array( 'Guests: %s.', 'Personnes invitées : %s.' ),
+			'status'       => array( 'Status', 'Statut' ),
+			'approval_of'  => array( 'Minutes of the meeting of %s.', 'Procès-verbal de la réunion du %s.' ),
 			'signature'    => array( 'Signature: ____________________________   Date: ______________', 'Signature : ____________________________   Date : ______________' ),
 		);
 		$str = isset( $s[ $key ] ) ? $s[ $key ][ 'fr' === $lang ? 1 : 0 ] : $key;
@@ -148,10 +157,18 @@ class FV_Minutes {
 		$pdf->paragraph( strtoupper( $org ) );
 		$pdf->heading( self::l( $lang, 'minutes' ) . ' — ' . $title, 16 );
 		$pdf->rule();
-		$pdf->definition_list( array(
-			self::l( $lang, 'type' ) => isset( $types[ $m->meeting_type ] ) ? $types[ $m->meeting_type ][ 'fr' === $lang ? 1 : 0 ] : $m->meeting_type,
-			self::l( $lang, 'date' ) => $m->meeting_date ? wp_date( 'fr' === $lang ? 'j/m/Y' : 'F j, Y', strtotime( $m->meeting_date . ' 12:00:00' ) ) : '—',
-		), 130 );
+		$c    = FV_Committees::for_meeting( $m );
+		$info = array();
+		if ( $c ) {
+			$info[ self::l( $lang, 'committee' ) ] = FV_Committees::name( $c, $lang );
+		}
+		$info[ self::l( $lang, 'type' ) ] = isset( $types[ $m->meeting_type ] ) ? $types[ $m->meeting_type ][ 'fr' === $lang ? 1 : 0 ] : $m->meeting_type;
+		$info[ self::l( $lang, 'date' ) ] = $m->starts_at ? FV_I18n::datetime( $m->starts_at, $lang ) : ( $m->meeting_date ? wp_date( 'fr' === $lang ? 'j/m/Y' : 'F j, Y', strtotime( $m->meeting_date . ' 12:00:00' ) ) : '—' );
+		if ( $m->location ) {
+			$info[ self::l( $lang, 'location' ) ] = $m->location;
+		}
+		$info[ self::l( $lang, 'status' ) ] = 'approved' === $m->minutes_status ? self::l( $lang, 'approved', FV_I18n::datetime( $m->minutes_approved_at, $lang ) ) : self::l( $lang, 'draft' );
+		$pdf->definition_list( $info, 130 );
 
 		// Attendance from participation.
 		$ids = $agenda ? implode( ',', array_map( 'intval', wp_list_pluck( FV_DB::ballots( $m->id ), 'id' ) ) ) : '0';
@@ -165,7 +182,23 @@ class FV_Minutes {
 		ksort( $branches );
 		$pdf->space( 6 );
 		$pdf->heading( self::l( $lang, 'attendance' ), 12 );
-		$pdf->paragraph( self::l( $lang, 'registered', count( $voters ), count( $took_part ) ) . ( $branches ? ' ' . self::l( $lang, 'branches', implode( ', ', $branches ) ) : '' ) );
+		if ( $m->committee_id ) {
+			$fmt     = function ( $v ) use ( $lang ) {
+				return ( $v->name ? $v->name : $v->email ) . ( in_array( $v->role, array( 'chair', 'secretary', 'nonvoting' ), true ) ? ' (' . FV_Committees::role_label( $v->role, $lang ) . ')' : '' );
+			};
+			$present = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'member' === $v->kind && (int) $v->present; } ) );
+			$absent  = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'member' === $v->kind && ! (int) $v->present; } ) );
+			$guests  = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'guest' === $v->kind && (int) $v->present; } ) );
+			$pdf->paragraph( self::l( $lang, 'present', $present ? implode( ', ', $present ) : '—' ) );
+			if ( $absent ) {
+				$pdf->paragraph( self::l( $lang, 'absent', implode( ', ', $absent ) ) );
+			}
+			if ( $guests ) {
+				$pdf->paragraph( self::l( $lang, 'guests', implode( ', ', $guests ) ) );
+			}
+		} else {
+			$pdf->paragraph( self::l( $lang, 'registered', count( $voters ), count( $took_part ) ) . ( $branches ? ' ' . self::l( $lang, 'branches', implode( ', ', $branches ) ) : '' ) );
+		}
 
 		foreach ( $agenda as $b ) {
 			$pdf->space( 10 );

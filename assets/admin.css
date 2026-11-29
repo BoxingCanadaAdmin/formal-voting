@@ -68,3 +68,13 @@
 .fv-admin .fv-state-defeated,.fv-admin .fv-state-died,.fv-admin .fv-state-withdrawn{border-left:4px solid #b32d2e}
 .fv-admin .fv-attach-form{border-top:1px solid #dcdcde;margin-top:12px;padding-top:4px}
 .fv-admin .fv-attach-form .fv-bi input{width:100%}
+.fv-admin .fv-members input:not([type=hidden]){width:100%}
+.fv-admin .fv-members select{max-width:150px}
+.fv-admin .fv-new-meeting{margin:10px 0 20px}
+.fv-admin .fv-new-meeting summary{display:inline-block;list-style:none;cursor:pointer}
+.fv-admin .fv-new-meeting[open] summary{margin-bottom:6px}
+.fv-admin .fv-present-btn{width:30px;height:30px;border-radius:50%;border:1px solid #8c8f94;background:#fff;cursor:pointer;font-weight:700;color:#8c8f94}
+.fv-admin .fv-present-btn.is-on{background:#00a32a;border-color:#00a32a;color:#fff}
+.fv-admin .fv-mstatus-in_progress{background:#00a32a;color:#fff}
+.fv-admin .fv-mstatus-adjourned{background:#2271b1;color:#fff}
+.fv-admin .fv-branches summary{cursor:pointer;margin:18px 0 8px}

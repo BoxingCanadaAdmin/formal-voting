@@ -15,15 +15,27 @@ class FV_Install {
 		if ( $role ) {
 			$role->add_cap( 'fv_manage' );
 		}
+		self::add_roles();
+	}
+
+	/** WordPress role for committee members who sign in with email + password. */
+	public static function add_roles() {
+		if ( ! get_role( 'fv_committee_member' ) ) {
+			add_role( 'fv_committee_member', 'Committee member', array( 'read' => true ) );
+		}
 	}
 
 	public static function maybe_upgrade() {
 		if ( get_option( 'fv_db_version' ) !== FV_DB_VERSION ) {
+			self::add_roles();
 			$from = (int) get_option( 'fv_db_version' );
 			self::migrate_block_key();
 			self::create_tables();
 			if ( $from && $from < 4 ) {
 				self::migrate_agenda();
+			}
+			if ( $from && $from < 6 ) {
+				self::migrate_committees();
 			}
 			self::create_records_dir();
 		}
@@ -60,6 +72,50 @@ class FV_Install {
 		}
 	}
 
+	/**
+	 * v6 (committees): meetings that existed before committees are placed in a closed committee
+	 * called "Members' Meetings"; their voters become its members, and are marked present so
+	 * their past votes stay valid.
+	 */
+	private static function migrate_committees() {
+		global $wpdb;
+		$p        = $wpdb->prefix . 'fv_';
+		$orphans  = $wpdb->get_col( "SELECT id FROM {$p}meetings WHERE committee_id IS NULL" ); // phpcs:ignore
+		if ( ! $orphans ) {
+			return;
+		}
+		$wpdb->insert( $p . 'committees', array(
+			'name'       => "Members' Meetings",
+			'name_fr'    => 'Assemblées des membres',
+			'slug'       => 'members-meetings',
+			'visibility' => 'closed',
+			'created_at' => current_time( 'mysql', true ),
+		) );
+		$cid = (int) $wpdb->insert_id;
+		foreach ( $orphans as $mid ) {
+			$m = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$p}meetings WHERE id = %d", $mid ) ); // phpcs:ignore
+			$wpdb->update( $p . 'meetings', array(
+				'committee_id'     => $cid,
+				'starts_at'        => $m->meeting_date ? get_gmt_from_date( $m->meeting_date . ' 12:00:00' ) : null,
+				'agenda_published' => 1,
+				'status'           => 'adjourned',
+			), array( 'id' => $mid ) );
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$p}voters WHERE meeting_id = %d", $mid ) ) as $v ) { // phpcs:ignore
+				$member = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$p}members WHERE committee_id = %d AND email = %s", $cid, $v->email ) ); // phpcs:ignore
+				if ( ! $member ) {
+					$wpdb->insert( $p . 'members', array( 'committee_id' => $cid, 'email' => $v->email, 'name' => $v->name, 'province' => $v->province, 'role' => 'member', 'created_at' => current_time( 'mysql', true ) ) );
+					$member = $wpdb->insert_id;
+				}
+				$wpdb->update( $p . 'voters', array( 'member_id' => $member, 'kind' => 'member', 'role' => 'member', 'present' => 1 ), array( 'id' => $v->id ) );
+			}
+		}
+		// The old per-meeting voting page becomes the committee page.
+		$page = $wpdb->get_var( "SELECT vote_page_id FROM {$p}meetings WHERE vote_page_id IS NOT NULL ORDER BY id DESC LIMIT 1" ); // phpcs:ignore
+		if ( $page ) {
+			$wpdb->update( $p . 'committees', array( 'page_id' => (int) $page ), array( 'id' => $cid ) );
+		}
+	}
+
 	public static function records_dir() {
 		$up = wp_upload_dir();
 		return trailingslashit( $up['basedir'] ) . 'formal-voting-records';
@@ -87,8 +143,49 @@ class FV_Install {
 
 		$sql = array();
 
+		$sql[] = "CREATE TABLE {$p}committees (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  name varchar(255) NOT NULL,
+  name_fr varchar(255) NOT NULL DEFAULT '',
+  slug varchar(190) NOT NULL DEFAULT '',
+  visibility varchar(10) NOT NULL DEFAULT 'closed',
+  description text NULL,
+  description_fr text NULL,
+  tor_text longtext NULL,
+  tor_text_fr longtext NULL,
+  page_id bigint(20) unsigned NULL,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY slug (slug)
+) $c;";
+
+		$sql[] = "CREATE TABLE {$p}members (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  committee_id bigint(20) unsigned NOT NULL,
+  email varchar(190) NOT NULL,
+  name varchar(255) NOT NULL DEFAULT '',
+  province varchar(10) NOT NULL DEFAULT '',
+  role varchar(20) NOT NULL DEFAULT 'member',
+  user_id bigint(20) unsigned NULL,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY committee_email (committee_id,email),
+  KEY user_id (user_id)
+) $c;";
+
 		$sql[] = "CREATE TABLE {$p}meetings (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  committee_id bigint(20) unsigned NULL,
+  starts_at datetime NULL,
+  location varchar(255) NOT NULL DEFAULT '',
+  status varchar(20) NOT NULL DEFAULT 'scheduled',
+  agenda_published tinyint(1) NOT NULL DEFAULT 0,
+  presence_required tinyint(1) NOT NULL DEFAULT 1,
+  minutes_status varchar(20) NOT NULL DEFAULT 'draft',
+  minutes_approved_at datetime NULL,
+  minutes_approved_item bigint(20) unsigned NULL,
+  minutes_file_en varchar(255) NOT NULL DEFAULT '',
+  minutes_file_fr varchar(255) NOT NULL DEFAULT '',
   title varchar(255) NOT NULL,
   title_fr varchar(255) NOT NULL DEFAULT '',
   meeting_type varchar(20) NOT NULL DEFAULT 'agm',
@@ -109,6 +206,11 @@ class FV_Install {
   province varchar(10) NOT NULL DEFAULT '',
   weight_override decimal(14,4) NULL,
   invited_at datetime NULL,
+  member_id bigint(20) unsigned NULL,
+  kind varchar(10) NOT NULL DEFAULT 'member',
+  role varchar(20) NOT NULL DEFAULT 'member',
+  present tinyint(1) NOT NULL DEFAULT 0,
+  present_at datetime NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY meeting_email (meeting_id,email),
   KEY meeting_id (meeting_id)
@@ -151,6 +253,7 @@ class FV_Install {
   completed tinyint(1) NOT NULL DEFAULT 0,
   notes text NULL,
   notes_fr text NULL,
+  approves_meeting_id bigint(20) unsigned NULL,
   max_choices int(10) unsigned NOT NULL DEFAULT 1,
   weighting varchar(20) NOT NULL DEFAULT 'equal',
   secrecy varchar(20) NOT NULL DEFAULT 'recorded',
@@ -216,7 +319,8 @@ class FV_Install {
 		// Links and privately stored documents attached to agenda items.
 		$sql[] = "CREATE TABLE {$p}attachments (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  ballot_id bigint(20) unsigned NOT NULL,
+  ballot_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  committee_id bigint(20) unsigned NOT NULL DEFAULT 0,
   kind varchar(10) NOT NULL DEFAULT 'url',
   url text NULL,
   file varchar(255) NOT NULL DEFAULT '',

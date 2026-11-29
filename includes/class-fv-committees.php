@@ -1,0 +1,400 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Committees, their members, meeting attendance and minutes publication.
+ *
+ * - A committee is open (everything public) or closed (public sees only the terms of reference
+ *   and approved minutes).
+ * - Members have a role: chair, secretary, member, nonvoting. Chairs and secretaries can manage
+ *   the committee's meetings and items (with a WordPress account: email + password).
+ * - Each meeting has a roster (the fv_voters table): one row per committee member plus any
+ *   guests. Guests and non-voting members never vote; when "presence required" is on, only
+ *   voting members marked present can vote.
+ */
+class FV_Committees {
+
+	public static function roles() {
+		return array(
+			'chair'     => array( 'en' => 'Chair', 'fr' => 'Présidence' ),
+			'secretary' => array( 'en' => 'Secretary', 'fr' => 'Secrétaire' ),
+			'member'    => array( 'en' => 'Member', 'fr' => 'Membre' ),
+			'nonvoting' => array( 'en' => 'Non-voting member', 'fr' => 'Membre sans droit de vote' ),
+			'guest'     => array( 'en' => 'Guest', 'fr' => 'Invité' ),
+		);
+	}
+
+	public static function role_label( $role, $lang = 'en' ) {
+		$r = self::roles();
+		return isset( $r[ $role ][ $lang ] ) ? $r[ $role ][ $lang ] : $role;
+	}
+
+	public static function name( $c, $lang = null ) {
+		return FV_I18n::pick( $c->name, $c->name_fr, $lang );
+	}
+
+	/* ---------------- data ---------------- */
+
+	public static function get( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE id = %d', $id ) );
+	}
+
+	public static function by_slug( $slug ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE slug = %s', $slug ) );
+	}
+
+	public static function all() {
+		global $wpdb;
+		return $wpdb->get_results( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' ORDER BY name ASC' );
+	}
+
+	public static function for_meeting( $m ) {
+		return $m && $m->committee_id ? self::get( $m->committee_id ) : null;
+	}
+
+	public static function members( $cid ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare(
+			"SELECT * FROM " . FV_DB::t( 'members' ) . " WHERE committee_id = %d ORDER BY FIELD(role,'chair','secretary','member','nonvoting'), name ASC, email ASC",
+			$cid
+		) );
+	}
+
+	public static function member( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'members' ) . ' WHERE id = %d', $id ) );
+	}
+
+	public static function member_by_email( $cid, $email ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'members' ) . ' WHERE committee_id = %d AND email = %s', $cid, strtolower( trim( $email ) ) ) );
+	}
+
+	public static function meetings( $cid ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . ' WHERE committee_id = %d ORDER BY starts_at DESC, id DESC', $cid ) );
+	}
+
+	/* ---------------- members ---------------- */
+
+	/** Add or update a member. Returns member id or WP_Error. */
+	public static function save_member( $cid, $email, $name, $province, $role, $member_id = 0 ) {
+		global $wpdb;
+		$email = strtolower( sanitize_email( $email ) );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'fv_email', __( 'Invalid email address.', 'formal-voting' ) );
+		}
+		$role     = array_key_exists( $role, self::roles() ) && 'guest' !== $role ? $role : 'member';
+		$province = substr( strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $province ) ), 0, 10 );
+		$data     = array( 'email' => $email, 'name' => sanitize_text_field( $name ), 'province' => $province, 'role' => $role );
+		$other    = self::member_by_email( $cid, $email );
+		if ( $member_id ) {
+			if ( $other && (int) $other->id !== (int) $member_id ) {
+				return new WP_Error( 'fv_dupe', __( 'Another member of this committee already uses that email address.', 'formal-voting' ) );
+			}
+			$wpdb->update( FV_DB::t( 'members' ), $data, array( 'id' => $member_id, 'committee_id' => $cid ) );
+			$id = (int) $member_id;
+		} elseif ( $other ) {
+			$wpdb->update( FV_DB::t( 'members' ), $data, array( 'id' => $other->id ) );
+			$id = (int) $other->id;
+		} else {
+			$data['committee_id'] = $cid;
+			$data['created_at']   = FV_DB::now();
+			$wpdb->insert( FV_DB::t( 'members' ), $data );
+			$id = (int) $wpdb->insert_id;
+		}
+		// Link an existing WordPress account with the same email.
+		$user = get_user_by( 'email', $email );
+		$wpdb->update( FV_DB::t( 'members' ), array( 'user_id' => $user ? $user->ID : null ), array( 'id' => $id ) );
+		self::sync_committee_rosters( $cid );
+		return $id;
+	}
+
+	/**
+	 * Give a member an email + password sign-in (a WordPress account) and email them a link to set
+	 * their password. Returns true, or WP_Error.
+	 */
+	public static function ensure_account( $member ) {
+		global $wpdb;
+		$user = get_user_by( 'email', $member->email );
+		if ( ! $user ) {
+			$base  = sanitize_user( strstr( $member->email, '@', true ), true );
+			$login = $base ? $base : 'member';
+			$n     = 1;
+			while ( username_exists( $login ) ) {
+				$login = $base . ( ++$n );
+			}
+			$parts = preg_split( '/\s+/', trim( (string) $member->name ), 2 );
+			$uid   = wp_insert_user( array(
+				'user_login'   => $login,
+				'user_email'   => $member->email,
+				'user_pass'    => wp_generate_password( 24 ),
+				'display_name' => $member->name ? $member->name : $member->email,
+				'first_name'   => $parts[0] ?? '',
+				'last_name'    => $parts[1] ?? '',
+				'role'         => get_role( 'fv_committee_member' ) ? 'fv_committee_member' : 'subscriber',
+			) );
+			if ( is_wp_error( $uid ) ) {
+				return $uid;
+			}
+			wp_new_user_notification( $uid, null, 'user' ); // Email with a link to set the password.
+			$user = get_user_by( 'id', $uid );
+			FV_DB::audit( 'account_created', $member->email );
+		}
+		$wpdb->update( FV_DB::t( 'members' ), array( 'user_id' => $user->ID ), array( 'id' => $member->id ) );
+		return true;
+	}
+
+	public static function remove_member( $member ) {
+		global $wpdb;
+		$wpdb->delete( FV_DB::t( 'members' ), array( 'id' => $member->id ) );
+		self::sync_committee_rosters( $member->committee_id );
+	}
+
+	/* ---------------- meeting rosters ---------------- */
+
+	public static function sync_committee_rosters( $cid ) {
+		foreach ( self::meetings( $cid ) as $m ) {
+			if ( 'adjourned' !== $m->status ) {
+				self::sync_roster( $m );
+			}
+		}
+	}
+
+	/**
+	 * Make the meeting's roster match the committee's members: add new members, update details,
+	 * and drop removed members who have not taken part in a vote. Guests are left alone.
+	 */
+	public static function sync_roster( $m ) {
+		global $wpdb;
+		if ( ! $m || ! $m->committee_id ) {
+			return;
+		}
+		$t       = FV_DB::t( 'voters' );
+		$members = self::members( $m->committee_id );
+		$rows    = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t} WHERE meeting_id = %d", $m->id ) );
+		$by_mem  = array();
+		$by_mail = array();
+		foreach ( $rows as $r ) {
+			if ( $r->member_id ) {
+				$by_mem[ (int) $r->member_id ] = $r;
+			}
+			$by_mail[ $r->email ] = $r;
+		}
+		$keep = array();
+		foreach ( $members as $mem ) {
+			$data = array( 'email' => $mem->email, 'name' => $mem->name, 'province' => $mem->province, 'role' => $mem->role, 'kind' => 'member', 'member_id' => $mem->id );
+			$row  = $by_mem[ (int) $mem->id ] ?? ( $by_mail[ $mem->email ] ?? null );
+			if ( $row ) {
+				$wpdb->update( $t, $data, array( 'id' => $row->id ) );
+				$keep[] = (int) $row->id;
+			} else {
+				$wpdb->insert( $t, array_merge( $data, array( 'meeting_id' => $m->id ) ) );
+				$keep[] = (int) $wpdb->insert_id;
+				FV_Weights::ensure_branch( $m->id, $mem->province );
+			}
+		}
+		foreach ( $rows as $r ) {
+			if ( 'member' === $r->kind && ! in_array( (int) $r->id, $keep, true ) ) {
+				$voted = $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . FV_DB::t( 'participation' ) . ' WHERE voter_id = %d LIMIT 1', $r->id ) );
+				if ( ! $voted ) {
+					FV_Auth::revoke_voter( $r->id );
+					$wpdb->delete( $t, array( 'id' => $r->id ) );
+				}
+			}
+		}
+	}
+
+	public static function add_guest( $m, $email, $name ) {
+		global $wpdb;
+		$email = strtolower( sanitize_email( $email ) );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'fv_email', __( 'Invalid email address.', 'formal-voting' ) );
+		}
+		if ( FV_DB::voter_by_email( $m->id, $email ) ) {
+			return new WP_Error( 'fv_dupe', __( 'That person is already on this meeting\'s list.', 'formal-voting' ) );
+		}
+		$wpdb->insert( FV_DB::t( 'voters' ), array( 'meeting_id' => $m->id, 'email' => $email, 'name' => sanitize_text_field( $name ), 'kind' => 'guest', 'role' => 'guest' ) );
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function set_present( $voter, $present ) {
+		global $wpdb;
+		$wpdb->update( FV_DB::t( 'voters' ), array( 'present' => $present ? 1 : 0, 'present_at' => $present ? FV_DB::now() : null ), array( 'id' => $voter->id ) );
+	}
+
+	/** Members who sign in while the meeting is in progress are marked present automatically. */
+	public static function auto_present( $m, $voter ) {
+		if ( $voter && 'in_progress' === $m->status && ! (int) $voter->present ) {
+			self::set_present( $voter, true );
+			FV_DB::audit( 'auto_present', $voter->email, $m->id );
+		}
+	}
+
+	/** Can this roster entry vote at this meeting? */
+	public static function can_vote( $voter, $m ) {
+		if ( ! $voter || 'member' !== $voter->kind || 'nonvoting' === $voter->role ) {
+			return false;
+		}
+		return ! ( (int) $m->presence_required && ! (int) $voter->present );
+	}
+
+	/* ---------------- minutes ---------------- */
+
+	/** Approve and publish a meeting's minutes: frozen PDFs in both languages. */
+	public static function approve_minutes( $m, $by_item = 0 ) {
+		global $wpdb;
+		if ( ! $m || 'approved' === $m->minutes_status ) {
+			return;
+		}
+		$wpdb->update( FV_DB::t( 'meetings' ), array( 'minutes_status' => 'approved', 'minutes_approved_at' => FV_DB::now(), 'minutes_approved_item' => $by_item ? $by_item : null ), array( 'id' => $m->id ) );
+		$m = FV_DB::meeting( $m->id );
+		FV_Install::create_records_dir();
+		$files = array();
+		foreach ( array( 'en', 'fr' ) as $l ) {
+			$name = sprintf( 'minutes-%d-%s-%s.pdf', $m->id, $l, wp_generate_password( 8, false ) );
+			if ( false !== file_put_contents( FV_Install::records_dir() . '/' . $name, FV_Minutes::build( $m, $l ) ) ) {
+				$files[ 'minutes_file_' . $l ] = $name;
+			}
+		}
+		if ( $files ) {
+			$wpdb->update( FV_DB::t( 'meetings' ), $files, array( 'id' => $m->id ) );
+		}
+		FV_DB::audit( 'minutes_approved', 'item ' . $by_item, $m->id );
+	}
+
+	/** Minutes download URL (public endpoint; access checked when served). */
+	public static function minutes_url( $m, $lang ) {
+		return add_query_arg( array( 'fv_minutes' => (int) $m->id, 'lang' => $lang ), home_url( '/' ) );
+	}
+
+	public static function meeting_url( $m ) {
+		$c = self::for_meeting( $m );
+		$base = $c && $c->page_id ? get_permalink( $c->page_id ) : ( $m->vote_page_id ? get_permalink( $m->vote_page_id ) : home_url( '/' ) );
+		return add_query_arg( 'fv_meeting', (int) $m->id, $base );
+	}
+}
+
+/** Who may see and do what. */
+class FV_Perm {
+
+	public static function is_admin() {
+		return current_user_can( 'fv_manage' ) || current_user_can( 'manage_options' );
+	}
+
+	/** Committee membership of the signed-in WordPress user, or null. */
+	public static function user_member( $cid ) {
+		if ( ! is_user_logged_in() ) {
+			return null;
+		}
+		global $wpdb;
+		$u = wp_get_current_user();
+		return $wpdb->get_row( $wpdb->prepare(
+			'SELECT * FROM ' . FV_DB::t( 'members' ) . ' WHERE committee_id = %d AND (user_id = %d OR email = %s) LIMIT 1',
+			$cid,
+			$u->ID,
+			strtolower( $u->user_email )
+		) );
+	}
+
+	public static function can_edit( $cid ) {
+		if ( self::is_admin() ) {
+			return true;
+		}
+		$mem = $cid ? self::user_member( $cid ) : null;
+		return $mem && in_array( $mem->role, array( 'chair', 'secretary' ), true );
+	}
+
+	/** Committees the current user may manage. */
+	public static function editable_committees() {
+		if ( self::is_admin() ) {
+			return FV_Committees::all();
+		}
+		if ( ! is_user_logged_in() ) {
+			return array();
+		}
+		global $wpdb;
+		$u = wp_get_current_user();
+		return $wpdb->get_results( $wpdb->prepare(
+			"SELECT c.* FROM " . FV_DB::t( 'committees' ) . " c JOIN " . FV_DB::t( 'members' ) . " m ON m.committee_id = c.id WHERE (m.user_id = %d OR m.email = %s) AND m.role IN ('chair','secretary') GROUP BY c.id ORDER BY c.name",
+			$u->ID,
+			strtolower( $u->user_email )
+		) );
+	}
+
+	/** Member of the committee viewing the site: WordPress sign-in or email-link session. */
+	public static function viewer_member( $cid ) {
+		$m = self::user_member( $cid );
+		return $m ? $m : FV_Auth::current_member( $cid );
+	}
+
+	/** Is the viewer a member (or editor) of the committee? */
+	public static function is_insider( $c ) {
+		return self::can_edit( $c->id ) || (bool) self::viewer_member( $c->id );
+	}
+
+	/**
+	 * Chairs/secretaries always see the agenda. Everyone else only once it is published: anyone
+	 * for an open committee; members and the meeting's invited guests for a closed one.
+	 */
+	public static function can_view_agenda( $m ) {
+		$c = FV_Committees::for_meeting( $m );
+		if ( ! $c ) {
+			return true; // Legacy meeting without a committee: page behaves as before.
+		}
+		if ( self::can_edit( $c->id ) ) {
+			return true;
+		}
+		if ( ! (int) $m->agenda_published ) {
+			return false;
+		}
+		return 'open' === $c->visibility || self::viewer_member( $c->id ) || FV_Auth::current_voter( $m->id );
+	}
+
+	public static function can_view_minutes( $m ) {
+		$c = FV_Committees::for_meeting( $m );
+		if ( ! $c || self::is_insider( $c ) ) {
+			return true;
+		}
+		if ( 'approved' === $m->minutes_status ) {
+			return true;
+		}
+		return 'open' === $c->visibility && (int) $m->agenda_published;
+	}
+
+	/** Committee that an admin request acts on (from its posted/queried ids). */
+	public static function committee_from_request( $action = '' ) {
+		$r = array_merge( $_GET, $_POST ); // phpcs:ignore -- ids only, cast below.
+		if ( ! empty( $r['committee_id'] ) ) {
+			return (int) $r['committee_id'];
+		}
+		$meeting_id = 0;
+		if ( ! empty( $r['meeting_id'] ) ) {
+			$meeting_id = (int) $r['meeting_id'];
+		} elseif ( ! empty( $r['id'] ) && in_array( $action, array( 'save_meeting', 'delete_meeting' ), true ) ) {
+			$meeting_id = (int) $r['id'];
+		} elseif ( ! empty( $r['ballot_id'] ) || ! empty( $r['item_id'] ) ) {
+			$b          = FV_DB::ballot( (int) ( $r['ballot_id'] ?? $r['item_id'] ) );
+			$meeting_id = $b ? (int) $b->meeting_id : 0;
+		} elseif ( ! empty( $r['voter_id'] ) ) {
+			$v          = FV_DB::voter( (int) $r['voter_id'] );
+			$meeting_id = $v ? (int) $v->meeting_id : 0;
+		} elseif ( ! empty( $r['member_id'] ) ) {
+			$mem = FV_Committees::member( (int) $r['member_id'] );
+			return $mem ? (int) $mem->committee_id : 0;
+		} elseif ( ! empty( $r['attachment_id'] ) ) {
+			$a = FV_Attachments::get( (int) $r['attachment_id'] );
+			if ( $a && $a->committee_id ) {
+				return (int) $a->committee_id;
+			}
+			$b          = $a ? FV_DB::ballot( $a->ballot_id ) : null;
+			$meeting_id = $b ? (int) $b->meeting_id : 0;
+		}
+		$m = $meeting_id ? FV_DB::meeting( $meeting_id ) : null;
+		return $m ? (int) $m->committee_id : 0;
+	}
+}

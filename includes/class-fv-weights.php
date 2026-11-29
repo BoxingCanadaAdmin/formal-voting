@@ -78,7 +78,7 @@ class FV_Weights {
 	public static function voting_branches( $meeting_id ) {
 		$provinces = FV_DB::provinces( $meeting_id );
 		$out       = array();
-		foreach ( FV_DB::voters( $meeting_id ) as $v ) {
+		foreach ( FV_DB::eligible_voters( $meeting_id ) as $v ) {
 			if ( $v->province && isset( $provinces[ $v->province ] ) ) {
 				$out[ $v->province ] = $provinces[ $v->province ];
 			}
@@ -90,7 +90,7 @@ class FV_Weights {
 	/** Total weight that could be cast on a ballot. */
 	public static function eligible_total( $ballot, $meeting ) {
 		if ( ! self::is_block( $ballot ) ) {
-			return (float) count( FV_DB::voters( $meeting->id ) );
+			return (float) count( FV_DB::eligible_voters( $meeting->id ) );
 		}
 		$total = 0.0;
 		foreach ( self::voting_branches( $meeting->id ) as $p ) {
@@ -102,7 +102,17 @@ class FV_Weights {
 
 	/** Number of voting units (Branches or people). */
 	public static function eligible_units( $ballot, $meeting ) {
-		return self::is_block( $ballot ) ? count( self::voting_branches( $meeting->id ) ) : count( FV_DB::voters( $meeting->id ) );
+		return self::is_block( $ballot ) ? count( self::voting_branches( $meeting->id ) ) : count( FV_DB::eligible_voters( $meeting->id ) );
+	}
+
+	/** Make sure a Branch code used by a member exists in the meeting's Branch table. */
+	public static function ensure_branch( $meeting_id, $code ) {
+		global $wpdb;
+		if ( ! $code || isset( FV_DB::provinces( $meeting_id )[ $code ] ) ) {
+			return;
+		}
+		$names = FV_DB::default_provinces();
+		$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $meeting_id, 'code' => $code, 'name' => $names[ $code ] ?? $code, 'members' => 0 ) );
 	}
 
 	public static function fmt( $w ) {

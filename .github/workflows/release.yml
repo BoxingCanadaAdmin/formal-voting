@@ -62,5 +62,5 @@ jobs:
         run: |
           gh release create "v${{ steps.ver.outputs.version }}" formal-voting.zip \
             --target "$GITHUB_SHA" \
-            --title "Boxing Canada Meetings v${{ steps.ver.outputs.version }}" \
+            --title "Boxing Canada Committees v${{ steps.ver.outputs.version }}" \
             --generate-notes

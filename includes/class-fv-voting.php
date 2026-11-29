@@ -57,6 +57,13 @@ class FV_Voting {
 		if ( ! self::is_accepting( $ballot ) ) {
 			return new WP_Error( 'fv_closed', 'Ballot not open.' );
 		}
+		if ( $meeting->committee_id ) {
+			FV_Committees::auto_present( $meeting, $voter );
+			$voter = FV_DB::voter( $voter->id );
+			if ( ! FV_Committees::can_vote( $voter, $meeting ) ) {
+				return new WP_Error( 'guest' === $voter->kind || 'nonvoting' === $voter->role ? 'fv_nonvoting' : 'fv_notpresent', 'Not eligible to vote.' );
+			}
+		}
 		$choices = self::validate_choices( $ballot, $raw_choices, $abstain );
 		if ( is_wp_error( $choices ) ) {
 			return $choices;

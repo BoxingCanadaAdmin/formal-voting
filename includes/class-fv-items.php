@@ -27,6 +27,7 @@ class FV_Items {
 			'question'   => array( 'en' => 'Question', 'fr' => 'Question' ),
 			'discussion' => array( 'en' => 'Discussion', 'fr' => 'Discussion' ),
 			'report'     => array( 'en' => 'Report', 'fr' => 'Rapport' ),
+			'minutes'    => array( 'en' => 'Approval of minutes', 'fr' => 'Adoption du procès-verbal' ),
 			'amendment'  => array( 'en' => 'Amendment', 'fr' => 'Amendement' ),
 		);
 	}
@@ -41,7 +42,7 @@ class FV_Items {
 
 	/** Does this item carry a motion? */
 	public static function has_motion( $b ) {
-		if ( in_array( $b->ballot_type, array( 'motion', 'amendment' ), true ) ) {
+		if ( in_array( $b->ballot_type, array( 'motion', 'amendment', 'minutes' ), true ) ) {
 			return true;
 		}
 		if ( 'election' === $b->ballot_type ) {
@@ -58,6 +59,7 @@ class FV_Items {
 		switch ( $b->ballot_type ) {
 			case 'motion':
 			case 'amendment':
+			case 'minutes':
 				return 'motion';
 			case 'election':
 				return 'election';
@@ -78,12 +80,12 @@ class FV_Items {
 
 	/** Final motion states (the motion is disposed of). */
 	public static function final_states() {
-		return array( 'carried', 'defeated', 'decided', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
+		return array( 'carried', 'consent', 'defeated', 'decided', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
 	}
 
 	/** States the chair can record without a vote (decided by the meeting or the mover). */
 	public static function chair_dispositions() {
-		return array( 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
+		return array( 'consent', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
 	}
 
 	public static function state_label( $state, $lang = 'en' ) {
@@ -92,6 +94,7 @@ class FV_Items {
 			'moved'           => array( 'Moved — awaiting a seconder', 'Proposée — en attente d’appui' ),
 			'seconded'        => array( 'On the floor', 'En délibération' ),
 			'carried'         => array( 'Carried', 'Adoptée' ),
+			'consent'         => array( 'Carried by unanimous consent', 'Adoptée par consentement unanime' ),
 			'defeated'        => array( 'Defeated', 'Rejetée' ),
 			'decided'         => array( 'Decided', 'Tranchée' ),
 			'withdrawn'       => array( 'Withdrawn', 'Retirée' ),
@@ -158,7 +161,7 @@ class FV_Items {
 
 	public static function was_amended( $b ) {
 		foreach ( self::children( $b ) as $c ) {
-			if ( 'carried' === $c->motion_state ) {
+			if ( in_array( $c->motion_state, array( 'carried', 'consent' ), true ) ) {
 				return true;
 			}
 		}
@@ -212,6 +215,12 @@ class FV_Items {
 				return new WP_Error( 'fv_amendvote', __( 'An amendment to this motion is being voted on. Finish (finalize) that vote first.', 'formal-voting' ) );
 			}
 		}
+		if ( 'consent' === $state && 'pending' === self::motion_state( $b ) ) {
+			return new WP_Error( 'fv_nomover', __( 'Record who moved the motion first.', 'formal-voting' ) );
+		}
+		if ( 'consent' === $state && 'amendment' !== $b->ballot_type && self::pending_amendments( $b ) ) {
+			return new WP_Error( 'fv_pendingamend', __( 'Decide the pending amendment(s) first.', 'formal-voting' ) );
+		}
 		if ( 'died' === $state && self::has_person( $b, 'seconder' ) ) {
 			return new WP_Error( 'fv_seconded', __( 'The motion was seconded, so it cannot die for lack of a seconder.', 'formal-voting' ) );
 		}
@@ -220,8 +229,11 @@ class FV_Items {
 			'disposition_note' => sanitize_text_field( $note ),
 			'completed'        => 1,
 		), array( 'id' => $b->id ) );
+		if ( 'consent' === $state ) {
+			self::on_carried( FV_DB::ballot( $b->id ) );
+		}
 		// A main motion that is disposed of takes its pending amendments with it.
-		foreach ( self::pending_amendments( $b ) as $c ) {
+		foreach ( 'consent' === $state ? array() : self::pending_amendments( $b ) as $c ) {
 			$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => 'withdrawn' === $state ? 'withdrawn' : $state, 'completed' => 1, 'disposition_note' => __( 'Disposed of with the main motion.', 'formal-voting' ) ), array( 'id' => $c->id ) );
 		}
 		FV_DB::audit( 'motion_' . $state, $note, $b->meeting_id, $b->id );
@@ -231,8 +243,8 @@ class FV_Items {
 	/** Undo a disposition recorded by mistake (only for dispositions made without a vote). */
 	public static function reinstate( $b ) {
 		global $wpdb;
-		if ( ! in_array( $b->motion_state, self::chair_dispositions(), true ) ) {
-			return new WP_Error( 'fv_state', __( 'Only an outcome recorded by the chair can be undone.', 'formal-voting' ) );
+		if ( ! in_array( $b->motion_state, self::chair_dispositions(), true ) || 'consent' === $b->motion_state ) {
+			return new WP_Error( 'fv_state', __( 'Only an outcome recorded by the chair without carrying the motion can be undone.', 'formal-voting' ) );
 		}
 		$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => '', 'disposition_note' => '', 'completed' => 0 ), array( 'id' => $b->id ) );
 		FV_DB::audit( 'motion_reinstated', '', $b->meeting_id, $b->id );
@@ -252,8 +264,18 @@ class FV_Items {
 			$state = 'carried' === $a['outcome'] ? 'carried' : 'defeated';
 		}
 		$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => $state, 'completed' => 1 ), array( 'id' => $b->id ) );
+		if ( 'carried' === $state ) {
+			self::on_carried( FV_DB::ballot( $b->id ) );
+		}
+	}
 
-		if ( 'amendment' === $b->ballot_type && 'carried' === $state && $b->parent_id ) {
+	/** Effects of a motion carrying (by vote or unanimous consent). */
+	public static function on_carried( $b ) {
+		global $wpdb;
+		if ( 'minutes' === $b->ballot_type && $b->approves_meeting_id ) {
+			FV_Committees::approve_minutes( FV_DB::meeting( $b->approves_meeting_id ), (int) $b->id );
+		}
+		if ( 'amendment' === $b->ballot_type && $b->parent_id ) {
 			$p = FV_DB::ballot( $b->parent_id );
 			if ( $p ) {
 				$data = array();

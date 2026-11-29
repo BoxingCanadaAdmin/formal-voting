@@ -10,12 +10,33 @@ class FV_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
-		$actions = array( 'save_meeting', 'delete_meeting', 'save_provinces', 'import_voters', 'add_voter', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'ballot_action', 'download_record', 'export_turnout', 'export_voters', 'move_ballot' );
+		$actions = array( 'save_provinces', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'ballot_action', 'download_record', 'export_turnout', 'export_voters', 'move_ballot' );
 		foreach ( $actions as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 		add_action( 'wp_ajax_fv_reorder', array( __CLASS__, 'ajax_reorder' ) );
 		FV_Admin_Agenda::init();
+		FV_Admin_Committees::init();
+		add_action( 'load-toplevel_page_fv', array( __CLASS__, 'early_check' ) );
+	}
+
+	/** Refuse access before the admin page starts rendering (proper 403 response). */
+	public static function early_check() {
+		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list';
+		if ( 'list' !== $view && ! FV_Perm::can_edit( self::committee_of_view( $view ) ) ) {
+			wp_die( esc_html__( 'You do not have permission to view this page.', 'formal-voting' ), esc_html__( 'Not allowed', 'formal-voting' ), array( 'response' => 403, 'back_link' => true ) );
+		}
+	}
+
+	/** Chairs and secretaries who are not site administrators land on their committees after signing in. */
+	public static function login_redirect( $to, $requested, $user ) {
+		if ( $user instanceof WP_User && ! user_can( $user, 'edit_posts' ) && ( ! $requested || admin_url() === $requested || admin_url( 'profile.php' ) === $requested ) ) {
+			wp_set_current_user( $user->ID );
+			if ( FV_Perm::editable_committees() ) {
+				return self::url();
+			}
+		}
+		return $to;
 	}
 
 	private static function cap() {
@@ -23,7 +44,10 @@ class FV_Admin {
 	}
 
 	public static function menu() {
-		add_menu_page( __( 'Boxing Canada Meetings', 'formal-voting' ), __( 'Boxing Canada Meetings', 'formal-voting' ), self::cap(), 'fv', array( __CLASS__, 'router' ), 'dashicons-yes-alt', 30 );
+		// Site administrators, and chairs/secretaries of at least one committee.
+		if ( FV_Perm::is_admin() || FV_Perm::editable_committees() ) {
+			add_menu_page( __( 'Boxing Canada Committees', 'formal-voting' ), __( 'Boxing Canada Committees', 'formal-voting' ), 'read', 'fv', array( __CLASS__, 'router' ), 'dashicons-groups', 30 );
+		}
 	}
 
 	public static function assets( $hook ) {
@@ -48,11 +72,19 @@ class FV_Admin {
 		return admin_url( 'admin-post.php' );
 	}
 
+	/** Nonce check plus: the user must be able to manage the committee this request acts on. */
 	public static function guard( $action ) {
-		if ( ! current_user_can( self::cap() ) ) {
-			wp_die( esc_html__( 'You do not have permission to do this.', 'formal-voting' ), 403 );
-		}
 		check_admin_referer( 'fv_' . $action );
+		if ( ! FV_Perm::can_edit( FV_Perm::committee_from_request( $action ) ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'formal-voting' ), esc_html__( 'Not allowed', 'formal-voting' ), array( 'response' => 403 ) );
+		}
+	}
+
+	/** Same check for screens and downloads (no nonce). */
+	public static function require_edit( $cid ) {
+		if ( ! FV_Perm::can_edit( $cid ) ) {
+			wp_die( esc_html__( 'You do not have permission to view this page.', 'formal-voting' ), esc_html__( 'Not allowed', 'formal-voting' ), array( 'response' => 403 ) );
+		}
 	}
 
 	public static function back( $args, $notice, $type = 'success' ) {
@@ -121,19 +153,48 @@ class FV_Admin {
 	/* Router                                                              */
 	/* ================================================================== */
 
-	public static function router() {
-		if ( ! current_user_can( self::cap() ) ) {
-			return;
+	/** Committee of the object a screen shows. */
+	public static function committee_of_view( $view ) {
+		$id = absint( $_GET['id'] ?? 0 );
+		switch ( $view ) {
+			case 'committee':
+				return $id;
+			case 'meeting':
+			case 'turnout':
+				$m = FV_DB::meeting( $id );
+				return $m ? (int) $m->committee_id : 0;
+			case 'ballot':
+				$m = FV_DB::meeting( absint( $_GET['meeting'] ?? 0 ) );
+				return $m ? (int) $m->committee_id : 0;
+			case 'item':
+			case 'results':
+				$b = FV_DB::ballot( $id );
+				$m = $b ? FV_DB::meeting( $b->meeting_id ) : null;
+				return $m ? (int) $m->committee_id : 0;
+			case 'voter':
+				$v = FV_DB::voter( $id );
+				$m = $v ? FV_DB::meeting( $v->meeting_id ) : null;
+				return $m ? (int) $m->committee_id : 0;
 		}
+		return 0;
+	}
+
+	public static function router() {
 		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list';
+		if ( 'list' !== $view ) {
+			self::require_edit( self::committee_of_view( $view ) );
+		}
 		echo '<div class="wrap fv-admin">';
 		if ( ! empty( $_GET['fv_notice'] ) ) {
 			$type = isset( $_GET['fv_type'] ) && 'error' === $_GET['fv_type'] ? 'error' : 'success';
 			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $type ), esc_html( sanitize_text_field( wp_unslash( rawurldecode( $_GET['fv_notice'] ) ) ) ) );
 		}
 		switch ( $view ) {
+			case 'committee':
+				FV_Admin_Committees::view_committee( absint( $_GET['id'] ?? 0 ) );
+				break;
 			case 'meeting':
-				self::view_meeting( absint( $_GET['id'] ?? 0 ) );
+				FV_Admin_Committees::view_meeting( absint( $_GET['id'] ?? 0 ) );
 				break;
 			case 'ballot':
 				FV_Admin_Agenda::view_editor( absint( $_GET['meeting'] ?? 0 ), absint( $_GET['id'] ?? 0 ), absint( $_GET['parent'] ?? 0 ) );
@@ -151,7 +212,7 @@ class FV_Admin {
 				self::view_turnout( absint( $_GET['id'] ?? 0 ) );
 				break;
 			default:
-				self::view_list();
+				FV_Admin_Committees::view_list();
 		}
 		echo '</div>';
 	}
@@ -159,203 +220,6 @@ class FV_Admin {
 	/* ================================================================== */
 	/* Views                                                               */
 	/* ================================================================== */
-
-	private static function view_list() {
-		$types = FV_DB::meeting_types();
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Meetings', 'formal-voting' ) . '</h1>';
-		echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add meeting', 'formal-voting' ) . '</a><hr class="wp-header-end">';
-
-		$meetings = FV_DB::meetings();
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Meeting', 'formal-voting' ) . '</th><th>' . esc_html__( 'Type', 'formal-voting' ) . '</th><th>' . esc_html__( 'Date', 'formal-voting' ) . '</th><th>' . esc_html__( 'Voters', 'formal-voting' ) . '</th><th>' . esc_html__( 'Agenda items', 'formal-voting' ) . '</th></tr></thead><tbody>';
-		if ( ! $meetings ) {
-			echo '<tr><td colspan="5">' . esc_html__( 'No meetings yet. Create one below.', 'formal-voting' ) . '</td></tr>';
-		}
-		foreach ( $meetings as $m ) {
-			$ballots = FV_DB::ballots( $m->id );
-			$open    = count( array_filter( $ballots, function ( $b ) { return 'open' === $b->status; } ) );
-			printf(
-				'<tr><td><strong><a href="%s">%s</a></strong></td><td>%s</td><td>%s</td><td>%d</td><td>%d%s</td></tr>',
-				esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ),
-				esc_html( $m->title ),
-				esc_html( $types[ $m->meeting_type ] ?? $m->meeting_type ),
-				esc_html( $m->meeting_date ? mysql2date( get_option( 'date_format' ), $m->meeting_date ) : '—' ),
-				count( FV_DB::voters( $m->id ) ),
-				count( $ballots ),
-				$open ? ' <span class="fv-badge fv-badge-open">' . esc_html( sprintf( __( '%d open', 'formal-voting' ), $open ) ) . '</span>' : ''
-			);
-		}
-		echo '</tbody></table>';
-
-		echo '<h2 id="fv-new">' . esc_html__( 'Add meeting', 'formal-voting' ) . '</h2>';
-		self::meeting_form( null );
-	}
-
-	private static function meeting_form( $m ) {
-		self::form_open( 'save_meeting', array( 'id' => $m ? $m->id : 0 ) );
-		echo '<table class="form-table"><tbody>';
-		printf( '<tr><th><label for="fv_t">%s</label></th><td><input required class="regular-text" id="fv_t" name="title" value="%s"></td></tr>', esc_html__( 'Title (English)', 'formal-voting' ), esc_attr( $m ? $m->title : '' ) );
-		printf( '<tr><th><label for="fv_tf">%s</label></th><td><input class="regular-text" id="fv_tf" name="title_fr" lang="fr" value="%s"></td></tr>', esc_html__( 'Titre (français)', 'formal-voting' ), esc_attr( $m && isset( $m->title_fr ) ? $m->title_fr : '' ) );
-		echo '<tr><th>' . esc_html__( 'Type', 'formal-voting' ) . '</th><td><select name="meeting_type">';
-		foreach ( FV_DB::meeting_types() as $k => $label ) {
-			printf( '<option value="%s" %s>%s</option>', esc_attr( $k ), selected( $m ? $m->meeting_type : 'agm', $k, false ), esc_html( $label ) );
-		}
-		echo '</select></td></tr>';
-		printf( '<tr><th>%s</th><td><input type="date" name="meeting_date" value="%s"></td></tr>', esc_html__( 'Date', 'formal-voting' ), esc_attr( $m ? $m->meeting_date : '' ) );
-		echo '<tr><th>' . esc_html__( 'Voting page', 'formal-voting' ) . '</th><td>';
-		wp_dropdown_pages( array( 'name' => 'vote_page_id', 'selected' => $m ? (int) $m->vote_page_id : 0, 'show_option_none' => __( '— Select the page with the voting shortcode —', 'formal-voting' ), 'option_none_value' => 0 ) );
-		echo '<p class="description">' . esc_html__( 'Invitation emails link to this page. Put the shortcode shown on the meeting screen on it.', 'formal-voting' ) . '</p></td></tr>';
-		echo '<tr><th>' . esc_html__( 'Weighted votes', 'formal-voting' ) . '</th><td><p class="description">' . esc_html( self::class_rule_text() ) . ' ' . esc_html__( 'Each Branch casts its votes as one block. Applies to ballots set to "Weighted by Member class"; equal ballots count one vote per voter.', 'formal-voting' ) . '</p></td></tr>';
-		printf( '<tr><th>%s</th><td><textarea name="description" rows="3" class="large-text">%s</textarea></td></tr>', esc_html__( 'Notes', 'formal-voting' ), esc_textarea( $m ? $m->description : '' ) );
-		echo '</tbody></table>';
-		submit_button( $m ? __( 'Save meeting', 'formal-voting' ) : __( 'Create meeting', 'formal-voting' ) );
-		echo '</form>';
-	}
-
-	private static function view_meeting( $id ) {
-		global $wpdb;
-		$m = FV_DB::meeting( $id );
-		if ( ! $m ) {
-			echo '<p>' . esc_html__( 'Meeting not found.', 'formal-voting' ) . '</p>';
-			return;
-		}
-		FV_Voting::apply_schedule( $m->id );
-		$voters    = FV_DB::voters( $m->id );
-		$provinces = FV_DB::provinces( $m->id );
-		$ballots   = FV_DB::ballots( $m->id );
-		$locked    = self::roll_locked( $m->id );
-
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( self::url() ), esc_html__( 'All meetings', 'formal-voting' ) );
-		echo '<h1>' . esc_html( $m->title ) . '</h1>';
-		echo '<div class="fv-shortcode">' . esc_html__( 'Voting page shortcode:', 'formal-voting' ) . ' <code>[formal_voting meeting="' . (int) $m->id . '"]</code>';
-		if ( $m->vote_page_id ) {
-			printf( ' &middot; <a href="%s" target="_blank">%s</a>', esc_url( get_permalink( $m->vote_page_id ) ), esc_html__( 'View voting page', 'formal-voting' ) );
-		} else {
-			echo ' &middot; <strong>' . esc_html__( 'Select a voting page below before sending invitations.', 'formal-voting' ) . '</strong>';
-		}
-		echo '</div>';
-
-		FV_Admin_Agenda::render_agenda( $m, $voters );
-
-		/* ---------- Voter roll ---------- */
-		echo '<h2>' . esc_html__( 'Voter roll', 'formal-voting' ) . ' <span class="count">(' . count( $voters ) . ')</span></h2>';
-		if ( $locked ) {
-			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The voter roll and provincial weights are locked while a ballot is open, so weights cannot shift mid-vote.', 'formal-voting' ) . '</p></div>';
-		}
-
-		echo '<div class="fv-cols"><div>';
-		echo '<h3>' . esc_html__( 'Send voting links by email', 'formal-voting' ) . '</h3>';
-		self::form_open( 'send_invites', array( 'meeting_id' => $m->id ) );
-		echo '<p><select name="who">';
-		echo '<option value="uninvited">' . esc_html__( 'Voters not yet invited', 'formal-voting' ) . '</option>';
-		echo '<option value="pending">' . esc_html__( 'Voters who have not voted on every open vote', 'formal-voting' ) . '</option>';
-		echo '<option value="all">' . esc_html__( 'All voters', 'formal-voting' ) . '</option>';
-		echo '</select> ';
-		submit_button( __( 'Send links', 'formal-voting' ), 'secondary', 'submit', false, $m->vote_page_id ? array( 'onclick' => "return confirm('" . esc_js( __( 'Email voting links now?', 'formal-voting' ) ) . "');" ) : array( 'disabled' => 'disabled' ) );
-		echo '</p><p class="description">' . esc_html__( 'Each voter gets a private link valid for 72 hours. Voters can also request a fresh link themselves on the voting page.', 'formal-voting' ) . '</p></form>';
-
-		echo '<h3>' . esc_html__( 'Export voters (CSV)', 'formal-voting' ) . '</h3>';
-		printf(
-			'<p><a class="button" href="%s">%s</a></p><p class="description">%s</p>',
-			esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_export_voters&meeting_id=' . $m->id ), 'fv_export_voters' ) ),
-			esc_html( sprintf( _n( 'Download %d voter', 'Download all %d voters', count( $voters ), 'formal-voting' ), count( $voters ) ) ),
-			esc_html__( 'The first three columns (email, name, province) match the import format, so the file can be edited and imported again, or used for a later meeting.', 'formal-voting' )
-		);
-
-		echo '<h3>' . esc_html__( 'Import voters (CSV)', 'formal-voting' ) . '</h3>';
-		self::form_open( 'import_voters', array( 'meeting_id' => $m->id ), 'enctype="multipart/form-data"' );
-		echo '<p class="description">' . esc_html__( 'Columns: email, name, province. A header row is detected automatically. Province is the Branch code, e.g. ON, QC, BC; leave it blank for people who vote only on equal ballots (e.g. directors).', 'formal-voting' ) . '</p>';
-		echo '<p><input type="file" name="csv" accept=".csv,text/csv"></p>';
-		echo '<p>' . esc_html__( 'or paste:', 'formal-voting' ) . '<br><textarea name="csv_text" rows="5" class="large-text code" placeholder="jane@example.org,Jane Doe,ON"></textarea></p>';
-		echo '<p><label><input type="checkbox" name="replace" value="1"> ' . esc_html__( 'Replace the whole roll (only allowed before any votes are cast)', 'formal-voting' ) . '</label></p>';
-		submit_button( __( 'Import', 'formal-voting' ), 'secondary', 'submit', false, $locked ? array( 'disabled' => 'disabled' ) : array() );
-		echo '</form>';
-
-		echo '<h3>' . esc_html__( 'Add one voter', 'formal-voting' ) . '</h3>';
-		self::form_open( 'add_voter', array( 'meeting_id' => $m->id ) );
-		echo '<p><input type="email" name="email" required placeholder="email"> <input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input name="province" size="4" placeholder="ON"> ';
-		submit_button( __( 'Add', 'formal-voting' ), 'secondary', 'submit', false, $locked ? array( 'disabled' => 'disabled' ) : array() );
-		echo '</p></form>';
-		echo '</div>';
-
-		/* ---------- Provinces ---------- */
-		echo '<div><h3>' . esc_html__( 'Branches and Member class (for weighted ballots)', 'formal-voting' ) . '</h3>';
-		echo '<p class="description">' . esc_html( self::class_rule_text() ) . ' ' . esc_html__( 'Enter paid registered Registrants as validated at December 31 of the preceding year.', 'formal-voting' ) . '</p>';
-		self::form_open( 'save_provinces', array( 'meeting_id' => $m->id ) );
-		echo '<table class="widefat striped fv-prov"><thead><tr><th>' . esc_html__( 'Code', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Registrants', 'formal-voting' ) . '</th><th>' . esc_html__( 'Class', 'formal-voting' ) . '</th><th>' . esc_html__( 'Votes', 'formal-voting' ) . '</th><th>' . esc_html__( 'Delegates', 'formal-voting' ) . '</th></tr></thead><tbody>';
-		$counts = array();
-		foreach ( $voters as $v ) {
-			$counts[ $v->province ] = ( $counts[ $v->province ] ?? 0 ) + 1;
-		}
-		$rows          = $provinces;
-		$rows['__new'] = (object) array( 'code' => '', 'name' => '', 'members' => '' );
-		$total_votes   = 0;
-		foreach ( $rows as $key => $p ) {
-			$new = '__new' === $key;
-			$c   = $counts[ $p->code ] ?? 0;
-			$cls = $new ? null : FV_Weights::class_for( $p->members );
-			if ( $cls && $c ) {
-				$total_votes += $cls['votes'];
-			}
-			printf(
-				'<tr%8$s><td><input name="prov[%1$s][code]" value="%2$s" size="4" %6$s></td><td><input name="prov[%1$s][name]" value="%3$s"></td><td><input type="number" min="0" name="prov[%1$s][members]" value="%4$s" style="width:90px"></td><td>%7$s</td><td>%9$s</td><td>%5$s</td></tr>',
-				esc_attr( $key ),
-				esc_attr( $p->code ),
-				esc_attr( $p->name ),
-				esc_attr( $p->members ),
-				$new ? '' : ( $c ? (int) $c : '<span class="description">' . esc_html__( 'none', 'formal-voting' ) . '</span>' ),
-				$new ? 'placeholder="' . esc_attr__( 'new', 'formal-voting' ) . '"' : 'readonly',
-				$cls ? esc_html( $cls['class'] ) : '',
-				( ! $new && ! $c ) ? ' class="fv-muted"' : '',
-				$cls ? (int) $cls['votes'] : ''
-			);
-		}
-		echo '</tbody></table><p class="description">';
-		/* translators: %d: votes */
-		echo esc_html( sprintf( __( 'Total votes available on weighted ballots: %d (Branches with at least one registered delegate). Clear a name to remove a Branch.', 'formal-voting' ), $total_votes ) );
-		echo '</p>';
-		submit_button( __( 'Save registrant numbers', 'formal-voting' ), 'secondary', 'submit', true, $locked ? array( 'disabled' => 'disabled' ) : array() );
-		echo '</form></div></div>';
-
-		/* ---------- Voter list ---------- */
-		$voted_ids = array_flip( array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
-			'SELECT DISTINCT p.voter_id FROM ' . FV_DB::t( 'participation' ) . ' p JOIN ' . FV_DB::t( 'ballots' ) . ' b ON b.id = p.ballot_id WHERE b.meeting_id = %d',
-			$m->id
-		) ) ) );
-		echo '<table class="widefat striped fv-voters"><thead><tr><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Last link sent', 'formal-voting' ) . '</th><th>' . esc_html__( 'Actions', 'formal-voting' ) . '</th></tr></thead><tbody>';
-		if ( ! $voters ) {
-			echo '<tr><td colspan="5">' . esc_html__( 'No voters yet.', 'formal-voting' ) . '</td></tr>';
-		}
-		foreach ( $voters as $v ) {
-			$has_voted = isset( $voted_ids[ (int) $v->id ] );
-			echo '<tr><td>' . esc_html( $v->email ) . ( $has_voted ? ' <span class="fv-badge" title="' . esc_attr__( 'Has voted at least once', 'formal-voting' ) . '">' . esc_html__( 'voted', 'formal-voting' ) . '</span>' : '' ) . '</td>';
-			echo '<td>' . esc_html( $v->name ) . '</td><td>' . esc_html( $v->province ? $v->province : '—' ) . '</td>';
-			echo '<td>' . esc_html( FV_DB::local( $v->invited_at ) ) . '</td><td class="fv-actions">';
-			printf( '<a class="button button-small" href="%s">%s</a> ', esc_url( self::url( array( 'view' => 'voter', 'id' => $v->id ) ) ), esc_html__( 'Edit', 'formal-voting' ) );
-			self::form_open( 'resend_link', array( 'voter_id' => $v->id ), 'class="fv-inline"' );
-			printf(
-				'<button class="button button-small" %s>%s</button></form> ',
-				$m->vote_page_id ? '' : 'disabled title="' . esc_attr__( 'Choose a voting page in the meeting settings first', 'formal-voting' ) . '"',
-				esc_html__( 'Resend link', 'formal-voting' )
-			);
-			if ( $has_voted ) {
-				echo '<button class="button-link" disabled title="' . esc_attr__( 'Voters who have voted stay on the roll so the record is complete.', 'formal-voting' ) . '">' . esc_html__( 'Remove', 'formal-voting' ) . '</button>';
-			} elseif ( $locked ) {
-				echo '<button class="button-link" disabled title="' . esc_attr__( 'Voters cannot be removed while a ballot is open.', 'formal-voting' ) . '">' . esc_html__( 'Remove', 'formal-voting' ) . '</button>';
-			} else {
-				self::form_open( 'delete_voter', array( 'voter_id' => $v->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( sprintf( __( 'Remove %s from the voter roll? Their voting link will stop working.', 'formal-voting' ), $v->email ) ) . '\');"' );
-				echo '<button class="button-link fv-danger">' . esc_html__( 'Remove', 'formal-voting' ) . '</button></form>';
-			}
-			echo '</td></tr>';
-		}
-		echo '</tbody></table>';
-
-		/* ---------- Meeting settings ---------- */
-		echo '<h2>' . esc_html__( 'Meeting settings', 'formal-voting' ) . '</h2>';
-		self::meeting_form( $m );
-		self::form_open( 'delete_meeting', array( 'id' => $m->id ), 'onsubmit="return confirm(\'' . esc_js( __( 'Permanently delete this meeting, its voter roll, ballots and all stored votes? Saved PDF records are kept on disk.', 'formal-voting' ) ) . '\');"' );
-		submit_button( __( 'Delete meeting', 'formal-voting' ), 'delete', 'submit', false, $locked ? array( 'disabled' => 'disabled' ) : array() );
-		echo '</form>';
-	}
 
 	private static function view_voter_edit( $id ) {
 		global $wpdb;
@@ -388,7 +252,7 @@ class FV_Admin {
 			echo '<p class="description">' . esc_html__( 'The Branch cannot be changed while a ballot is open.', 'formal-voting' ) . '</p>';
 		}
 		echo '</td></tr>';
-		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="send_link" value="1" %s> %s</label></td></tr>', esc_html__( 'Voting link', 'formal-voting' ), disabled( ! $m->vote_page_id, true, false ), esc_html__( 'Email a new voting link after saving', 'formal-voting' ) );
+		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="send_link" value="1" %s> %s</label></td></tr>', esc_html__( 'Voting link', 'formal-voting' ), disabled( false, true, false ), esc_html__( 'Email a new voting link after saving', 'formal-voting' ) );
 		echo '</tbody></table>';
 		submit_button( __( 'Save voter', 'formal-voting' ) );
 		echo '</form>';
@@ -532,7 +396,7 @@ class FV_Admin {
 		foreach ( $ballots as $b ) {
 			$is_block = FV_Weights::is_block( $b );
 			$n        = isset( $part[ $b->id ] ) ? count( $part[ $b->id ] ) : 0;
-			$units    = $is_block ? count( $branches ) : count( $voters );
+			$units    = FV_Weights::eligible_units( $b, $m );
 			$pct      = $units ? round( 100 * $n / $units ) : 0;
 			echo '<div class="fv-sum-card"><div class="fv-sum-title">' . esc_html( $b->title ) . ' ' . self::status_badge( $b->status ) . '</div>'; // phpcs:ignore
 			echo '<div class="fv-sum-num">' . (int) $n . ' <small>/ ' . (int) $units . ' ' . esc_html( $is_block ? __( 'Branches', 'formal-voting' ) : __( 'voters', 'formal-voting' ) ) . '</small></div>';
@@ -551,7 +415,7 @@ class FV_Admin {
 					}
 				}
 			} else {
-				$missing = array_fill( 0, count( $voters ) - $n, 1 );
+				$missing = array_fill( 0, max( 0, FV_Weights::eligible_units( $b, $m ) - $n ), 1 );
 			}
 			if ( ! $missing ) {
 				echo '<div class="description"><strong>' . esc_html__( 'All votes received', 'formal-voting' ) . '</strong></div>';
@@ -604,63 +468,6 @@ class FV_Admin {
 	/* Handlers                                                            */
 	/* ================================================================== */
 
-	public static function do_save_meeting() {
-		global $wpdb;
-		self::guard( 'save_meeting' );
-		$id   = absint( $_POST['id'] ?? 0 );
-		$type = sanitize_key( $_POST['meeting_type'] ?? 'agm' );
-		$date = sanitize_text_field( wp_unslash( $_POST['meeting_date'] ?? '' ) );
-		$data = array(
-			'title'        => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
-			'title_fr'     => sanitize_text_field( wp_unslash( $_POST['title_fr'] ?? '' ) ),
-			'meeting_type' => array_key_exists( $type, FV_DB::meeting_types() ) ? $type : 'agm',
-			'meeting_date' => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? $date : null,
-			'description'  => sanitize_textarea_field( wp_unslash( $_POST['description'] ?? '' ) ),
-			'vote_page_id' => absint( $_POST['vote_page_id'] ?? 0 ) ? absint( $_POST['vote_page_id'] ) : null,
-		);
-		if ( '' === $data['title'] ) {
-			self::back( $id ? array( 'view' => 'meeting', 'id' => $id ) : array(), __( 'Title is required.', 'formal-voting' ), 'error' );
-		}
-		if ( $id ) {
-			$wpdb->update( FV_DB::t( 'meetings' ), $data, array( 'id' => $id ) );
-		} else {
-			$data['created_at']   = FV_DB::now();
-			$wpdb->insert( FV_DB::t( 'meetings' ), $data );
-			$id = (int) $wpdb->insert_id;
-			foreach ( FV_DB::default_provinces() as $code => $name ) {
-				$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $id, 'code' => $code, 'name' => $name, 'members' => 0 ) );
-			}
-			FV_DB::audit( 'meeting_created', $data['title'], $id );
-		}
-		self::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Meeting saved.', 'formal-voting' ) );
-	}
-
-	public static function do_delete_meeting() {
-		global $wpdb;
-		self::guard( 'delete_meeting' );
-		$id = absint( $_POST['id'] ?? 0 );
-		if ( self::roll_locked( $id ) ) {
-			self::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Close all open ballots first.', 'formal-voting' ), 'error' );
-		}
-		$ballot_ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $id ) );
-		foreach ( $ballot_ids as $bid ) {
-			FV_Attachments::delete_for_item( $bid );
-			foreach ( array( 'participation', 'votes', 'secret_votes' ) as $t ) {
-				$wpdb->delete( FV_DB::t( $t ), array( 'ballot_id' => $bid ) );
-			}
-		}
-		$voter_ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'voters' ) . ' WHERE meeting_id = %d', $id ) );
-		foreach ( $voter_ids as $vid ) {
-			FV_Auth::revoke_voter( $vid );
-		}
-		foreach ( array( 'ballots', 'voters', 'provinces' ) as $t ) {
-			$wpdb->delete( FV_DB::t( $t ), array( 'meeting_id' => $id ) );
-		}
-		$wpdb->delete( FV_DB::t( 'meetings' ), array( 'id' => $id ) );
-		FV_DB::audit( 'meeting_deleted', '', $id );
-		self::back( array(), __( 'Meeting deleted.', 'formal-voting' ) );
-	}
-
 	public static function do_save_provinces() {
 		global $wpdb;
 		self::guard( 'save_provinces' );
@@ -684,94 +491,6 @@ class FV_Admin {
 		}
 		FV_DB::audit( 'provinces_saved', '', $mid );
 		self::back( array( 'view' => 'meeting', 'id' => $mid ), __( 'Registrant numbers saved.', 'formal-voting' ) );
-	}
-
-	private static function upsert_voter( $mid, $email, $name, $province ) {
-		global $wpdb;
-		$email = strtolower( sanitize_email( $email ) );
-		if ( ! is_email( $email ) ) {
-			return false;
-		}
-		$province = substr( strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $province ) ), 0, 10 );
-		$data     = array(
-			'meeting_id'      => $mid,
-			'email'           => $email,
-			'name'            => sanitize_text_field( $name ),
-			'province'        => $province,
-		);
-		$existing = FV_DB::voter_by_email( $mid, $email );
-		if ( $existing ) {
-			$wpdb->update( FV_DB::t( 'voters' ), $data, array( 'id' => $existing->id ) );
-		} else {
-			$wpdb->insert( FV_DB::t( 'voters' ), $data );
-		}
-		if ( $province && ! isset( FV_DB::provinces( $mid )[ $province ] ) ) {
-			$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $mid, 'code' => $province, 'name' => $province, 'members' => 0 ) );
-		}
-		return true;
-	}
-
-	public static function do_import_voters() {
-		global $wpdb;
-		self::guard( 'import_voters' );
-		$mid = absint( $_POST['meeting_id'] ?? 0 );
-		$back = array( 'view' => 'meeting', 'id' => $mid );
-		if ( self::roll_locked( $mid ) ) {
-			self::back( $back, __( 'Locked while a ballot is open.', 'formal-voting' ), 'error' );
-		}
-		$text = '';
-		if ( ! empty( $_FILES['csv']['tmp_name'] ) && is_uploaded_file( $_FILES['csv']['tmp_name'] ) ) {
-			$text = file_get_contents( $_FILES['csv']['tmp_name'] ); // phpcs:ignore
-		} elseif ( ! empty( $_POST['csv_text'] ) ) {
-			$text = wp_unslash( $_POST['csv_text'] ); // Parsed and sanitized per field below.
-		}
-		$text = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $text );
-		if ( '' === trim( $text ) ) {
-			self::back( $back, __( 'Nothing to import.', 'formal-voting' ), 'error' );
-		}
-
-		if ( ! empty( $_POST['replace'] ) ) {
-			$has_votes = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'participation' ) . ' p JOIN ' . FV_DB::t( 'ballots' ) . ' b ON b.id = p.ballot_id WHERE b.meeting_id = %d', $mid ) );
-			if ( $has_votes ) {
-				self::back( $back, __( 'Votes have already been cast, so the roll cannot be replaced. Import without "replace" to add or update voters.', 'formal-voting' ), 'error' );
-			}
-			foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'voters' ) . ' WHERE meeting_id = %d', $mid ) ) as $vid ) {
-				FV_Auth::revoke_voter( $vid );
-			}
-			$wpdb->delete( FV_DB::t( 'voters' ), array( 'meeting_id' => $mid ) );
-		}
-
-		$ok = 0;
-		$bad = 0;
-		$delim = ( substr_count( strtok( $text, "\n" ), ';' ) > substr_count( strtok( $text, "\n" ), ',' ) ) ? ';' : ',';
-		foreach ( preg_split( "/\r\n|\n|\r/", $text ) as $i => $line ) {
-			if ( '' === trim( $line ) ) {
-				continue;
-			}
-			$cols = array_map( 'trim', str_getcsv( $line, $delim ) );
-			if ( 0 === $i && ! is_email( $cols[0] ?? '' ) && false !== stripos( $cols[0] ?? '', 'mail' ) ) {
-				continue; // Header row.
-			}
-			if ( self::upsert_voter( $mid, $cols[0] ?? '', $cols[1] ?? '', $cols[2] ?? '' ) ) {
-				$ok++;
-			} else {
-				$bad++;
-			}
-		}
-		FV_DB::audit( 'voters_imported', "ok=$ok bad=$bad", $mid );
-		/* translators: 1: imported 2: skipped */
-		self::back( $back, sprintf( __( 'Imported %1$d voters. Skipped %2$d invalid rows.', 'formal-voting' ), $ok, $bad ), $bad ? 'error' : 'success' );
-	}
-
-	public static function do_add_voter() {
-		self::guard( 'add_voter' );
-		$mid  = absint( $_POST['meeting_id'] ?? 0 );
-		$back = array( 'view' => 'meeting', 'id' => $mid );
-		if ( self::roll_locked( $mid ) ) {
-			self::back( $back, __( 'Locked while a ballot is open.', 'formal-voting' ), 'error' );
-		}
-		$ok = self::upsert_voter( $mid, wp_unslash( $_POST['email'] ?? '' ), wp_unslash( $_POST['name'] ?? '' ), wp_unslash( $_POST['province'] ?? '' ) );
-		self::back( $back, $ok ? __( 'Voter saved.', 'formal-voting' ) : __( 'Invalid email address.', 'formal-voting' ), $ok ? 'success' : 'error' );
 	}
 
 	public static function do_save_voter() {
@@ -839,10 +558,11 @@ class FV_Admin {
 
 	/** Sends a fresh 72-hour link to one voter. */
 	private static function send_one_link( $v, $m ) {
-		if ( ! $m->vote_page_id || ! get_permalink( $m->vote_page_id ) ) {
-			return new WP_Error( 'fv_page', __( 'Choose a voting page in the meeting settings first.', 'formal-voting' ) );
+		$c = FV_Committees::for_meeting( $m );
+		if ( ! ( $c && $c->page_id ) && ! $m->vote_page_id ) {
+			return new WP_Error( 'fv_page', __( 'Choose the committee page in the committee settings first.', 'formal-voting' ) );
 		}
-		$ok = FV_Auth::send_link( $v, $m, get_permalink( $m->vote_page_id ), FV_Auth::LINK_TTL_INVITE, true );
+		$ok = FV_Auth::send_link( $v, $m, FV_Committees::meeting_url( $m ), FV_Auth::LINK_TTL_INVITE, true );
 		FV_DB::audit( $ok ? 'link_resent' : 'link_resend_failed', $v->email, $m->id );
 		if ( ! $ok ) {
 			return new WP_Error( 'fv_mail', __( 'WordPress could not send the email. Check that your site can send email (an SMTP plugin is recommended).', 'formal-voting' ) );
@@ -866,6 +586,12 @@ class FV_Admin {
 		self::back( $back, sprintf( __( 'A new voting link was sent to %s. It is valid for 72 hours.', 'formal-voting' ), $v->email ) );
 	}
 
+	public static function do_delete_voter_guard( $v ) {
+		if ( $v && 'member' === $v->kind ) {
+			self::back( array( 'view' => 'meeting', 'id' => $v->meeting_id ), __( 'Members are removed on the committee screen.', 'formal-voting' ), 'error' );
+		}
+	}
+
 	public static function do_delete_voter() {
 		global $wpdb;
 		self::guard( 'delete_voter' );
@@ -873,6 +599,7 @@ class FV_Admin {
 		if ( ! $v ) {
 			self::back( array(), __( 'Voter not found.', 'formal-voting' ), 'error' );
 		}
+		self::do_delete_voter_guard( $v );
 		$back = array( 'view' => 'meeting', 'id' => $v->meeting_id );
 		if ( self::roll_locked( $v->meeting_id ) ) {
 			self::back( $back, __( 'Voters cannot be removed while a ballot is open.', 'formal-voting' ), 'error' );
@@ -889,11 +616,12 @@ class FV_Admin {
 	public static function do_send_invites() {
 		self::guard( 'send_invites' );
 		$m = FV_DB::meeting( absint( $_POST['meeting_id'] ?? 0 ) );
-		if ( ! $m || ! $m->vote_page_id ) {
-			self::back( $m ? array( 'view' => 'meeting', 'id' => $m->id ) : array(), __( 'Select a voting page in the meeting settings first.', 'formal-voting' ), 'error' );
+		$c = $m ? FV_Committees::for_meeting( $m ) : null;
+		if ( ! $m || ! ( ( $c && $c->page_id ) || $m->vote_page_id ) ) {
+			self::back( $m ? array( 'view' => 'meeting', 'id' => $m->id ) : array(), __( 'Choose the committee page in the committee settings first.', 'formal-voting' ), 'error' );
 		}
 		$who  = sanitize_key( $_POST['who'] ?? 'uninvited' );
-		$url  = get_permalink( $m->vote_page_id );
+		$url  = FV_Committees::meeting_url( $m );
 		$open = FV_DB::ballots( $m->id, 'open' );
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 0 ); // phpcs:ignore
@@ -967,7 +695,7 @@ class FV_Admin {
 	}
 
 	public static function ajax_reorder() {
-		if ( ! current_user_can( self::cap() ) || ! check_ajax_referer( 'fv_reorder', '_wpnonce', false ) ) {
+		if ( ! check_ajax_referer( 'fv_reorder', '_wpnonce', false ) || ! FV_Perm::can_edit( FV_Perm::committee_from_request() ) ) {
 			wp_send_json_error( __( 'Permission denied. Reload the page and try again.', 'formal-voting' ), 403 );
 		}
 		$mid = absint( $_POST['meeting'] ?? 0 );
@@ -998,7 +726,7 @@ class FV_Admin {
 				update:function(){
 					renumber();
 					$st.removeClass('fv-err').text(<?php echo wp_json_encode( __( 'Saving…', 'formal-voting' ) ); ?>);
-					$.post(ajaxurl,{action:'fv_reorder',meeting:<?php echo (int) $mid; ?>,order:$tb.children('tr').map(function(){return $(this).data('id');}).get().join(','),_wpnonce:<?php echo wp_json_encode( wp_create_nonce( 'fv_reorder' ) ); ?>})
+					$.post(ajaxurl,{action:'fv_reorder',meeting:<?php echo (int) $mid; ?>,meeting_id:<?php echo (int) $mid; ?>,order:$tb.children('tr').map(function(){return $(this).data('id');}).get().join(','),_wpnonce:<?php echo wp_json_encode( wp_create_nonce( 'fv_reorder' ) ); ?>})
 						.done(function(r){ if(r && r.success){ $st.text(<?php echo wp_json_encode( __( 'Order saved.', 'formal-voting' ) ); ?>); } else { $st.addClass('fv-err').text((r&&r.data)||'Error'); } })
 						.fail(function(x){ $st.addClass('fv-err').text((x.responseJSON&&x.responseJSON.data)||<?php echo wp_json_encode( __( 'Could not save the order. Reload the page and try again.', 'formal-voting' ) ); ?>); });
 				}
@@ -1061,10 +789,8 @@ class FV_Admin {
 	}
 
 	public static function do_download_record() {
-		if ( ! current_user_can( self::cap() ) ) {
-			wp_die( '', 403 );
-		}
 		check_admin_referer( 'fv_download_record' );
+		self::require_edit( FV_Perm::committee_from_request() );
 		$b = FV_DB::ballot( absint( $_GET['ballot_id'] ?? 0 ) );
 		if ( ! $b || ! $b->record_file ) {
 			wp_die( esc_html__( 'Record not found.', 'formal-voting' ), 404 );
@@ -1090,10 +816,8 @@ class FV_Admin {
 
 	public static function do_export_voters() {
 		global $wpdb;
-		if ( ! current_user_can( self::cap() ) ) {
-			wp_die( '', 403 );
-		}
 		check_admin_referer( 'fv_export_voters' );
+		self::require_edit( FV_Perm::committee_from_request() );
 		$m = FV_DB::meeting( absint( $_GET['meeting_id'] ?? 0 ) );
 		if ( ! $m ) {
 			wp_die( esc_html__( 'Meeting not found.', 'formal-voting' ), 404 );
@@ -1131,10 +855,8 @@ class FV_Admin {
 
 	public static function do_export_turnout() {
 		global $wpdb;
-		if ( ! current_user_can( self::cap() ) ) {
-			wp_die( '', 403 );
-		}
 		check_admin_referer( 'fv_export_turnout' );
+		self::require_edit( FV_Perm::committee_from_request() );
 		$m = FV_DB::meeting( absint( $_GET['meeting_id'] ?? 0 ) );
 		if ( ! $m ) {
 			wp_die( '', 404 );

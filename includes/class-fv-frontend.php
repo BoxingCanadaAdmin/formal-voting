@@ -87,20 +87,38 @@ class FV_Frontend {
 		if ( ! in_the_loop() || (int) $post_id !== (int) get_queried_object_id() || did_action( 'fv_rendering' ) ) {
 			return $title;
 		}
-		$m = self::current_meeting_page();
-		if ( ! $m ) {
+		$h = self::page_heading();
+		if ( null === $h ) {
 			return $title;
 		}
 		self::$title_shown = true;
-		return FV_I18n::meeting_title( $m );
+		return $h;
 	}
 
 	public static function document_title( $parts ) {
-		$m = self::current_meeting_page();
-		if ( $m ) {
-			$parts['title'] = FV_I18n::meeting_title( $m );
+		$h = self::page_heading();
+		if ( null !== $h ) {
+			$parts['title'] = $h;
 		}
 		return $parts;
+	}
+
+	/** Heading for a committee page (committee name) or an old voting page (meeting title), in the viewer's language. */
+	private static function page_heading() {
+		if ( is_admin() || ! is_page() ) {
+			return null;
+		}
+		global $wpdb;
+		$c = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE page_id = %d LIMIT 1', get_queried_object_id() ) );
+		if ( $c ) {
+			return FV_Committees::name( $c );
+		}
+		$m = self::current_meeting_page();
+		return $m ? FV_I18n::meeting_title( $m ) : null;
+	}
+
+	public static function title_shown() {
+		return self::$title_shown;
 	}
 
 	private static function page_url() {
@@ -185,7 +203,8 @@ class FV_Frontend {
 		$action     = sanitize_key( $_POST['fv_action'] );
 		$meeting_id = isset( $_POST['fv_meeting'] ) ? absint( $_POST['fv_meeting'] ) : 0;
 		$meeting    = FV_DB::meeting( $meeting_id );
-		$url        = self::page_url();
+		// Back to the same page and view (e.g. the committee page's ?fv_meeting=…).
+		$url        = remove_query_arg( array( 'fv_msg', 'fv_lang', 'fv_token', 'fv_m' ) );
 		if ( ! $meeting ) {
 			return;
 		}
@@ -247,7 +266,7 @@ class FV_Frontend {
 		if ( 'error' === $code && $voter ) {
 			$e = get_transient( 'fv_err_' . $voter->id );
 			delete_transient( 'fv_err_' . $voter->id );
-			$known = array( 'invalid', 'choose', 'toomany', 'dupe', 'dupe_block', 'nobranch', 'noweight', 'closed', 'error' );
+			$known = array( 'invalid', 'choose', 'toomany', 'dupe', 'dupe_block', 'nobranch', 'noweight', 'closed', 'error', 'nonvoting', 'notpresent' );
 			if ( is_array( $e ) && in_array( $e[0], $known, true ) ) {
 				return array( 'error', FV_I18n::t( 'msg_' . $e[0], (int) $e[1] ) );
 			}
@@ -321,11 +340,18 @@ class FV_Frontend {
 		return 1 == $n ? FV_I18n::t( 'one_vote' ) : FV_I18n::t( 'n_votes', FV_I18n::num( $n ) );
 	}
 
-	private static function render_ballots( $meeting, $voter, $show_results ) {
+	/**
+	 * The agenda. $voter is the viewer's roster entry, or null for a public (read-only) view.
+	 * $embedded: shown inside the committee page (which has its own sign-in bar).
+	 */
+	public static function render_ballots( $meeting, $voter, $show_results, $embedded = false ) {
 		$agenda  = FV_DB::agenda( $meeting->id );
 		$numbers = FV_Items::numbers( $agenda );
 		$current = (int) $meeting->current_item_id;
 		$attach  = FV_Attachments::for_meeting( $meeting->id );
+		if ( $embedded || ! $voter ) {
+			echo '<div id="fv-pending" class="fv-notice fv-info" role="status" hidden>' . esc_html( FV_I18n::t( 'updates_wait' ) ) . '</div>';
+		} else {
 		?>
 		<div class="fv-who">
 			<span><?php printf( esc_html( FV_I18n::t( 'voting_as', '%s' ) ), '<strong>' . esc_html( $voter->name ? $voter->name : $voter->email ) . '</strong>' ); ?><?php echo $voter->province ? ' · ' . esc_html( $voter->province ) : ''; ?></span>
@@ -338,6 +364,7 @@ class FV_Frontend {
 		</div>
 		<div id="fv-pending" class="fv-notice fv-info" role="status" hidden><?php echo esc_html( FV_I18n::t( 'updates_wait' ) ); ?></div>
 		<?php
+		}
 		if ( ! $agenda ) {
 			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}
@@ -393,7 +420,10 @@ class FV_Frontend {
 	}
 
 	private static function needs_vote( $b, $meeting, $voter ) {
-		if ( ! FV_Items::is_votable( $b ) || ! FV_Voting::is_accepting( $b ) ) {
+		if ( ! $voter || ! FV_Items::is_votable( $b ) || ! FV_Voting::is_accepting( $b ) ) {
+			return false;
+		}
+		if ( $meeting->committee_id && ! FV_Committees::can_vote( $voter, $meeting ) ) {
 			return false;
 		}
 		if ( FV_Weights::is_block( $b ) && ! FV_Weights::branch( $voter, $meeting->id ) ) {
@@ -477,10 +507,21 @@ class FV_Frontend {
 		if ( ! FV_Items::is_votable( $b ) || 'draft' === $b->status ) {
 			return;
 		}
+		$accepting = FV_Voting::is_accepting( $b );
+		$eligible  = $voter && ( ! $meeting->committee_id || FV_Committees::can_vote( $voter, $meeting ) );
+		if ( ! $eligible ) {
+			// Public, guests, non-voting members and absent members see the item without a ballot.
+			if ( $accepting ) {
+				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( $voter ? 'vote_open_not_you' : 'vote_open_public' ) ) . '</p>';
+			}
+			if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+				echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
+			}
+			return;
+		}
 		$is_block  = FV_Weights::is_block( $b );
 		$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
 		$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
-		$accepting = FV_Voting::is_accepting( $b );
 
 		if ( $is_block && ! $branch ) {
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'not_delegate' ) ) . '</p>';

@@ -138,6 +138,19 @@ class FV_DB {
 		) );
 	}
 
+	/** Roster entries who may vote at the meeting (voting members; present ones if presence is required). */
+	public static function eligible_voters( $meeting_id ) {
+		$m = self::meeting( $meeting_id );
+		return array_values( array_filter( self::voters( $meeting_id ), function ( $v ) use ( $m ) {
+			return $m && FV_Committees::can_vote( $v, $m );
+		} ) );
+	}
+
+	public static function voter_by_member( $meeting_id, $member_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'voters' ) . ' WHERE meeting_id = %d AND member_id = %d', $meeting_id, $member_id ) );
+	}
+
 	public static function provinces( $meeting_id ) {
 		global $wpdb;
 		$rows = $wpdb->get_results( $wpdb->prepare(
@@ -187,7 +200,10 @@ class FV_DB {
 		static $ids = null;
 		if ( null === $ids ) {
 			global $wpdb;
-			$ids = array_values( array_filter( array_map( 'intval', (array) $wpdb->get_col( 'SELECT DISTINCT vote_page_id FROM ' . self::t( 'meetings' ) . ' WHERE vote_page_id IS NOT NULL' ) ) ) );
+			$ids = array_values( array_unique( array_filter( array_map( 'intval', array_merge(
+				(array) $wpdb->get_col( 'SELECT DISTINCT vote_page_id FROM ' . self::t( 'meetings' ) . ' WHERE vote_page_id IS NOT NULL' ),
+				(array) $wpdb->get_col( 'SELECT DISTINCT page_id FROM ' . self::t( 'committees' ) . ' WHERE page_id IS NOT NULL' )
+			) ) ) ) );
 		}
 		return $ids;
 	}

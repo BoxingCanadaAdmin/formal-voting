@@ -58,6 +58,11 @@ class FV_Attachments {
 		return $out;
 	}
 
+	public static function for_committee( $cid ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE committee_id = %d AND ballot_id = 0 ORDER BY sort_order ASC, id ASC', $cid ) );
+	}
+
 	public static function get( $id ) {
 		global $wpdb;
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE id = %d', $id ) );
@@ -76,9 +81,15 @@ class FV_Attachments {
 		return 'file' === $a->kind ? add_query_arg( 'fv_doc', (int) $a->id, home_url( '/' ) ) : $a->url;
 	}
 
-	private static function next_order( $ballot_id ) {
+	private static function next_order( $owner, $is_committee ) {
 		global $wpdb;
-		return 10 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d', $ballot_id ) );
+		return 10 + (int) ( $is_committee
+			? $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE committee_id = %d AND ballot_id = 0', $owner->id ) )
+			: $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d', $owner->id ) ) );
+	}
+
+	private static function owner_cols( $owner, $is_committee ) {
+		return $is_committee ? array( 'ballot_id' => 0, 'committee_id' => $owner->id ) : array( 'ballot_id' => $owner->id, 'committee_id' => 0 );
 	}
 
 	private static function clean_meta( $title, $title_fr, $lang ) {
@@ -89,24 +100,23 @@ class FV_Attachments {
 		);
 	}
 
-	public static function add_link( $b, $url, $title, $title_fr, $lang ) {
+	public static function add_link( $b, $url, $title, $title_fr, $lang, $is_committee = false ) {
 		global $wpdb;
 		$url = esc_url_raw( trim( (string) $url ), array( 'http', 'https' ) );
 		if ( '' === $url || ! preg_match( '#^https?://[^\s/]+\.[^\s]+#i', $url ) ) {
 			return new WP_Error( 'fv_url', __( 'Enter a full web address starting with https://', 'formal-voting' ) );
 		}
-		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), array(
-			'ballot_id'  => $b->id,
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee ), array(
 			'kind'       => 'url',
 			'url'        => $url,
-			'sort_order' => self::next_order( $b->id ),
+			'sort_order' => self::next_order( $b, $is_committee ),
 			'created_at' => FV_DB::now(),
 		) ) );
-		FV_DB::audit( 'attachment_added', $url, $b->meeting_id, $b->id );
+		FV_DB::audit( 'attachment_added', $url, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
 		return (int) $wpdb->insert_id;
 	}
 
-	public static function add_file( $b, $file, $title, $title_fr, $lang ) {
+	public static function add_file( $b, $file, $title, $title_fr, $lang, $is_committee = false ) {
 		global $wpdb;
 		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 			$err = isset( $file['error'] ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
@@ -133,17 +143,16 @@ class FV_Attachments {
 			return new WP_Error( 'fv_store', __( 'The file could not be saved on the server.', 'formal-voting' ) );
 		}
 		@chmod( self::dir() . '/' . $stored, 0640 ); // phpcs:ignore
-		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), array(
-			'ballot_id'     => $b->id,
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee ), array(
 			'kind'          => 'file',
 			'file'          => $stored,
 			'original_name' => $name,
 			'mime'          => $check['type'],
 			'size'          => (int) $file['size'],
-			'sort_order'    => self::next_order( $b->id ),
+			'sort_order'    => self::next_order( $b, $is_committee ),
 			'created_at'    => FV_DB::now(),
 		) ) );
-		FV_DB::audit( 'attachment_added', $name, $b->meeting_id, $b->id );
+		FV_DB::audit( 'attachment_added', $name, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
 		return (int) $wpdb->insert_id;
 	}
 
@@ -166,7 +175,7 @@ class FV_Attachments {
 
 	public static function move( $a, $dir ) {
 		global $wpdb;
-		$list = self::for_item( $a->ballot_id );
+		$list = $a->committee_id ? self::for_committee( $a->committee_id ) : self::for_item( $a->ballot_id );
 		$ids  = array_map( 'intval', wp_list_pluck( $list, 'id' ) );
 		$pos  = array_search( (int) $a->id, $ids, true );
 		$to   = 'up' === $dir ? $pos - 1 : $pos + 1;
@@ -186,16 +195,19 @@ class FV_Attachments {
 			return;
 		}
 		$a = self::get( absint( $_GET['fv_doc'] ) );
-		$b = $a ? FV_DB::ballot( $a->ballot_id ) : null;
-		if ( ! $a || 'file' !== $a->kind || ! $b ) {
+		$b = $a && $a->ballot_id ? FV_DB::ballot( $a->ballot_id ) : null;
+		if ( ! $a || 'file' !== $a->kind || ( ! $b && ! $a->committee_id ) ) {
 			status_header( 404 );
 			wp_die( esc_html( FV_I18n::t( 'doc_missing' ) ), '', array( 'response' => 404 ) );
 		}
-		$admin = current_user_can( 'fv_manage' ) || current_user_can( 'manage_options' );
-		if ( ! $admin && ! FV_Auth::current_voter( $b->meeting_id ) ) {
+		$m       = $b ? FV_DB::meeting( $b->meeting_id ) : null;
+		$c       = $a->committee_id ? FV_Committees::get( $a->committee_id ) : FV_Committees::for_meeting( $m );
+		// Terms of reference are public; item documents follow the agenda's visibility.
+		$allowed = ! $b || ( $m && FV_Perm::can_view_agenda( $m ) );
+		if ( ! $allowed ) {
 			status_header( 403 );
-			$m    = FV_DB::meeting( $b->meeting_id );
-			$link = $m && $m->vote_page_id ? '<p><a href="' . esc_url( get_permalink( $m->vote_page_id ) ) . '">' . esc_html( FV_I18n::t( 'doc_signin_link' ) ) . '</a></p>' : '';
+			$page = $c && $c->page_id ? get_permalink( $c->page_id ) : ( $m && $m->vote_page_id ? get_permalink( $m->vote_page_id ) : '' );
+			$link = $page ? '<p><a href="' . esc_url( $page ) . '">' . esc_html( FV_I18n::t( 'doc_signin_link' ) ) . '</a></p>' : '';
 			wp_die( '<p>' . esc_html( FV_I18n::t( 'doc_signin' ) ) . '</p>' . $link, '', array( 'response' => 403 ) ); // phpcs:ignore -- escaped above.
 		}
 		$path = self::dir() . '/' . basename( (string) $a->file );

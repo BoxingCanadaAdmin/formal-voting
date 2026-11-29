@@ -1,0 +1,297 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The committee's own page: [bc_committee id="3"] (or slug="audit-committee").
+ *
+ * Public (open committee): description, terms of reference, members, meetings with published
+ * agendas, documents, results and minutes.
+ * Public (closed committee): terms of reference and minutes approved at a later meeting.
+ * Members (WordPress sign-in, or a committee email link): everything, plus voting.
+ * Chairs and secretaries also get a "Manage this committee" button.
+ */
+class FV_Committee_Page {
+
+	public static function init() {
+		add_shortcode( 'bc_committee', array( __CLASS__, 'shortcode' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'handle' ), 2 );
+	}
+
+	private static function page_url() {
+		$id = get_queried_object_id();
+		return $id ? get_permalink( $id ) : home_url( '/' );
+	}
+
+	private static function back( $msg, $args = array() ) {
+		wp_safe_redirect( add_query_arg( array_merge( $args, array( 'fv_msg' => $msg ) ), remove_query_arg( array( 'fv_ctoken', 'fv_c', 'fv_msg', 'fv_lang' ) ) ) . '#fv' );
+		exit;
+	}
+
+	public static function handle() {
+		// Public minutes download.
+		if ( ! empty( $_GET['fv_minutes'] ) ) {
+			self::serve_minutes( absint( $_GET['fv_minutes'] ), 'fr' === ( $_GET['lang'] ?? '' ) ? 'fr' : 'en' );
+		}
+		// Committee email-link sign-in.
+		if ( isset( $_GET['fv_ctoken'], $_GET['fv_c'] ) ) {
+			header( 'Referrer-Policy: no-referrer' );
+			$mem = FV_Auth::consume_committee_link( sanitize_text_field( wp_unslash( $_GET['fv_ctoken'] ) ), absint( $_GET['fv_c'] ) );
+			self::back( $mem ? 'verified' : 'badlink' );
+		}
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || empty( $_POST['fv_caction'] ) ) {
+			return;
+		}
+		$c = FV_Committees::get( absint( $_POST['fv_committee'] ?? 0 ) );
+		if ( ! $c ) {
+			return;
+		}
+		$action = sanitize_key( $_POST['fv_caction'] );
+		if ( ! isset( $_POST['_fv_cnonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_fv_cnonce'] ) ), 'fv_c' . $action . '_' . $c->id ) ) {
+			self::back( 'expired' );
+		}
+		if ( 'request' === $action ) {
+			$r = FV_Auth::request_committee_link( $c, sanitize_email( wp_unslash( $_POST['fv_email'] ?? '' ) ), self::page_url() );
+			self::back( is_wp_error( $r ) ? ( 'fv_rate' === $r->get_error_code() ? 'rate' : 'bademail' ) : 'csent' );
+		}
+		if ( 'logout' === $action ) {
+			FV_Auth::committee_logout( $c->id );
+			foreach ( FV_Committees::meetings( $c->id ) as $m ) {
+				FV_Auth::logout( $m->id );
+			}
+			self::back( 'loggedout' );
+		}
+	}
+
+	private static function serve_minutes( $mid, $lang ) {
+		$m = FV_DB::meeting( $mid );
+		if ( ! $m || ! FV_Perm::can_view_minutes( $m ) ) {
+			status_header( 403 );
+			wp_die( esc_html( FV_I18n::in( $lang, 'minutes_private' ) ), '', array( 'response' => 403 ) );
+		}
+		$file  = 'approved' === $m->minutes_status ? $m->{'minutes_file_' . $lang} : '';
+		$path  = $file ? FV_Install::records_dir() . '/' . basename( $file ) : '';
+		$bytes = ( $path && is_readable( $path ) ) ? file_get_contents( $path ) : FV_Minutes::build( $m, $lang ); // phpcs:ignore
+		nocache_headers();
+		header( 'Content-Type: application/pdf' );
+		header( 'Content-Disposition: inline; filename="' . sanitize_file_name( ( 'fr' === $lang ? 'proces-verbal-' : 'minutes-' ) . sanitize_title( $m->title ) . '.pdf' ) . '"' );
+		header( 'Content-Length: ' . strlen( $bytes ) );
+		echo $bytes; // phpcs:ignore
+		exit;
+	}
+
+	/* ================================================================== */
+	/* Rendering                                                           */
+	/* ================================================================== */
+
+	public static function shortcode( $atts ) {
+		$atts = shortcode_atts( array( 'id' => 0, 'slug' => '' ), $atts, 'bc_committee' );
+		$c    = $atts['id'] ? FV_Committees::get( absint( $atts['id'] ) ) : FV_Committees::by_slug( sanitize_title( $atts['slug'] ) );
+		if ( ! $c ) {
+			return '<p>' . esc_html( FV_I18n::t( 'c_not_found' ) ) . '</p>';
+		}
+		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
+
+		$member  = FV_Perm::viewer_member( $c->id );
+		$editor  = FV_Perm::can_edit( $c->id );
+		$insider = $editor || $member;
+		$mid     = absint( $_GET['fv_meeting'] ?? 0 );
+		$meeting = $mid ? FV_DB::meeting( $mid ) : null;
+		if ( $meeting && (int) $meeting->committee_id !== (int) $c->id ) {
+			$meeting = null;
+		}
+
+		ob_start();
+		echo '<div id="fv" class="fv fv-committee" lang="' . esc_attr( FV_I18n::lang() ) . '">';
+		if ( ! FV_Frontend::title_shown() ) {
+			echo '<h2 class="fv-title">' . esc_html( FV_Committees::name( $c ) ) . '</h2>';
+		}
+		echo '<div class="fv-top"><span class="fv-access fv-access-' . esc_attr( $c->visibility ) . '">' . esc_html( FV_I18n::t( 'open' === $c->visibility ? 'c_open' : 'c_closed' ) ) . '</span>' . self::lang_toggle() . '</div>'; // phpcs:ignore
+		$msg = isset( $_GET['fv_msg'] ) ? sanitize_key( $_GET['fv_msg'] ) : '';
+		if ( $msg ) {
+			$type = in_array( $msg, array( 'verified', 'voted' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout' ), true ) ? 'info' : 'error' );
+			$key = array( 'csent' => 'msg_csent', 'verified' => 'msg_cverified' )[ $msg ] ?? 'msg_' . $msg;
+			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $type ), esc_html( FV_I18n::t( $key ) ) );
+		}
+		self::member_bar( $c, $member, $editor );
+
+		if ( $meeting ) {
+			self::render_meeting( $c, $meeting, $insider );
+		} else {
+			self::render_home( $c, $insider );
+		}
+		echo '</div>';
+		return ob_get_clean();
+	}
+
+	private static function lang_toggle() {
+		$cur = FV_I18n::lang();
+		$out = '<nav class="fv-lang" aria-label="Language / Langue">';
+		foreach ( FV_I18n::langs() as $code => $label ) {
+			$url  = add_query_arg( 'fv_lang', $code, remove_query_arg( array( 'fv_msg', 'fv_lang' ) ) ) . '#fv';
+			$out .= $code === $cur ? '<span class="fv-lang-on" aria-current="true" lang="' . esc_attr( $code ) . '">' . esc_html( $label ) . '</span>' : '<a href="' . esc_url( $url ) . '" lang="' . esc_attr( $code ) . '" hreflang="' . esc_attr( $code ) . '">' . esc_html( $label ) . '</a>';
+		}
+		return $out . '</nav>';
+	}
+
+	private static function member_bar( $c, $member, $editor ) {
+		echo '<div class="fv-memberbar">';
+		if ( $member || $editor ) {
+			$name = $member ? ( $member->name ? $member->name : $member->email ) : wp_get_current_user()->display_name;
+			echo '<span>' . esc_html( FV_I18n::t( 'signed_in_as', $name ) ) . ( $member ? ' · ' . esc_html( FV_Committees::role_label( $member->role, FV_I18n::lang() ) ) : '' ) . '</span><span class="fv-memberbar-actions">';
+			if ( $editor ) {
+				echo '<a class="fv-btn fv-btn-small" href="' . esc_url( admin_url( 'admin.php?page=fv&view=committee&id=' . (int) $c->id ) ) . '">' . esc_html( FV_I18n::t( 'manage_committee' ) ) . '</a> ';
+			}
+			if ( is_user_logged_in() ) {
+				echo '<a class="fv-link" href="' . esc_url( wp_logout_url( self::page_url() ) ) . '">' . esc_html( FV_I18n::t( 'sign_out' ) ) . '</a>';
+			} else {
+				echo '<form method="post" class="fv-inline-form"><input type="hidden" name="fv_caction" value="logout"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '">';
+				wp_nonce_field( 'fv_clogout_' . $c->id, '_fv_cnonce' );
+				echo '<button class="fv-link">' . esc_html( FV_I18n::t( 'sign_out' ) ) . '</button></form>';
+			}
+			echo '</span>';
+		} else {
+			echo '<details class="fv-signin"><summary>' . esc_html( FV_I18n::t( 'members_signin' ) ) . '</summary><div class="fv-signin-body">';
+			echo '<p><a class="fv-btn" href="' . esc_url( wp_login_url( self::page_url() ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
+			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'signin_or_link' ) ) . '</p>';
+			echo '<form method="post" class="fv-login"><input type="hidden" name="fv_caction" value="request"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '">';
+			wp_nonce_field( 'fv_crequest_' . $c->id, '_fv_cnonce' );
+			echo '<label for="fv_cemail">' . esc_html( FV_I18n::t( 'email_label' ) ) . '</label><input type="email" id="fv_cemail" name="fv_email" required autocomplete="email"><button class="fv-btn fv-btn-secondary">' . esc_html( FV_I18n::t( 'send_signin' ) ) . '</button></form>';
+			echo '</div></details>';
+		}
+		echo '</div>';
+	}
+
+	private static function when( $m ) {
+		return $m->starts_at ? FV_I18n::datetime( $m->starts_at ) : ( $m->meeting_date ? FV_I18n::datetime( $m->meeting_date . ' 17:00:00' ) : '' );
+	}
+
+	private static function status_badge( $m ) {
+		$k = array( 'scheduled' => 'm_scheduled', 'in_progress' => 'm_in_progress', 'adjourned' => 'm_adjourned' );
+		return '<span class="fv-badge fv-mstatus fv-mstatus-' . esc_attr( $m->status ) . '">' . ( 'in_progress' === $m->status ? '<span class="fv-dot" aria-hidden="true"></span>' : '' ) . esc_html( FV_I18n::t( $k[ $m->status ] ?? 'm_scheduled' ) ) . '</span>';
+	}
+
+	private static function minutes_links( $m ) {
+		if ( ! FV_Perm::can_view_minutes( $m ) || 'scheduled' === $m->status ) {
+			return '';
+		}
+		$label = 'approved' === $m->minutes_status ? FV_I18n::t( 'minutes_approved' ) : FV_I18n::t( 'minutes_draft' );
+		return '<span class="fv-minutes-links">' . esc_html( $label ) . ': <a href="' . esc_url( FV_Committees::minutes_url( $m, 'en' ) ) . '" target="_blank" rel="noopener">English</a> · <a href="' . esc_url( FV_Committees::minutes_url( $m, 'fr' ) ) . '" target="_blank" rel="noopener" lang="fr">Français</a></span>';
+	}
+
+	private static function render_home( $c, $insider ) {
+		$lang = FV_I18n::lang();
+		$desc = FV_I18n::pick( (string) $c->description, (string) $c->description_fr );
+		if ( '' !== trim( $desc ) ) {
+			echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
+		}
+
+		// Terms of reference: always public.
+		$tor  = FV_I18n::pick( (string) $c->tor_text, (string) $c->tor_text_fr );
+		$docs = FV_Attachments::for_committee( $c->id );
+		if ( '' !== trim( wp_strip_all_tags( $tor ) ) || $docs ) {
+			echo '<details class="fv-card fv-tor"><summary><h3>' . esc_html( FV_I18n::t( 'tor' ) ) . '</h3></summary>';
+			if ( '' !== trim( wp_strip_all_tags( $tor ) ) ) {
+				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $tor ) ) . '</div>';
+			}
+			echo FV_Attachments::render_list( $docs ); // phpcs:ignore
+			echo '</details>';
+		}
+
+		// Members: public for open committees, members-only for closed.
+		if ( 'open' === $c->visibility || $insider ) {
+			$members = FV_Committees::members( $c->id );
+			if ( $members ) {
+				echo '<div class="fv-card"><h3>' . esc_html( FV_I18n::t( 'members' ) ) . '</h3><ul class="fv-memberlist">';
+				foreach ( $members as $mem ) {
+					echo '<li><span>' . esc_html( $mem->name ? $mem->name : __( 'Member', 'formal-voting' ) ) . ( $mem->province ? ' <span class="fv-meta">(' . esc_html( $mem->province ) . ')</span>' : '' ) . '</span>' . ( 'member' !== $mem->role ? ' <span class="fv-tag">' . esc_html( FV_Committees::role_label( $mem->role, $lang ) ) . '</span>' : '' ) . '</li>';
+				}
+				echo '</ul></div>';
+			}
+		}
+
+		// Meetings.
+		$meetings = FV_Committees::meetings( $c->id );
+		$upcoming = array();
+		$past     = array();
+		foreach ( $meetings as $m ) {
+			if ( 'adjourned' === $m->status ) {
+				$past[] = $m;
+			} else {
+				$upcoming[] = $m;
+			}
+		}
+		$upcoming = array_reverse( $upcoming ); // Soonest first.
+		$editor   = FV_Perm::can_edit( $c->id );
+		$show     = function ( $m ) use ( $c, $insider, $editor ) {
+			if ( $editor ) {
+				return true;
+			}
+			if ( $insider || 'open' === $c->visibility ) {
+				return (int) $m->agenda_published || 'approved' === $m->minutes_status;
+			}
+			return 'approved' === $m->minutes_status; // Closed committee, public: approved minutes only.
+		};
+		$upcoming = array_values( array_filter( $upcoming, $show ) );
+		$past     = array_values( array_filter( $past, $show ) );
+
+		foreach ( array( 'upcoming' => $upcoming, 'past' => $past ) as $key => $list ) {
+			echo '<h3 class="fv-agenda-h">' . esc_html( FV_I18n::t( 'upcoming' === $key ? 'meetings_upcoming' : 'meetings_past' ) ) . '</h3>';
+			if ( ! $list ) {
+				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'upcoming' === $key ? 'none_upcoming' : ( 'closed' === $c->visibility && ! $insider ? 'none_published' : 'none_past' ) ) ) . '</p>';
+				continue;
+			}
+			echo '<ul class="fv-meetings">';
+			foreach ( $list as $m ) {
+				$can_agenda = FV_Perm::can_view_agenda( $m );
+				$title      = esc_html( FV_I18n::meeting_title( $m ) );
+				echo '<li class="fv-meeting-row' . ( 'in_progress' === $m->status ? ' fv-meeting-live' : '' ) . '"><div class="fv-meeting-main">';
+				echo $can_agenda ? '<a class="fv-meeting-title" href="' . esc_url( add_query_arg( 'fv_meeting', (int) $m->id, remove_query_arg( array( 'fv_msg', 'fv_lang' ) ) ) ) . '#fv">' . $title . '</a>' : '<span class="fv-meeting-title">' . $title . '</span>'; // phpcs:ignore -- escaped.
+				echo '<span class="fv-meta">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . '</span></div>';
+				echo '<div class="fv-meeting-side">' . self::status_badge( $m ) . self::minutes_links( $m ) . '</div></li>'; // phpcs:ignore
+			}
+			echo '</ul>';
+		}
+	}
+
+	private static function render_meeting( $c, $m, $insider ) {
+		FV_Voting::apply_schedule( $m->id );
+		$m = FV_DB::meeting( $m->id );
+		echo '<p><a class="fv-link" href="' . esc_url( remove_query_arg( array( 'fv_meeting', 'fv_msg', 'fv_lang' ) ) ) . '#fv">&larr; ' . esc_html( FV_I18n::t( 'all_meetings' ) ) . '</a></p>';
+		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . '</div>'; // phpcs:ignore
+		echo '<p class="fv-meta">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . '</p>';
+		$links = self::minutes_links( $m );
+		if ( $links ) {
+			echo '<p>' . $links . '</p>'; // phpcs:ignore
+		}
+		if ( ! FV_Perm::can_view_agenda( $m ) ) {
+			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'closed' === $c->visibility ? 'agenda_members_only' : 'agenda_not_published' ) ) . '</p></div>';
+			return;
+		}
+		$voter = FV_Auth::current_voter( $m->id );
+		if ( $voter ) {
+			FV_Committees::auto_present( $m, $voter );
+			$voter = FV_DB::voter( $voter->id );
+			if ( 'scheduled' !== $m->status || FV_DB::ballots( $m->id, 'open' ) ) {
+				echo '<p class="fv-meta fv-eligibility">' . esc_html( self::eligibility_text( $voter, $m ) ) . '</p>';
+			}
+		}
+		FV_Frontend::render_ballots( $m, $voter, true, true );
+		echo FV_Frontend::poll_script( $m->id, FV_Results::signature( $m, $voter ) ); // phpcs:ignore
+	}
+
+	private static function eligibility_text( $voter, $m ) {
+		if ( 'guest' === $voter->kind ) {
+			return FV_I18n::t( 'elig_guest' );
+		}
+		if ( 'nonvoting' === $voter->role ) {
+			return FV_I18n::t( 'elig_nonvoting' );
+		}
+		if ( (int) $m->presence_required && ! (int) $voter->present ) {
+			return FV_I18n::t( 'elig_absent' );
+		}
+		return FV_I18n::t( 'elig_ok' );
+	}
+}
