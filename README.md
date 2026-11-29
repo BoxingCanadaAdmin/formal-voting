@@ -50,6 +50,8 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 ## Updates
 
+On the Plugins screen the line under the description shows **Check for updates | Auto-update: on**, like the other Boxing Canada plugins.
+
 Sites running the plugin update themselves from this repository's GitHub releases. Automatic updates are **always on** (the Plugins screen shows "Auto-updates enabled"), except that they **never install while a ballot is open** — the update waits and installs at the next run after voting closes. WordPress checks about twice a day; use **Check for updates now** under the plugin's name on the Plugins screen to check immediately, and **Update now** to install immediately.
 
 Automatic updates run on WordPress's scheduler (WP-Cron), which is triggered by site visits. If your host has disabled WP-Cron (`DISABLE_WP_CRON`), make sure a server cron job calls `wp-cron.php`.

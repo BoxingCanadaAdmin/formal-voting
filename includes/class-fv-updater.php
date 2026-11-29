@@ -36,6 +36,7 @@ class FV_Updater {
 		add_filter( 'plugin_auto_update_setting_html', array( __CLASS__, 'setting_html' ), 10, 3 );
 		add_action( 'admin_init', array( __CLASS__, 'default_on' ) );
 		add_filter( 'plugin_action_links_' . self::basename(), array( __CLASS__, 'action_links' ) );
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
 		add_action( 'admin_post_fv_check_updates', array( __CLASS__, 'do_check_updates' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'check_notice' ) );
 	}
@@ -46,6 +47,22 @@ class FV_Updater {
 			$links[] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_check_updates' ), 'fv_check_updates' ) ) . '">' . esc_html__( 'Check for updates now', 'formal-voting' ) . '</a>';
 		}
 		return $links;
+	}
+
+	/** Same "Check for updates | Auto-update: on" line as the other Boxing Canada plugins, under the description. */
+	public static function row_meta( $meta, $file ) {
+		if ( self::basename() !== $file || ! current_user_can( 'update_plugins' ) ) {
+			return $meta;
+		}
+		$meta[] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_check_updates' ), 'fv_check_updates' ) ) . '">' . esc_html__( 'Check for updates', 'formal-voting' ) . '</a>';
+		if ( defined( 'FV_DISABLE_AUTO_UPDATE' ) && FV_DISABLE_AUTO_UPDATE ) {
+			$meta[] = esc_html__( 'Auto-update: off', 'formal-voting' );
+		} elseif ( self::open_ballots() > 0 ) {
+			$meta[] = esc_html__( 'Auto-update: on (paused while a ballot is open)', 'formal-voting' );
+		} else {
+			$meta[] = esc_html__( 'Auto-update: on', 'formal-voting' );
+		}
+		return $meta;
 	}
 
 	public static function do_check_updates() {
