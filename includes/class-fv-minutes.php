@@ -232,6 +232,18 @@ class FV_Minutes {
 					self::motion_block( $pdf, $b, $m, $lang, $numbers );
 					$said = true;
 				}
+			} elseif ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+				$d = FV_Items::election_declaration( $b, $lang );
+				$pdf->font( true, 10 );
+				$pdf->paragraph( $d['headline'], 14 );
+				$pdf->font( false, 10 );
+				foreach ( $d['names'] as $n ) {
+					$pdf->paragraph( '•  ' . $n, 28 );
+				}
+				foreach ( $d['lines'] as $line ) {
+					$pdf->paragraph( $line, 14 );
+				}
+				$said = true;
 			} elseif ( FV_Items::is_votable( $b ) ) {
 				$said = self::vote_block( $pdf, $b, $m, $lang );
 			}

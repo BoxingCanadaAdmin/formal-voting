@@ -173,6 +173,17 @@ class FV_Items {
 		if ( ! self::is_votable( $b ) ) {
 			return new WP_Error( 'fv_novote', __( 'This item does not take a vote.', 'formal-voting' ) );
 		}
+		if ( 'election' === $b->ballot_type ) {
+			if ( in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+				return new WP_Error( 'fv_declared', __( 'The result of this election has already been declared.', 'formal-voting' ) );
+			}
+			$n = count( $b->options );
+			if ( $n <= (int) $b->max_choices ) {
+				return new WP_Error( 'fv_fewcands', 0 === $n
+					? __( 'There are no candidates. Add candidates (Edit item), or record that the position is unfilled.', 'formal-voting' )
+					: __( 'There are not more candidates than seats, so no vote is needed. Add candidates (Edit item), or declare the candidates elected by acclamation.', 'formal-voting' ) );
+			}
+		}
 		if ( self::has_motion( $b ) ) {
 			$state = self::motion_state( $b );
 			if ( 'pending' === $state ) {
@@ -243,12 +254,60 @@ class FV_Items {
 	/** Undo a disposition recorded by mistake (only for dispositions made without a vote). */
 	public static function reinstate( $b ) {
 		global $wpdb;
-		if ( ! in_array( $b->motion_state, self::chair_dispositions(), true ) || 'consent' === $b->motion_state ) {
+		$election_declared = 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true );
+		if ( ! $election_declared && ( ! in_array( $b->motion_state, self::chair_dispositions(), true ) || 'consent' === $b->motion_state ) ) {
 			return new WP_Error( 'fv_state', __( 'Only an outcome recorded by the chair without carrying the motion can be undone.', 'formal-voting' ) );
 		}
 		$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => '', 'disposition_note' => '', 'completed' => 0 ), array( 'id' => $b->id ) );
 		FV_DB::audit( 'motion_reinstated', '', $b->meeting_id, $b->id );
 		return true;
+	}
+
+	/**
+	 * Elections without a contest: declare the candidates elected by acclamation (when there are
+	 * no more candidates than seats; any remaining seats stay unfilled), or record that the
+	 * position is unfilled (no candidates).
+	 */
+	public static function declare_election( $b, $kind ) {
+		global $wpdb;
+		if ( 'election' !== $b->ballot_type || 'draft' !== $b->status || in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+			return new WP_Error( 'fv_state', __( 'This election cannot be declared this way.', 'formal-voting' ) );
+		}
+		$n     = count( $b->options );
+		$seats = max( 1, (int) $b->max_choices );
+		if ( 'acclaimed' === $kind && ( $n < 1 || $n > $seats ) ) {
+			return new WP_Error( 'fv_state', __( 'Acclamation applies when there is at least one candidate and no more candidates than seats.', 'formal-voting' ) );
+		}
+		if ( 'unfilled' === $kind && $n > 0 ) {
+			return new WP_Error( 'fv_state', __( 'There are candidates; declare them elected by acclamation or hold a vote.', 'formal-voting' ) );
+		}
+		if ( ! in_array( $kind, array( 'acclaimed', 'unfilled' ), true ) ) {
+			return new WP_Error( 'fv_state', __( 'Unknown outcome.', 'formal-voting' ) );
+		}
+		$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => $kind, 'completed' => 1, 'disposition_note' => '' ), array( 'id' => $b->id ) );
+		FV_DB::audit( 'election_' . $kind, implode( ', ', $b->options ), $b->meeting_id, $b->id );
+		return true;
+	}
+
+	/** Declaration lines for an uncontested election, in one language: array( headline, names[], lines[] ). */
+	public static function election_declaration( $b, $lang ) {
+		$seats = max( 1, (int) $b->max_choices );
+		$names = array();
+		foreach ( array_keys( $b->options ) as $i ) {
+			$names[] = FV_I18n::option( $b, $i, $lang );
+		}
+		$out = array( 'headline' => '', 'names' => array(), 'lines' => array() );
+		if ( 'acclaimed' === $b->motion_state ) {
+			$out['headline'] = FV_I18n::in( $lang, count( $names ) > 1 ? 'acclaimed_many' : 'acclaimed_one' );
+			$out['names']    = $names;
+			$left            = $seats - count( $names );
+			if ( $left > 0 ) {
+				$out['lines'][] = FV_I18n::in( $lang, 1 === $left ? 'seats_unfilled_one' : 'seats_unfilled', $left );
+			}
+		} elseif ( 'unfilled' === $b->motion_state ) {
+			$out['headline'] = FV_I18n::in( $lang, 1 === $seats ? 'position_unfilled' : 'positions_unfilled', $seats );
+		}
+		return $out;
 	}
 
 	/** After a vote is finalized: set carried/defeated and, for a carried amendment, re-word the main motion. */
@@ -383,6 +442,10 @@ class FV_Items {
 
 	/** One-line outcome for an item, in a language (used in summaries and minutes). */
 	public static function outcome_line( $b, $meeting, $lang ) {
+		if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+			$d = self::election_declaration( $b, $lang );
+			return trim( $d['headline'] . ( $d['names'] ? ' ' . implode( ', ', $d['names'] ) : '' ) . ( $d['lines'] ? ' ' . implode( ' ', $d['lines'] ) : '' ) );
+		}
 		$state = self::motion_state( $b );
 		if ( self::is_votable( $b ) && in_array( $b->status, array( 'closed', 'finalized' ), true ) && FV_Results::available( $b, $meeting ) ) {
 			$d = FV_Results::declaration( $b, FV_Results::analyse( $b, $meeting ), $lang );

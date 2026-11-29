@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.3.0
+Stable tag: 4.4.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -47,6 +47,13 @@ Agenda item types: Motion, Election, Question, Discussion, Report. Each has a ti
 English and French. Motion items always carry a motion; Reports, Discussions and Questions may
 (e.g. "That the report be received"); Elections never do. Items without a motion or vote are
 simply presented and marked done.
+
+Elections can be saved with no candidates or a single candidate, and candidates can be added up to
+and during the meeting. With more candidates than seats the chair opens a vote; with at least one
+candidate and no more candidates than seats the chair declares them elected by acclamation (any
+leftover seats are recorded as unfilled); with none the chair records the position as unfilled.
+Declarations can be undone and appear on voter screens and in the minutes in both languages.
+If a save fails, the editor comes back with everything you typed still filled in.
 
 Motions follow a simplified Robert's Rules of Order:
 * A motion records its mover and seconder (pick from the voter list or type a name). The

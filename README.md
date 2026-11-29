@@ -32,6 +32,18 @@ Put `[bc_committee id="3"]` (or `slug="audit-committee"`) on the committee's pag
 
 Only voting members can vote; when a meeting requires presence (the default), only those marked present. Members who sign in while the meeting is in progress are marked present automatically; the secretary can mark attendance by hand. Votes can be equal (one per member) or weighted by Member class (Branch block votes).
 
+### Elections
+
+An election can be saved with any number of candidates — none or one is fine — so nominations can be added up to and during the meeting (edit the item). On the item screen the chair then sees:
+
+- **Open vote** when there are more candidates than seats;
+- **Declare elected by acclamation** when there is at least one candidate and no more candidates than seats (any seats left over are recorded as unfilled);
+- **Record position(s) unfilled** when there are no candidates.
+
+A declaration can be undone, and changing the candidates or seats clears it. The result appears on voters' screens and in the minutes, in English and French.
+
+If a save fails (for example a question with only one option), the editor comes back with everything you typed still filled in.
+
 ## Minutes
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.

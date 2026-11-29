@@ -412,7 +412,10 @@ class FV_Frontend {
 				}
 				echo '</div>';
 			}
-			if ( FV_Items::is_votable( $b ) ) {
+			if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+				$d = FV_Items::election_declaration( $b, FV_I18n::lang() );
+				echo '<div class="fv-res fv-res-' . ( 'acclaimed' === $b->motion_state ? 'success' : 'neutral' ) . '"><div class="fv-declare" style="border:0;margin:0;padding:0"><p class="fv-declare-head">' . esc_html( $d['headline'] ) . '</p>' . ( $d['names'] ? '<ul><li>' . implode( '</li><li>', array_map( 'esc_html', $d['names'] ) ) . '</li></ul>' : '' ) . ( $d['lines'] ? '<p>' . esc_html( implode( ' ', $d['lines'] ) ) . '</p>' : '' ) . '</div></div>';
+			} elseif ( FV_Items::is_votable( $b ) ) {
 				if ( 'draft' === $b->status && FV_Items::pending_amendments( $b ) ) {
 					echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'amend_first' ) ) . '</p>';
 				}
@@ -462,6 +465,9 @@ class FV_Frontend {
 	/** One-line outcome for a finished item: array( text, success|fail|neutral ) or null. */
 	private static function outcome_text( $b, $meeting, $show_results ) {
 		$lang = FV_I18n::lang();
+		if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
+			return array( FV_Items::outcome_line( $b, $meeting, $lang ), 'acclaimed' === $b->motion_state ? 'success' : 'neutral' );
+		}
 		if ( FV_Items::is_votable( $b ) && $show_results && FV_Results::available( $b, $meeting ) ) {
 			$d = FV_Results::declaration( $b, FV_Results::analyse( $b, $meeting ), $lang );
 			return array( $d['headline'] . ( $d['names'] ? ' ' . implode( ', ', $d['names'] ) : '' ), null === $d['success'] ? 'neutral' : ( $d['success'] ? 'success' : 'fail' ) );
