@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Agenda {
 
 	public static function init() {
-		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes' ) as $a ) {
+		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -535,6 +535,8 @@ class FV_Admin_Agenda {
 			echo '<div class="fv-panel"><h2>' . esc_html( 'amendment' === $b->ballot_type ? __( 'Proposed change', 'formal-voting' ) : __( 'Text', 'formal-voting' ) ) . '</h2><div class="fv-bi-view"><div>' . wp_kses_post( wpautop( $b->description ) ) . '</div><div lang="fr">' . wp_kses_post( wpautop( $b->description_fr ) ) . '</div></div></div>';
 		}
 
+		self::attachments_panel( $b );
+
 		// Motion.
 		if ( FV_Items::has_motion( $b ) ) {
 			$final = FV_Items::is_disposed( $b );
@@ -663,9 +665,91 @@ class FV_Admin_Agenda {
 		}
 	}
 
+	private static function attachments_panel( $b ) {
+		$list = FV_Attachments::for_item( $b->id );
+		echo '<div class="fv-panel fv-attach-panel"><h2>' . esc_html__( 'Attachments', 'formal-voting' ) . '</h2>';
+		if ( $list ) {
+			echo '<table class="widefat striped"><tbody>';
+			$n = count( $list );
+			foreach ( $list as $i => $a ) {
+				$lang = $a->lang ? ( 'fr' === $a->lang ? __( 'French only', 'formal-voting' ) : __( 'English only', 'formal-voting' ) ) : __( 'Both languages', 'formal-voting' );
+				$what = 'file' === $a->kind ? sprintf( '%s · %s · %s', __( 'Document (private)', 'formal-voting' ), $a->original_name, size_format( (int) $a->size ) ) : __( 'Link', 'formal-voting' ) . ' · ' . $a->url;
+				echo '<tr><td style="width:46px">';
+				foreach ( array( 'up' => array( '&#9650;', 0 === $i ), 'down' => array( '&#9660;', $i === $n - 1 ) ) as $dir => $cfg ) {
+					FV_Admin::form_open( 'attach_move', array( 'attachment_id' => $a->id, 'dir' => $dir ), 'class="fv-inline"' );
+					echo '<button class="button-link fv-move" ' . ( $cfg[1] ? 'disabled' : '' ) . ' aria-label="' . esc_attr( 'up' === $dir ? __( 'Move up', 'formal-voting' ) : __( 'Move down', 'formal-voting' ) ) . '">' . $cfg[0] . '</button></form>'; // phpcs:ignore -- entity.
+				}
+				echo '</td><td><a href="' . esc_url( FV_Attachments::href( $a ) ) . '" target="_blank" rel="noopener noreferrer"><strong>' . esc_html( FV_Attachments::title( $a, 'en' ) ) . '</strong></a>';
+				if ( $a->title_fr ) {
+					echo '<br><span lang="fr">' . esc_html( $a->title_fr ) . '</span>';
+				}
+				echo '<br><span class="description">' . esc_html( $what . ' · ' . $lang ) . '</span></td><td style="width:70px">';
+				FV_Admin::form_open( 'attach_delete', array( 'attachment_id' => $a->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Remove this attachment?', 'formal-voting' ) ) . '\');"' );
+				echo '<button class="button-link fv-danger">' . esc_html__( 'Remove', 'formal-voting' ) . '</button></form></td></tr>';
+			}
+			echo '</tbody></table>';
+		} else {
+			echo '<p class="description">' . esc_html__( 'No attachments yet.', 'formal-voting' ) . '</p>';
+		}
+		FV_Admin::form_open( 'attach_add', array( 'item_id' => $b->id ), 'enctype="multipart/form-data" class="fv-attach-form" id="fv-attach-form"' );
+		echo '<h3>' . esc_html__( 'Add an attachment', 'formal-voting' ) . '</h3>';
+		echo '<p><label><input type="radio" name="kind" value="url" checked> ' . esc_html__( 'Link (web address)', 'formal-voting' ) . '</label> &nbsp; <label><input type="radio" name="kind" value="file"> ' . esc_html__( 'Document (upload)', 'formal-voting' ) . '</label></p>';
+		echo '<p class="fv-if-url"><input type="url" name="url" class="large-text" placeholder="https://"></p>';
+		/* translators: %s: size */
+		echo '<p class="fv-if-file" hidden><input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png"><br><span class="description">' . esc_html( sprintf( __( 'PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG or PNG, up to %s. Stored privately: only voters signed in to this meeting and administrators can open it.', 'formal-voting' ), size_format( wp_max_upload_size() ) ) ) . '</span></p>';
+		echo '<div class="fv-bi"><input type="text" name="title" placeholder="' . esc_attr__( 'Title (English) — optional', 'formal-voting' ) . '"><input type="text" name="title_fr" lang="fr" placeholder="' . esc_attr( 'Titre (français) — facultatif' ) . '"></div>';
+		echo '<p><label>' . esc_html__( 'Language of the content:', 'formal-voting' ) . ' <select name="lang"><option value="">' . esc_html__( 'Both / not language-specific', 'formal-voting' ) . '</option><option value="en">' . esc_html__( 'English', 'formal-voting' ) . '</option><option value="fr">' . esc_html__( 'French', 'formal-voting' ) . '</option></select></label></p>';
+		echo '<p><button class="button button-primary">' . esc_html__( 'Add attachment', 'formal-voting' ) . '</button></p></form>';
+		?>
+		<script>
+		(function(f){
+			function sync(){ var file=f.querySelector('input[name=kind]:checked').value==='file'; f.querySelector('.fv-if-file').hidden=!file; f.querySelector('.fv-if-url').hidden=file; f.querySelector('input[name=url]').required=!file; f.querySelector('input[name=file]').required=file; }
+			f.addEventListener('change',sync); sync();
+		})(document.getElementById('fv-attach-form'));
+		</script>
+		<?php
+		echo '</div>';
+	}
+
 	/* ================================================================== */
 	/* Handlers                                                            */
 	/* ================================================================== */
+
+	public static function do_attach_add() {
+		$b     = self::load_item( 'attach_add' );
+		$back  = array( 'view' => 'item', 'id' => $b->id );
+		$title = wp_unslash( $_POST['title'] ?? '' );
+		$tfr   = wp_unslash( $_POST['title_fr'] ?? '' );
+		$lang  = sanitize_key( $_POST['lang'] ?? '' );
+		$r     = 'file' === ( $_POST['kind'] ?? '' )
+			? FV_Attachments::add_file( $b, $_FILES['file'] ?? array(), $title, $tfr, $lang )
+			: FV_Attachments::add_link( $b, wp_unslash( $_POST['url'] ?? '' ), $title, $tfr, $lang );
+		FV_Admin::back( $back, is_wp_error( $r ) ? $r->get_error_message() : __( 'Attachment added.', 'formal-voting' ), is_wp_error( $r ) ? 'error' : 'success' );
+	}
+
+	private static function load_attachment( $action ) {
+		FV_Admin::guard( $action );
+		$a = FV_Attachments::get( absint( $_POST['attachment_id'] ?? 0 ) );
+		if ( ! $a ) {
+			FV_Admin::back( array(), __( 'Attachment not found.', 'formal-voting' ), 'error' );
+		}
+		return $a;
+	}
+
+	public static function do_attach_delete() {
+		$a = self::load_attachment( 'attach_delete' );
+		$b = FV_DB::ballot( $a->ballot_id );
+		FV_Attachments::delete( $a );
+		FV_DB::audit( 'attachment_removed', FV_Attachments::title( $a, 'en' ), $b ? $b->meeting_id : null, $a->ballot_id );
+		FV_Admin::back( array( 'view' => 'item', 'id' => $a->ballot_id ), __( 'Attachment removed.', 'formal-voting' ) );
+	}
+
+	public static function do_attach_move() {
+		$a = self::load_attachment( 'attach_move' );
+		FV_Attachments::move( $a, 'up' === ( $_POST['dir'] ?? '' ) ? 'up' : 'down' );
+		wp_safe_redirect( FV_Admin::url( array( 'view' => 'item', 'id' => $a->ballot_id ) ) . '#fv-attach-form' );
+		exit;
+	}
 
 	private static function load_item( $action ) {
 		FV_Admin::guard( $action );

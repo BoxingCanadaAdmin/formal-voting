@@ -23,7 +23,7 @@ class FV_Admin {
 	}
 
 	public static function menu() {
-		add_menu_page( __( 'Formal Voting', 'formal-voting' ), __( 'Formal Voting', 'formal-voting' ), self::cap(), 'fv', array( __CLASS__, 'router' ), 'dashicons-yes-alt', 30 );
+		add_menu_page( __( 'Boxing Canada Meetings', 'formal-voting' ), __( 'Boxing Canada Meetings', 'formal-voting' ), self::cap(), 'fv', array( __CLASS__, 'router' ), 'dashicons-yes-alt', 30 );
 	}
 
 	public static function assets( $hook ) {
@@ -644,6 +644,7 @@ class FV_Admin {
 		}
 		$ballot_ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $id ) );
 		foreach ( $ballot_ids as $bid ) {
+			FV_Attachments::delete_for_item( $bid );
 			foreach ( array( 'participation', 'votes', 'secret_votes' ) as $t ) {
 				$wpdb->delete( FV_DB::t( $t ), array( 'ballot_id' => $bid ) );
 			}
@@ -1038,8 +1039,10 @@ class FV_Admin {
 					$r = new WP_Error( 'x', __( 'Only items whose vote has not been opened (and whose amendments have not been voted on) can be deleted.', 'formal-voting' ) );
 				} else {
 					foreach ( $kids as $c ) {
+						FV_Attachments::delete_for_item( $c->id );
 						$wpdb->delete( FV_DB::t( 'ballots' ), array( 'id' => $c->id ) );
 					}
+					FV_Attachments::delete_for_item( $b->id );
 					$wpdb->delete( FV_DB::t( 'ballots' ), array( 'id' => $b->id ) );
 					$wpdb->update( FV_DB::t( 'meetings' ), array( 'current_item_id' => null ), array( 'id' => $b->meeting_id, 'current_item_id' => $b->id ) );
 					FV_DB::audit( 'item_deleted', $b->title, $b->meeting_id, $b->id );

@@ -260,6 +260,11 @@ class FV_Results {
 	/** Change-detection signature for the 2-second poll: anything on the agenda a voter can see. */
 	public static function signature( $meeting, $voter = null, $detail = false ) {
 		$parts = array( 'cur:' . (int) $meeting->current_item_id );
+		foreach ( FV_Attachments::for_meeting( $meeting->id ) as $bid => $list ) {
+			$parts[] = 'att' . $bid . ':' . md5( wp_json_encode( array_map( function ( $a ) {
+				return array( $a->id, $a->title, $a->title_fr, $a->lang, $a->sort_order, $a->url );
+			}, $list ) ) );
+		}
 		foreach ( FV_DB::ballots( $meeting->id ) as $b ) {
 			$p = implode( ':', array(
 				$b->id,

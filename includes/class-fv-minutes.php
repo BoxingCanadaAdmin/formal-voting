@@ -32,6 +32,8 @@ class FV_Minutes {
 			'not_reached'  => array( 'Not considered.', 'Non traité.' ),
 			'voting_open'  => array( 'Vote in progress when these minutes were produced.', 'Vote en cours au moment de la production du procès-verbal.' ),
 			'notes'        => array( 'Notes:', 'Notes :' ),
+			'attachments'  => array( 'Attachments:', 'Pièces jointes :' ),
+			'document'     => array( 'document', 'document' ),
 			'chair'        => array( 'Chair', 'Présidence' ),
 			'secretary'    => array( 'Secretary', 'Secrétaire' ),
 			'generated'    => array( 'Generated %s. Draft until approved by the members.', 'Produit le %s. Ébauche jusqu’à son approbation par les membres.' ),
@@ -138,6 +140,7 @@ class FV_Minutes {
 		$agenda  = FV_DB::agenda( $m->id );
 		$numbers = FV_Items::numbers( $agenda );
 		$voters  = FV_DB::voters( $m->id );
+		$attach  = FV_Attachments::for_meeting( $m->id );
 
 		$pdf = new FV_PDF( self::l( $lang, 'minutes' ) . ' — ' . $title, $org . ' — ' . $title . ' — ' . self::l( $lang, 'minutes' ) );
 		$pdf->add_page();
@@ -173,6 +176,15 @@ class FV_Minutes {
 			$text = self::plain( FV_I18n::ballot_desc( $b, $lang ) );
 			if ( '' !== $text ) {
 				$pdf->paragraph( $text );
+			}
+			if ( ! empty( $attach[ (int) $b->id ] ) ) {
+				$pdf->font( true, 9 );
+				$pdf->paragraph( self::l( $lang, 'attachments' ), 14 );
+				$pdf->font( false, 9 );
+				foreach ( $attach[ (int) $b->id ] as $a ) {
+					$pdf->paragraph( '•  ' . FV_Attachments::title( $a, $lang ) . ' — ' . ( 'file' === $a->kind ? self::l( $lang, 'document' ) . ' (' . $a->original_name . ')' : $a->url ), 14 );
+				}
+				$pdf->font( false, 10 );
 			}
 			$said = false;
 			if ( FV_Items::has_motion( $b ) ) {

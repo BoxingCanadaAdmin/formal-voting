@@ -325,6 +325,7 @@ class FV_Frontend {
 		$agenda  = FV_DB::agenda( $meeting->id );
 		$numbers = FV_Items::numbers( $agenda );
 		$current = (int) $meeting->current_item_id;
+		$attach  = FV_Attachments::for_meeting( $meeting->id );
 		?>
 		<div class="fv-who">
 			<span><?php printf( esc_html( FV_I18n::t( 'voting_as', '%s' ) ), '<strong>' . esc_html( $voter->name ? $voter->name : $voter->email ) . '</strong>' ); ?><?php echo $voter->province ? ' · ' . esc_html( $voter->province ) : ''; ?></span>
@@ -363,6 +364,7 @@ class FV_Frontend {
 			if ( $desc ) {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
 			}
+			echo FV_Attachments::render_list( $attach[ (int) $b->id ] ?? array() ); // phpcs:ignore -- escaped in render_list().
 			if ( FV_Items::has_motion( $b ) ) {
 				self::render_motion( $b );
 			}
@@ -373,6 +375,7 @@ class FV_Frontend {
 					echo '<div class="fv-amend' . ( $c_open ? ' fv-ballot-open' : '' ) . ( self::needs_vote( $c, $meeting, $voter ) ? ' fv-ballot-todo' : '' ) . '">';
 					echo '<div class="fv-ballot-head"><h4><span class="fv-num">' . esc_html( $numbers[ $c->id ] ) . '</span> ' . esc_html( FV_Items::type_label( $c, FV_I18n::lang() ) ) . '</h4><span class="fv-head-badges">' . self::badges( $c, $meeting, $voter, false, $c_open, self::needs_vote( $c, $meeting, $voter ) ) . '</span></div>'; // phpcs:ignore
 					self::render_motion( $c );
+					echo FV_Attachments::render_list( $attach[ (int) $c->id ] ?? array() ); // phpcs:ignore
 					self::render_vote_area( $c, $meeting, $voter, $show_results );
 					echo '</div>';
 				}

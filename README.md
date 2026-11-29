@@ -1,9 +1,10 @@
-# Formal Voting
+# Boxing Canada Meetings
 
 A WordPress plugin for running annual general meetings, board meetings and committee meetings: a bilingual agenda, motions handled under a simplified Robert's Rules of Order, secure online voting, and minutes.
 
 - **Agenda** – items of five types: Motion, Election, Question, Discussion, Report. Each has an English and French title and text. The chair marks the item under consideration and it is highlighted live on every voter's screen.
 - **Motions (simplified Robert's Rules)** – Motion items always carry a motion; Reports, Discussions and Questions can. A motion records its mover and seconder (from the voter list, or a typed name) and its vote cannot open until it is seconded. The chair can record that it was withdrawn, died for lack of a seconder, tabled (and taken from the table), referred to committee, or postponed. Amendments and substitute motions have their own mover, seconder and majority vote, one at a time, decided before the main motion; a carried amendment re-words the motion and the original is kept.
+- **Attachments** – add links or documents to any agenda item, with English/French titles and an optional language tag. Uploaded documents are stored privately and open only for voters signed in to that meeting and for administrators.
 - **Minutes** – a minutes PDF in English or French generated from the agenda: movers, seconders, amendments, outcomes, vote totals and the secretary's notes, with signature lines.
 - **English / French** – voters switch language with one click; every ballot has English and French title, motion text and options, and emails, results and PDF declarations are bilingual.
 - **Live results** – voter pages check for changes every 2 seconds. As soon as every eligible vote is in, or voting closes, a results chart and a formal declaration (motion CARRIED / DEFEATED, candidates ELECTED, ties flagged) appear on every voter's screen and in the admin.
@@ -16,11 +17,11 @@ A WordPress plugin for running annual general meetings, board meetings and commi
 
 ## Install
 
-Copy this repository into `wp-content/plugins/formal-voting/` (or zip it and upload under **Plugins → Add New → Upload**), then activate **Formal Voting**.
+Copy this repository into `wp-content/plugins/formal-voting/` (or zip it and upload under **Plugins → Add New → Upload**), then activate **Boxing Canada Meetings**.
 
 ## Use
 
-1. **Formal Voting → Add meeting**, and choose the page voters will use.
+1. **Boxing Canada Meetings → Add meeting**, and choose the page voters will use.
 2. Put the shortcode shown on the meeting screen on that page, e.g. `[formal_voting meeting="1"]` (add `show_results="no"` to keep results off the voter page).
 3. Enter each Branch's paid registered Registrants as of December 31 of the preceding year (the class and votes are worked out automatically), and import the voter roll as CSV: `email, name, province` — the province code makes that person a delegate of the Branch; leave it blank for people who only vote on equal ballots.
 4. Build the agenda (**Add agenda item**), then **Send links** to email every voter.
@@ -53,7 +54,7 @@ define( 'FV_GITHUB_TOKEN', 'github_pat_…' ); // only if this repository is mad
 - WordPress 6.0+, PHP 7.4+, MySQL/MariaDB (InnoDB).
 - An SMTP plugin (e.g. WP Mail SMTP) so voting links don't land in spam.
 - HTTPS, and the voting page excluded from page caching.
-- On Nginx, deny public access to `wp-content/uploads/formal-voting-records/` (Apache is covered by an included `.htaccess`).
+- On Nginx, deny public access to `wp-content/uploads/formal-voting-records/` (Apache is covered by an included `.htaccess`). This folder holds the PDF records and uploaded agenda documents.
 
 See [`readme.txt`](readme.txt) for full details on weighting, safeguards and pre-meeting checks.
 
@@ -71,11 +72,14 @@ See [`readme.txt`](readme.txt) for full details on weighting, safeguards and pre
 | `includes/class-fv-items.php` | Agenda items, motion states and the Robert's Rules checks |
 | `includes/class-fv-admin-agenda.php` | Agenda table, item editor, chair's item screen |
 | `includes/class-fv-minutes.php` | Minutes PDF |
+| `includes/class-fv-attachments.php` | Links and private documents on agenda items |
 | `includes/class-fv-records.php` | Official PDF record content |
 | `includes/class-fv-pdf.php` | Dependency-free PDF writer |
 | `includes/class-fv-frontend.php` | Voter page shortcode |
 | `includes/class-fv-admin.php` | Admin screens and actions |
 | `includes/class-fv-updater.php` | Updates from GitHub releases |
 | `.github/workflows/release.yml` | Builds and publishes release zips |
+
+The plugin's internal identifier stays `formal-voting` (folder, shortcode `[formal_voting]`, database tables) so existing sites keep updating.
 
 Uninstalling keeps all voting data unless `define( 'FV_REMOVE_ALL_DATA', true );` is set in `wp-config.php`.

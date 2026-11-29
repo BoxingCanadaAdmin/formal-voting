@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Updates Formal Voting from GitHub releases.
+ * Updates Boxing Canada Meetings from GitHub releases.
  *
  * - Checks the latest published release of the repository (cached for 6 hours).
  * - A release tagged "v1.2.0" (or "1.2.0") newer than the installed version is offered
@@ -145,7 +145,7 @@ class FV_Updater {
 		$release = self::release();
 		$notes   = $release && $release['notes'] ? wpautop( esc_html( $release['notes'] ) ) : esc_html__( 'See the GitHub repository for release notes.', 'formal-voting' );
 		return (object) array(
-			'name'          => 'Formal Voting',
+			'name'          => 'Boxing Canada Meetings',
 			'slug'          => self::slug(),
 			'version'       => $release ? $release['version'] : FV_VERSION,
 			'author'        => 'Boxing Canada',
@@ -174,7 +174,7 @@ class FV_Updater {
 		if ( $wp_filesystem && $wp_filesystem->move( untrailingslashit( $source ), untrailingslashit( $wanted ), true ) ) {
 			return $wanted;
 		}
-		return new WP_Error( 'fv_rename', __( 'Could not rename the downloaded Formal Voting update folder.', 'formal-voting' ) );
+		return new WP_Error( 'fv_rename', __( 'Could not rename the downloaded Boxing Canada Meetings update folder.', 'formal-voting' ) );
 	}
 
 	/** Optional token for a private repo (or higher API rate limits). */

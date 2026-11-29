@@ -189,6 +189,10 @@ class FV_I18n {
 			'msg_noweight'   => array( 'en' => 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'fr' => 'Aucun droit de vote ne vous est attribué pour ce scrutin. Veuillez communiquer avec le secrétaire d’assemblée.' ),
 			'msg_error'      => array( 'en' => 'Your vote could not be recorded. Please try again.', 'fr' => 'Votre vote n’a pas pu être enregistré. Veuillez réessayer.' ),
 			// Ballots.
+			'attachments'    => array( 'en' => 'Attachments', 'fr' => 'Pièces jointes' ),
+			'doc_signin'     => array( 'en' => 'This document is available only to voters signed in to this meeting.', 'fr' => 'Ce document n’est accessible qu’aux votants connectés à cette assemblée.' ),
+			'doc_signin_link'=> array( 'en' => 'Go to the voting page to sign in', 'fr' => 'Aller à la page de vote pour vous connecter' ),
+			'doc_missing'    => array( 'en' => 'Document not found.', 'fr' => 'Document introuvable.' ),
 			'agenda'         => array( 'en' => 'Agenda', 'fr' => 'Ordre du jour' ),
 			'now_current'    => array( 'en' => 'Now under consideration', 'fr' => 'Point en cours' ),
 			'motion_lbl'     => array( 'en' => 'Motion', 'fr' => 'Proposition' ),

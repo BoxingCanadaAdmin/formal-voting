@@ -213,6 +213,25 @@ class FV_Install {
   KEY expires_at (expires_at)
 ) $c;";
 
+		// Links and privately stored documents attached to agenda items.
+		$sql[] = "CREATE TABLE {$p}attachments (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  ballot_id bigint(20) unsigned NOT NULL,
+  kind varchar(10) NOT NULL DEFAULT 'url',
+  url text NULL,
+  file varchar(255) NOT NULL DEFAULT '',
+  original_name varchar(255) NOT NULL DEFAULT '',
+  mime varchar(120) NOT NULL DEFAULT '',
+  size bigint(20) unsigned NOT NULL DEFAULT 0,
+  title varchar(255) NOT NULL DEFAULT '',
+  title_fr varchar(255) NOT NULL DEFAULT '',
+  lang varchar(5) NOT NULL DEFAULT '',
+  sort_order int(11) NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY ballot_id (ballot_id)
+) $c;";
+
 		$sql[] = "CREATE TABLE {$p}audit (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   meeting_id bigint(20) unsigned NULL,

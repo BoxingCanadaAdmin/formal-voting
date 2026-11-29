@@ -1,7 +1,7 @@
-=== Formal Voting ===
+=== Boxing Canada Meetings ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 3.0.0
+Stable tag: 3.1.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -10,7 +10,7 @@ Online voting for annual general meetings, board meetings and committee meetings
 
 1. Upload the plugin folder (or the zip, under Plugins > Add New > Upload) and activate it.
 2. Create a page (for example "Vote") and leave it empty for now.
-3. Formal Voting > Add meeting. Choose the page you created as the "Voting page".
+3. Boxing Canada Meetings > Add meeting. Choose the page you created as the "Voting page".
 4. Put the shortcode shown on the meeting screen on that page, for example:
        [formal_voting meeting="1"]
    Add  show_results="no"  to keep result charts off the voter page.
@@ -39,6 +39,12 @@ Motions follow a simplified Robert's Rules of Order:
 
 The chair marks the item under consideration (Make current / Next item); it is highlighted on
 every voter's screen. Finished items fold down to one line with their outcome.
+
+Attachments: on an item's Manage screen, add links (web addresses) or upload documents (PDF,
+Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG, PNG), with English/French titles and an
+optional language tag. Voters see them under the item. Uploaded documents are stored privately in
+uploads/formal-voting-records/documents/ and open only for voters signed in to that meeting and
+for administrators. Attachments are listed in the minutes.
 
 Minutes: download a minutes PDF in English or French from the meeting screen. It lists
 attendance, each item with mover, seconder, amendments, outcome and vote totals, the

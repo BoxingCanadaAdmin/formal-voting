@@ -1,0 +1,240 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Links and documents attached to agenda items.
+ *
+ * Documents are stored privately (not in the public media library) under
+ * uploads/formal-voting-records/documents/ with random names, and are served only to voters
+ * signed in to that meeting and to administrators.
+ */
+class FV_Attachments {
+
+	public static function init() {
+		add_action( 'template_redirect', array( __CLASS__, 'serve' ), 0 );
+	}
+
+	/** File types that can be uploaded. */
+	public static function mimes() {
+		return apply_filters( 'fv_attachment_mimes', array(
+			'pdf'  => 'application/pdf',
+			'doc'  => 'application/msword',
+			'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+			'xls'  => 'application/vnd.ms-excel',
+			'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+			'ppt'  => 'application/vnd.ms-powerpoint',
+			'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+			'odt'  => 'application/vnd.oasis.opendocument.text',
+			'ods'  => 'application/vnd.oasis.opendocument.spreadsheet',
+			'txt'  => 'text/plain',
+			'csv'  => 'text/csv',
+			'jpg|jpeg' => 'image/jpeg',
+			'png'  => 'image/png',
+		) );
+	}
+
+	public static function dir() {
+		return FV_Install::records_dir() . '/documents';
+	}
+
+	public static function for_item( $ballot_id ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d ORDER BY sort_order ASC, id ASC', $ballot_id ) );
+	}
+
+	/** All attachments of a meeting's items, keyed by ballot id. */
+	public static function for_meeting( $meeting_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			'SELECT a.* FROM ' . FV_DB::t( 'attachments' ) . ' a JOIN ' . FV_DB::t( 'ballots' ) . ' b ON b.id = a.ballot_id WHERE b.meeting_id = %d ORDER BY a.sort_order ASC, a.id ASC',
+			$meeting_id
+		) );
+		$out = array();
+		foreach ( $rows as $r ) {
+			$out[ (int) $r->ballot_id ][] = $r;
+		}
+		return $out;
+	}
+
+	public static function get( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE id = %d', $id ) );
+	}
+
+	public static function title( $a, $lang = null ) {
+		$t = FV_I18n::pick( (string) $a->title, (string) $a->title_fr, $lang );
+		if ( '' !== trim( $t ) ) {
+			return $t;
+		}
+		return 'file' === $a->kind ? $a->original_name : preg_replace( '#^https?://#', '', $a->url );
+	}
+
+	/** Where the attachment opens: the link itself, or the protected document URL. */
+	public static function href( $a ) {
+		return 'file' === $a->kind ? add_query_arg( 'fv_doc', (int) $a->id, home_url( '/' ) ) : $a->url;
+	}
+
+	private static function next_order( $ballot_id ) {
+		global $wpdb;
+		return 10 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d', $ballot_id ) );
+	}
+
+	private static function clean_meta( $title, $title_fr, $lang ) {
+		return array(
+			'title'    => sanitize_text_field( $title ),
+			'title_fr' => sanitize_text_field( $title_fr ),
+			'lang'     => in_array( $lang, array( 'en', 'fr' ), true ) ? $lang : '',
+		);
+	}
+
+	public static function add_link( $b, $url, $title, $title_fr, $lang ) {
+		global $wpdb;
+		$url = esc_url_raw( trim( (string) $url ), array( 'http', 'https' ) );
+		if ( '' === $url || ! preg_match( '#^https?://[^\s/]+\.[^\s]+#i', $url ) ) {
+			return new WP_Error( 'fv_url', __( 'Enter a full web address starting with https://', 'formal-voting' ) );
+		}
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), array(
+			'ballot_id'  => $b->id,
+			'kind'       => 'url',
+			'url'        => $url,
+			'sort_order' => self::next_order( $b->id ),
+			'created_at' => FV_DB::now(),
+		) ) );
+		FV_DB::audit( 'attachment_added', $url, $b->meeting_id, $b->id );
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function add_file( $b, $file, $title, $title_fr, $lang ) {
+		global $wpdb;
+		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			$err = isset( $file['error'] ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
+			return new WP_Error( 'fv_upload', in_array( $err, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
+				/* translators: %s size */
+				? sprintf( __( 'The file is too large. The maximum upload size on this site is %s.', 'formal-voting' ), size_format( wp_max_upload_size() ) )
+				: __( 'Choose a file to upload.', 'formal-voting' ) );
+		}
+		if ( (int) $file['size'] > wp_max_upload_size() ) {
+			/* translators: %s size */
+			return new WP_Error( 'fv_upload', sprintf( __( 'The file is too large. The maximum upload size on this site is %s.', 'formal-voting' ), size_format( wp_max_upload_size() ) ) );
+		}
+		$name  = sanitize_file_name( wp_basename( (string) $file['name'] ) );
+		$check = wp_check_filetype_and_ext( $file['tmp_name'], $name, self::mimes() );
+		if ( empty( $check['ext'] ) || empty( $check['type'] ) ) {
+			return new WP_Error( 'fv_type', __( 'That type of file is not allowed. Upload a PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG or PNG file.', 'formal-voting' ) );
+		}
+		FV_Install::create_records_dir();
+		if ( ! is_dir( self::dir() ) ) {
+			wp_mkdir_p( self::dir() );
+		}
+		$stored = wp_generate_password( 24, false ) . '.' . $check['ext'];
+		if ( ! @move_uploaded_file( $file['tmp_name'], self::dir() . '/' . $stored ) ) { // phpcs:ignore
+			return new WP_Error( 'fv_store', __( 'The file could not be saved on the server.', 'formal-voting' ) );
+		}
+		@chmod( self::dir() . '/' . $stored, 0640 ); // phpcs:ignore
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), array(
+			'ballot_id'     => $b->id,
+			'kind'          => 'file',
+			'file'          => $stored,
+			'original_name' => $name,
+			'mime'          => $check['type'],
+			'size'          => (int) $file['size'],
+			'sort_order'    => self::next_order( $b->id ),
+			'created_at'    => FV_DB::now(),
+		) ) );
+		FV_DB::audit( 'attachment_added', $name, $b->meeting_id, $b->id );
+		return (int) $wpdb->insert_id;
+	}
+
+	public static function delete( $a ) {
+		global $wpdb;
+		if ( 'file' === $a->kind && $a->file ) {
+			$path = self::dir() . '/' . basename( $a->file );
+			if ( file_exists( $path ) ) {
+				wp_delete_file( $path );
+			}
+		}
+		$wpdb->delete( FV_DB::t( 'attachments' ), array( 'id' => $a->id ) );
+	}
+
+	public static function delete_for_item( $ballot_id ) {
+		foreach ( self::for_item( $ballot_id ) as $a ) {
+			self::delete( $a );
+		}
+	}
+
+	public static function move( $a, $dir ) {
+		global $wpdb;
+		$list = self::for_item( $a->ballot_id );
+		$ids  = array_map( 'intval', wp_list_pluck( $list, 'id' ) );
+		$pos  = array_search( (int) $a->id, $ids, true );
+		$to   = 'up' === $dir ? $pos - 1 : $pos + 1;
+		if ( false === $pos || $to < 0 || $to >= count( $ids ) ) {
+			return;
+		}
+		$ids[ $pos ] = $ids[ $to ];
+		$ids[ $to ]  = (int) $a->id;
+		foreach ( $ids as $i => $id ) {
+			$wpdb->update( FV_DB::t( 'attachments' ), array( 'sort_order' => ( $i + 1 ) * 10 ), array( 'id' => $id ) );
+		}
+	}
+
+	/** Protected document download: signed-in voters of that meeting, or administrators. */
+	public static function serve() {
+		if ( empty( $_GET['fv_doc'] ) ) {
+			return;
+		}
+		$a = self::get( absint( $_GET['fv_doc'] ) );
+		$b = $a ? FV_DB::ballot( $a->ballot_id ) : null;
+		if ( ! $a || 'file' !== $a->kind || ! $b ) {
+			status_header( 404 );
+			wp_die( esc_html( FV_I18n::t( 'doc_missing' ) ), '', array( 'response' => 404 ) );
+		}
+		$admin = current_user_can( 'fv_manage' ) || current_user_can( 'manage_options' );
+		if ( ! $admin && ! FV_Auth::current_voter( $b->meeting_id ) ) {
+			status_header( 403 );
+			$m    = FV_DB::meeting( $b->meeting_id );
+			$link = $m && $m->vote_page_id ? '<p><a href="' . esc_url( get_permalink( $m->vote_page_id ) ) . '">' . esc_html( FV_I18n::t( 'doc_signin_link' ) ) . '</a></p>' : '';
+			wp_die( '<p>' . esc_html( FV_I18n::t( 'doc_signin' ) ) . '</p>' . $link, '', array( 'response' => 403 ) ); // phpcs:ignore -- escaped above.
+		}
+		$path = self::dir() . '/' . basename( (string) $a->file );
+		if ( ! is_readable( $path ) ) {
+			status_header( 404 );
+			wp_die( esc_html( FV_I18n::t( 'doc_missing' ) ), '', array( 'response' => 404 ) );
+		}
+		$inline = in_array( $a->mime, array( 'application/pdf', 'image/jpeg', 'image/png', 'text/plain' ), true );
+		nocache_headers();
+		header( 'Content-Type: ' . $a->mime );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Content-Disposition: ' . ( $inline ? 'inline' : 'attachment' ) . '; filename="' . str_replace( '"', '', $a->original_name ) . '"' );
+		header( 'Content-Length: ' . filesize( $path ) );
+		readfile( $path ); // phpcs:ignore
+		exit;
+	}
+
+	/** Voter-facing list of an item's attachments. */
+	public static function render_list( $list ) {
+		if ( ! $list ) {
+			return '';
+		}
+		$cur = FV_I18n::lang();
+		$h   = '<ul class="fv-attach" aria-label="' . esc_attr( FV_I18n::t( 'attachments' ) ) . '">';
+		foreach ( $list as $a ) {
+			$tag = '';
+			if ( $a->lang ) {
+				$tag = ' <span class="fv-attach-lang" lang="' . esc_attr( $a->lang ) . '">' . esc_html( 'fr' === $a->lang ? 'Français' : 'English' ) . '</span>';
+			}
+			$meta = 'file' === $a->kind ? strtoupper( pathinfo( $a->original_name, PATHINFO_EXTENSION ) ) . ( $a->size ? ', ' . size_format( (int) $a->size ) : '' ) : wp_parse_url( $a->url, PHP_URL_HOST );
+			$h   .= sprintf(
+				'<li class="fv-attach-%1$s"><a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a> <span class="fv-attach-meta">%4$s</span>%5$s</li>',
+				esc_attr( $a->kind ),
+				esc_url( self::href( $a ) ),
+				esc_html( self::title( $a, $cur ) ),
+				esc_html( $meta ),
+				$tag
+			);
+		}
+		return $h . '</ul>';
+	}
+}

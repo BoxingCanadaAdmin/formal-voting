@@ -66,3 +66,5 @@
 .fv-admin .fv-blocked{color:#8a4b00;background:#fcf9e8;border-left:4px solid #dba617;padding:6px 10px}
 .fv-admin .fv-state-carried{border-left:4px solid #00a32a}
 .fv-admin .fv-state-defeated,.fv-admin .fv-state-died,.fv-admin .fv-state-withdrawn{border-left:4px solid #b32d2e}
+.fv-admin .fv-attach-form{border-top:1px solid #dcdcde;margin-top:12px;padding-top:4px}
+.fv-admin .fv-attach-form .fv-bi input{width:100%}
