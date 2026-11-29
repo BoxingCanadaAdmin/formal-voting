@@ -48,6 +48,17 @@ If a save fails (for example a question with only one option), the editor comes 
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.
 
+### Links, bullet points and bold in item text
+
+Item text, motions, amendments, minutes notes, minutes contributions and agenda suggestions understand a few simple marks, with a toolbar above each box (🔗 Link, **B**, • List, 1. List, ? for help):
+
+- `[link text](https://example.org)` — a link (also `mailto:`); a web address typed on its own becomes a link automatically;
+- `**bold**`;
+- lines starting with `- ` make a bulleted list, lines starting with `1. ` a numbered list;
+- a blank line starts a new paragraph.
+
+Pages show real links and lists; the minutes and vote-record PDFs show "•" bullets and links as "text (address)". Text is cleaned for safety when shown (no scripts or unsafe links).
+
 ### Attachments while creating an item
 
 The new/edit item form has an **Attachments** section above **Save item**: add up to five links or documents (each with English/French titles, the language of the content and, for items with a motion, whether it goes with the item or the motion); **+ Add another attachment** shows more rows. They are attached when the item is saved. When editing, existing attachments are listed with a **Remove** tickbox; their order is changed on the item's screen.

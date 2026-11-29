@@ -36,6 +36,7 @@ class FV_Committee_Page {
 		wp_enqueue_style( 'fv-front-admin', FV_URL . 'assets/front-admin.css', array( 'fv-admin' ), FV_VERSION );
 		wp_enqueue_script( 'jquery-ui-sortable' );
 		FV_Translate::enqueue();
+		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
 	}
 
 	public static function handle() {
@@ -106,6 +107,7 @@ class FV_Committee_Page {
 		}
 		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
 		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
+		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
 
 		$member  = FV_Perm::viewer_member( $c->id );
 		$editor  = FV_Perm::can_edit( $c->id );
@@ -217,7 +219,7 @@ class FV_Committee_Page {
 		$lang = FV_I18n::lang();
 		$desc = FV_I18n::pick( (string) $c->description, (string) $c->description_fr );
 		if ( '' !== trim( $desc ) ) {
-			echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
+			echo '<div class="fv-desc fv-fmt">' . FV_Text::html( $desc ) . '</div>'; // phpcs:ignore -- kses inside.
 		}
 
 		// Terms of reference: always public.

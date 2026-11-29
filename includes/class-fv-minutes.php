@@ -54,7 +54,7 @@ class FV_Minutes {
 	}
 
 	private static function plain( $html ) {
-		return trim( html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES, 'UTF-8' ) );
+		return FV_Text::plain( $html );
 	}
 
 	private static function attachment_lines( $pdf, $list, $lang, $indent ) {
@@ -268,12 +268,12 @@ class FV_Minutes {
 				}
 			}
 			$paras = array();
-			$notes = FV_Minute_Notes::item_notes( $b, $lang );
+			$notes = self::plain( FV_Minute_Notes::item_notes( $b, $lang ) );
 			if ( '' !== trim( $notes ) ) {
 				$paras[] = $notes;
 			}
 			foreach ( $contrib[ (int) $b->id ] ?? array() as $n ) {
-				$t = FV_Minute_Notes::text( $n, $lang );
+				$t = self::plain( FV_Minute_Notes::text( $n, $lang ) );
 				if ( '' !== trim( $t ) ) {
 					$paras[] = $t;
 				}
@@ -289,7 +289,7 @@ class FV_Minutes {
 			}
 		}
 
-		$general = array_filter( array_map( function ( $n ) use ( $lang ) { return trim( FV_Minute_Notes::text( $n, $lang ) ); }, $contrib[0] ?? array() ) );
+		$general = array_filter( array_map( function ( $n ) use ( $lang ) { return self::plain( FV_Minute_Notes::text( $n, $lang ) ); }, $contrib[0] ?? array() ) );
 		if ( $general ) {
 			$pdf->space( 10 );
 			$pdf->font( true, 11 );

@@ -337,6 +337,7 @@ class FV_Frontend {
 		}
 		FV_Voting::apply_schedule( $meeting->id );
 		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
 		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
 
 		$voter = FV_Auth::current_voter( $meeting->id );
@@ -440,7 +441,7 @@ class FV_Frontend {
 
 			$desc = FV_I18n::ballot_desc( $b );
 			if ( $desc ) {
-				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
+				echo '<div class="fv-desc fv-fmt">' . FV_Text::html( $desc ) . '</div>'; // phpcs:ignore -- kses inside.
 			}
 			$item_att = $attach[ (int) $b->id ] ?? array();
 			echo FV_Attachments::render_list( FV_Attachments::scoped( $item_att, 'item' ) ); // phpcs:ignore -- escaped in render_list().
@@ -547,11 +548,11 @@ class FV_Frontend {
 		echo '<div class="fv-motion">';
 		$label = $is_a ? FV_I18n::t( 'change' ) : FV_I18n::t( 'motion_lbl' ) . ( FV_Items::was_amended( $b ) ? ' (' . FV_I18n::t( 'as_amended' ) . ')' : '' );
 		echo '<div class="fv-motion-label">' . esc_html( $label ) . '</div>';
-		echo '<div class="fv-motion-text">' . wp_kses_post( wpautop( FV_Items::motion_text( $b ) ) ) . '</div>';
+		echo '<div class="fv-motion-text fv-fmt">' . FV_Text::html( FV_Items::motion_text( $b ) ) . '</div>'; // phpcs:ignore -- kses inside.
 		if ( $is_a ) {
 			$reads = FV_I18n::pick( (string) $b->amended_text, (string) $b->amended_text_fr );
 			if ( '' !== trim( $reads ) ) {
-				echo '<div class="fv-motion-label">' . esc_html( FV_I18n::t( 'if_carried' ) ) . '</div><div class="fv-motion-text fv-reads">' . wp_kses_post( wpautop( $reads ) ) . '</div>';
+				echo '<div class="fv-motion-label">' . esc_html( FV_I18n::t( 'if_carried' ) ) . '</div><div class="fv-motion-text fv-reads fv-fmt">' . FV_Text::html( $reads ) . '</div>'; // phpcs:ignore -- kses inside.
 			}
 		}
 		$who = array();

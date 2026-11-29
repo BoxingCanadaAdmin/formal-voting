@@ -164,10 +164,10 @@ class FV_Minute_Notes {
 			$out .= '<h4>' . esc_html( FV_I18n::t( $b ? 'min_h' : 'min_general' ) ) . ( $paras && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
 		}
 		foreach ( $paras as $p ) {
-			$out .= '<div class="fv-minutes-text">' . wp_kses_post( wpautop( esc_html( $p ) ) ) . '</div>';
+			$out .= '<div class="fv-minutes-text fv-fmt">' . FV_Text::html( $p ) . '</div>';
 		}
 		foreach ( $own as $n ) {
-			$out .= '<div class="fv-minutes-mine"><span class="fv-badge">' . esc_html( FV_I18n::t( 'declined' === $n->status ? 'min_declined' : 'min_awaiting' ) ) . '</span>' . wp_kses_post( wpautop( esc_html( self::text( $n, $lang ) ) ) ) . '</div>';
+			$out .= '<div class="fv-minutes-mine"><span class="fv-badge">' . esc_html( FV_I18n::t( 'declined' === $n->status ? 'min_declined' : 'min_awaiting' ) ) . '</span>' . FV_Text::html( self::text( $n, $lang ) ) . '</div>';
 		}
 		if ( $suggest ) {
 			$out .= '<details class="fv-suggest" id="fv-sg-' . $bid . '"><summary><span class="fv-suggest-btn">&#9998; ' . esc_html( FV_I18n::t( $b ? 'suggest_item' : 'suggest_general' ) ) . '</span></summary>';

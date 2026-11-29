@@ -267,7 +267,7 @@ class FV_Admin_Agenda {
 		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( $back ), esc_html( $parent ? $parent->title : $m->title ) );
 		if ( $is_amd ) {
 			echo '<h1>' . esc_html( $b ? __( 'Edit amendment', 'formal-voting' ) : __( 'New amendment', 'formal-voting' ) ) . '</h1>';
-			echo '<div class="fv-quote"><strong>' . esc_html__( 'Motion now before the meeting:', 'formal-voting' ) . '</strong><br>' . nl2br( esc_html( $parent->motion_text ) ) . '</div>';
+			echo '<div class="fv-quote"><strong>' . esc_html__( 'Motion now before the meeting:', 'formal-voting' ) . '</strong>' . FV_Text::html( $parent->motion_text ) . '</div>';
 		} else {
 			echo '<h1>' . esc_html( $b ? __( 'Edit agenda item', 'formal-voting' ) : __( 'New agenda item', 'formal-voting' ) ) . '</h1>';
 		}
@@ -774,7 +774,7 @@ class FV_Admin_Agenda {
 
 		// Text.
 		if ( trim( wp_strip_all_tags( $b->description . $b->description_fr ) ) ) {
-			echo '<div class="fv-panel"><h2>' . esc_html( 'amendment' === $b->ballot_type ? __( 'Proposed change', 'formal-voting' ) : __( 'Text', 'formal-voting' ) ) . '</h2><div class="fv-bi-view"><div>' . wp_kses_post( wpautop( $b->description ) ) . '</div><div lang="fr">' . wp_kses_post( wpautop( $b->description_fr ) ) . '</div></div></div>';
+			echo '<div class="fv-panel"><h2>' . esc_html( 'amendment' === $b->ballot_type ? __( 'Proposed change', 'formal-voting' ) : __( 'Text', 'formal-voting' ) ) . '</h2><div class="fv-bi-view"><div class="fv-fmt">' . FV_Text::html( $b->description ) . '</div><div class="fv-fmt" lang="fr">' . FV_Text::html( $b->description_fr ) . '</div></div></div>';
 		}
 
 		self::attachments_panel( $b );
@@ -784,11 +784,11 @@ class FV_Admin_Agenda {
 			$final = FV_Items::is_disposed( $b );
 			echo '<div class="fv-panel fv-motion-panel fv-state-' . esc_attr( $state ) . '"><h2>' . esc_html( 'amendment' === $b->ballot_type ? __( 'Amendment', 'formal-voting' ) : __( 'Motion', 'formal-voting' ) ) . ' <span class="fv-badge fv-badge-state">' . esc_html( FV_Items::state_label( $state ) ) . '</span></h2>';
 			if ( 'amendment' === $b->ballot_type ) {
-				echo '<p><strong>' . esc_html__( 'If carried, the motion will read:', 'formal-voting' ) . '</strong></p><div class="fv-bi-view"><div class="fv-quote">' . nl2br( esc_html( $b->amended_text ) ) . '</div><div class="fv-quote" lang="fr">' . nl2br( esc_html( $b->amended_text_fr ) ) . '</div></div>';
+				echo '<p><strong>' . esc_html__( 'If carried, the motion will read:', 'formal-voting' ) . '</strong></p><div class="fv-bi-view"><div class="fv-quote fv-fmt">' . FV_Text::html( $b->amended_text ) . '</div><div class="fv-quote fv-fmt" lang="fr">' . FV_Text::html( $b->amended_text_fr ) . '</div></div>';
 			} else {
-				echo '<div class="fv-bi-view"><div class="fv-quote">' . nl2br( esc_html( $b->motion_text ) ) . '</div><div class="fv-quote" lang="fr">' . nl2br( esc_html( $b->motion_text_fr ) ) . '</div></div>';
+				echo '<div class="fv-bi-view"><div class="fv-quote fv-fmt">' . FV_Text::html( $b->motion_text ) . '</div><div class="fv-quote fv-fmt" lang="fr">' . FV_Text::html( $b->motion_text_fr ) . '</div></div>';
 				if ( '' !== (string) $b->motion_text_orig ) {
-					echo '<details><summary>' . esc_html__( 'Original wording (before amendment)', 'formal-voting' ) . '</summary><div class="fv-quote fv-orig">' . nl2br( esc_html( $b->motion_text_orig ) ) . '</div></details>';
+					echo '<details><summary>' . esc_html__( 'Original wording (before amendment)', 'formal-voting' ) . '</summary><div class="fv-quote fv-orig fv-fmt">' . FV_Text::html( $b->motion_text_orig ) . '</div></details>';
 				}
 			}
 

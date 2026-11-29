@@ -58,7 +58,7 @@ class FV_Records {
 			$sections[] = array( 'amended_text_fr', 'Si adopté, la proposition se lit' );
 		}
 		foreach ( $sections as $f ) {
-			$text = isset( $ballot->{$f[0]} ) ? trim( wp_strip_all_tags( (string) $ballot->{$f[0]} ) ) : '';
+			$text = isset( $ballot->{$f[0]} ) ? FV_Text::plain( (string) $ballot->{$f[0]} ) : '';
 			if ( '' !== $text ) {
 				$pdf->space( 6 );
 				$pdf->font( true, 10 );
