@@ -1,7 +1,7 @@
 === Formal Voting ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 3.0.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -18,6 +18,31 @@ Online voting for annual general meetings, board meetings and committee meetings
 6. Import the voter roll as CSV:  email, name, province
 7. Add ballots, then "Send links" to email every voter a private voting link.
 8. During the meeting: Open voting, watch the Turnout screen, Close, then Finalize.
+
+== Agenda and motions ==
+
+Agenda item types: Motion, Election, Question, Discussion, Report. Each has a title and text in
+English and French. Motion items always carry a motion; Reports, Discussions and Questions may
+(e.g. "That the report be received"); Elections never do. Items without a motion or vote are
+simply presented and marked done.
+
+Motions follow a simplified Robert's Rules of Order:
+* A motion records its mover and seconder (pick from the voter list or type a name). The
+  seconder must be a different person. The vote cannot open until the motion is seconded.
+* Without a seconder the chair records that the motion died. The chair can also record that it
+  was withdrawn, tabled (and later taken from the table), referred to committee, postponed to a
+  definite time, or postponed indefinitely (each decided by the meeting; recorded here).
+* Amendments and substitute motions need a seconder, pass by majority, and are decided one at a
+  time before the main motion. A carried amendment replaces the motion's wording; the original
+  is kept and appears in the minutes. "The motion, as amended, is CARRIED."
+* After a vote is finalized the motion is recorded as carried or defeated.
+
+The chair marks the item under consideration (Make current / Next item); it is highlighted on
+every voter's screen. Finished items fold down to one line with their outcome.
+
+Minutes: download a minutes PDF in English or French from the meeting screen. It lists
+attendance, each item with mover, seconder, amendments, outcome and vote totals, the
+secretary's notes for each item, and signature lines for the chair and secretary.
 
 == Ballot settings ==
 

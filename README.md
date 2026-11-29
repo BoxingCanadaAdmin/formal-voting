@@ -1,7 +1,10 @@
 # Formal Voting
 
-A WordPress plugin for secure online voting at annual general meetings, board meetings and committee meetings.
+A WordPress plugin for running annual general meetings, board meetings and committee meetings: a bilingual agenda, motions handled under a simplified Robert's Rules of Order, secure online voting, and minutes.
 
+- **Agenda** – items of five types: Motion, Election, Question, Discussion, Report. Each has an English and French title and text. The chair marks the item under consideration and it is highlighted live on every voter's screen.
+- **Motions (simplified Robert's Rules)** – Motion items always carry a motion; Reports, Discussions and Questions can. A motion records its mover and seconder (from the voter list, or a typed name) and its vote cannot open until it is seconded. The chair can record that it was withdrawn, died for lack of a seconder, tabled (and taken from the table), referred to committee, or postponed. Amendments and substitute motions have their own mover, seconder and majority vote, one at a time, decided before the main motion; a carried amendment re-words the motion and the original is kept.
+- **Minutes** – a minutes PDF in English or French generated from the agenda: movers, seconders, amendments, outcomes, vote totals and the secretary's notes, with signature lines.
 - **English / French** – voters switch language with one click; every ballot has English and French title, motion text and options, and emails, results and PDF declarations are bilingual.
 - **Live results** – voter pages check for changes every 2 seconds. As soon as every eligible vote is in, or voting closes, a results chart and a formal declaration (motion CARRIED / DEFEATED, candidates ELECTED, ties flagged) appear on every voter's screen and in the admin.
 - **Email verification** – voters sign in with a private link sent to the email address on the meeting's voter roll.
@@ -20,12 +23,13 @@ Copy this repository into `wp-content/plugins/formal-voting/` (or zip it and upl
 1. **Formal Voting → Add meeting**, and choose the page voters will use.
 2. Put the shortcode shown on the meeting screen on that page, e.g. `[formal_voting meeting="1"]` (add `show_results="no"` to keep results off the voter page).
 3. Enter each Branch's paid registered Registrants as of December 31 of the preceding year (the class and votes are worked out automatically), and import the voter roll as CSV: `email, name, province` — the province code makes that person a delegate of the Branch; leave it blank for people who only vote on equal ballots.
-4. Add ballots, then **Send links** to email every voter.
-5. During the meeting: **Open voting** → watch **Turnout** → **Close voting** → **Finalize**.
+4. Build the agenda (**Add agenda item**), then **Send links** to email every voter.
+5. During the meeting, for each item: **Make current** (or **Next item**) → on the item's **Manage** screen record the mover and seconder → handle any amendment → **Open vote** → watch **Turnout** → **Close voting** → **Finalize and declare**. Discussions and reports without a motion are marked **done**.
+6. Download the **Minutes (PDF)** in English or French from the meeting screen.
 
 Results stay hidden from everyone, administrators included, until every eligible vote has been received or the ballot is closed.
 
-Ballot types: **Motion** (In favour / Opposed / Abstain; carried by a majority of votes cast, or two-thirds for a special resolution; abstentions are not votes cast), **Election** (up to N seats; most votes elected; voters may abstain; ties for the last seat are flagged), **Question** (one of several options; most votes wins).
+Vote types: **Motion** (In favour / Opposed / Abstain; carried by a majority of votes cast, or two-thirds for a special resolution; abstentions are not votes cast), **Election** (up to N seats; most votes elected; voters may abstain; ties for the last seat are flagged), **Question** (one of several options; most votes wins).
 
 ## Updates
 
@@ -64,6 +68,9 @@ See [`readme.txt`](readme.txt) for full details on weighting, safeguards and pre
 | `includes/class-fv-voting.php` | Casting, tallying, open/close/finalize, secret-ballot destruction |
 | `includes/class-fv-i18n.php` | English/French strings and language toggle |
 | `includes/class-fv-results.php` | Outcome rules, formal declarations, results chart, live-update signature |
+| `includes/class-fv-items.php` | Agenda items, motion states and the Robert's Rules checks |
+| `includes/class-fv-admin-agenda.php` | Agenda table, item editor, chair's item screen |
+| `includes/class-fv-minutes.php` | Minutes PDF |
 | `includes/class-fv-records.php` | Official PDF record content |
 | `includes/class-fv-pdf.php` | Dependency-free PDF writer |
 | `includes/class-fv-frontend.php` | Voter page shortcode |

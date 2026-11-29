@@ -170,6 +170,10 @@ class FV_Voting {
 		if ( ! in_array( $ballot->status, array( 'draft', 'closed' ), true ) ) {
 			return new WP_Error( 'fv_state', __( 'Only draft or closed ballots can be opened.', 'formal-voting' ) );
 		}
+		$ok = FV_Items::can_open( $ballot );
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
 		if ( count( $ballot->options ) < 2 ) {
 			return new WP_Error( 'fv_opts', __( 'A ballot needs at least two options.', 'formal-voting' ) );
 		}
@@ -230,6 +234,8 @@ class FV_Voting {
 			'results'      => wp_json_encode( $results ),
 		), array( 'id' => $ballot->id ) );
 
+		$ballot = FV_DB::ballot( $ballot->id );
+		FV_Items::after_finalize( $ballot ); // carried/defeated; a carried amendment re-words the main motion.
 		$ballot = FV_DB::ballot( $ballot->id );
 		$record = FV_Records::generate( $ballot );
 		if ( ! is_wp_error( $record ) ) {

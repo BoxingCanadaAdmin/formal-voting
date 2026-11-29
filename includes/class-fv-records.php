@@ -31,7 +31,8 @@ class FV_Records {
 			'Meeting type' => isset( $types[ $meeting->meeting_type ] ) ? $types[ $meeting->meeting_type ] : $meeting->meeting_type,
 			'Meeting date' => $meeting->meeting_date ? mysql2date( get_option( 'date_format' ), $meeting->meeting_date ) : '—',
 			'Ballot'       => $ballot->title . ( $ballot->title_fr ? "\n" . $ballot->title_fr : '' ),
-			'Ballot type'  => 'election' === $ballot->ballot_type ? sprintf( 'Election (%d seat(s))', $ballot->max_choices ) : ( 'motion' === $ballot->ballot_type ? ( 'two_thirds' === $ballot->pass_rule ? 'Motion — special resolution (two-thirds of votes cast required)' : 'Motion — ordinary resolution (majority of votes cast required)' ) : 'Question'),
+			'Item type'    => FV_Items::type_label( $ballot, 'en' ) . ( FV_Items::has_motion( $ballot ) ? ' — moved by ' . ( FV_Items::person( $ballot, 'mover' ) ?: '—' ) . ', seconded by ' . ( FV_Items::person( $ballot, 'seconder' ) ?: '—' ) : '' ),
+			'Vote'         => 'election' === $ballot->ballot_type ? sprintf( 'Election (%d seat(s))', $ballot->max_choices ) : ( FV_Items::is_motion_vote( $ballot ) ? ( 'two_thirds' === $ballot->pass_rule ? 'Motion — special resolution (two-thirds of votes cast required)' : 'Motion — ordinary resolution (majority of votes cast required)' ) : 'Question'),
 			'Weighting'    => $weighted ? 'Weighted by Member class — each Provincial/Territorial Branch casts its votes as one block' : 'Equal — one vote per voter',
 			'Vote type'    => 'secret' === $ballot->secrecy ? 'Secret ballot' : 'Recorded vote',
 			'Opened'       => FV_DB::local( $ballot->opened_at ),
@@ -39,7 +40,19 @@ class FV_Records {
 			'Finalized'    => FV_DB::local( $ballot->finalized_at ),
 		) );
 
-		foreach ( array( 'en' => array( 'description', 'Text of the motion / ballot' ), 'fr' => array( 'description_fr', 'Texte de la proposition / du scrutin' ) ) as $l => $f ) {
+		$sections = array(
+			array( 'description', 'amendment' === $ballot->ballot_type ? 'Proposed change' : 'Text' ),
+			array( 'description_fr', 'amendment' === $ballot->ballot_type ? 'Modification proposée' : 'Texte' ),
+		);
+		if ( FV_Items::has_motion( $ballot ) && 'amendment' !== $ballot->ballot_type ) {
+			$sections[] = array( 'motion_text', FV_Items::was_amended( $ballot ) ? 'Motion (as amended)' : 'Motion' );
+			$sections[] = array( 'motion_text_fr', FV_Items::was_amended( $ballot ) ? 'Proposition (telle que modifiée)' : 'Proposition' );
+		}
+		if ( 'amendment' === $ballot->ballot_type ) {
+			$sections[] = array( 'amended_text', 'If carried, the motion reads' );
+			$sections[] = array( 'amended_text_fr', 'Si adopté, la proposition se lit' );
+		}
+		foreach ( $sections as $f ) {
 			$text = isset( $ballot->{$f[0]} ) ? trim( wp_strip_all_tags( (string) $ballot->{$f[0]} ) ) : '';
 			if ( '' !== $text ) {
 				$pdf->space( 6 );
@@ -69,7 +82,7 @@ class FV_Records {
 			$row[]  = number_format( $bar['pct'], 2 ) . '%';
 			$rows[] = $row;
 		}
-		if ( 'motion' === $ballot->ballot_type ) {
+		if ( FV_Items::is_motion_vote( $ballot ) ) {
 			$o   = $results['options'][2];
 			$row = array( $bil( 2 ) . ' (not counted / non comptées)', number_format( $o['count'] ) );
 			if ( $weighted ) {
@@ -85,7 +98,7 @@ class FV_Records {
 			$row[]  = '—';
 			$rows[] = $row;
 		}
-		$pct_head = 'motion' === $ballot->ballot_type ? '% of votes cast' : ( $weighted ? '% of votes' : '% of ballots' );
+		$pct_head = FV_Items::is_motion_vote( $ballot ) ? '% of votes cast' : ( $weighted ? '% of votes' : '% of ballots' );
 		if ( $weighted ) {
 			$pdf->table( array( 'Option', 'Branches', 'Votes', $pct_head ), $rows, array( 0.46, 0.14, 0.2, 0.2 ), array( 'L', 'R', 'R', 'R' ) );
 		} else {

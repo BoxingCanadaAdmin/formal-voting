@@ -19,8 +19,12 @@ class FV_Install {
 
 	public static function maybe_upgrade() {
 		if ( get_option( 'fv_db_version' ) !== FV_DB_VERSION ) {
+			$from = (int) get_option( 'fv_db_version' );
 			self::migrate_block_key();
 			self::create_tables();
+			if ( $from && $from < 4 ) {
+				self::migrate_agenda();
+			}
 			self::create_records_dir();
 		}
 	}
@@ -36,6 +40,24 @@ class FV_Install {
 			$wpdb->query( "ALTER TABLE {$t} ADD COLUMN block_key varchar(40) NOT NULL DEFAULT '' AFTER voter_id" ); // phpcs:ignore
 		}
 		$wpdb->query( "UPDATE {$t} SET block_key = CONCAT('V:', voter_id) WHERE block_key = ''" ); // phpcs:ignore
+	}
+
+	/**
+	 * v4 (agenda): a motion's wording moves from the item text to the motion field, and items
+	 * already voted on get their outcome recorded.
+	 */
+	private static function migrate_agenda() {
+		global $wpdb;
+		$t = $wpdb->prefix . 'fv_ballots';
+		$wpdb->query( "UPDATE {$t} SET motion_text = description, motion_text_fr = description_fr, description = '', description_fr = '' WHERE ballot_type = 'motion' AND (motion_text IS NULL OR motion_text = '')" ); // phpcs:ignore
+		$wpdb->query( "UPDATE {$t} SET completed = 1 WHERE status = 'finalized'" ); // phpcs:ignore
+		foreach ( $wpdb->get_results( "SELECT id, results FROM {$t} WHERE ballot_type = 'motion' AND status = 'finalized' AND motion_state = ''" ) as $row ) { // phpcs:ignore
+			$b = FV_DB::ballot( $row->id );
+			if ( $b && class_exists( 'FV_Results' ) ) {
+				$a = FV_Results::analyse( $b, FV_DB::meeting( $b->meeting_id ) );
+				$wpdb->update( $t, array( 'motion_state' => 'carried' === $a['outcome'] ? 'carried' : 'defeated' ), array( 'id' => $b->id ) );
+			}
+		}
 	}
 
 	public static function records_dir() {
@@ -74,6 +96,7 @@ class FV_Install {
   description text NULL,
   weight_split tinyint(1) NOT NULL DEFAULT 1,
   vote_page_id bigint(20) unsigned NULL,
+  current_item_id bigint(20) unsigned NULL,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id)
 ) $c;";
@@ -110,6 +133,24 @@ class FV_Install {
   pass_rule varchar(20) NOT NULL DEFAULT 'majority',
   options longtext NOT NULL,
   options_fr longtext NULL,
+  parent_id bigint(20) unsigned NULL,
+  amend_kind varchar(20) NOT NULL DEFAULT '',
+  has_motion tinyint(1) NOT NULL DEFAULT 0,
+  motion_text text NULL,
+  motion_text_fr text NULL,
+  motion_text_orig text NULL,
+  motion_text_fr_orig text NULL,
+  amended_text text NULL,
+  amended_text_fr text NULL,
+  mover_voter_id bigint(20) unsigned NULL,
+  mover_name varchar(255) NOT NULL DEFAULT '',
+  seconder_voter_id bigint(20) unsigned NULL,
+  seconder_name varchar(255) NOT NULL DEFAULT '',
+  motion_state varchar(20) NOT NULL DEFAULT '',
+  disposition_note varchar(255) NOT NULL DEFAULT '',
+  completed tinyint(1) NOT NULL DEFAULT 0,
+  notes text NULL,
+  notes_fr text NULL,
   max_choices int(10) unsigned NOT NULL DEFAULT 1,
   weighting varchar(20) NOT NULL DEFAULT 'equal',
   secrecy varchar(20) NOT NULL DEFAULT 'recorded',
@@ -124,7 +165,8 @@ class FV_Install {
   record_hash char(64) NULL,
   sort_order int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
-  KEY meeting_id (meeting_id)
+  KEY meeting_id (meeting_id),
+  KEY parent_id (parent_id)
 ) $c;";
 
 		// Who has voted (never how, for secret ballots). block_key is "V:<voter>" for equal ballots

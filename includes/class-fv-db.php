@@ -40,16 +40,54 @@ class FV_DB {
 		return $b ? self::hydrate_ballot( $b ) : null;
 	}
 
+	/**
+	 * All items of a meeting in agenda order (each amendment directly after its main item).
+	 * Optionally only those with a given vote status.
+	 */
 	public static function ballots( $meeting_id, $status = null ) {
-		global $wpdb;
-		$sql = 'SELECT * FROM ' . self::t( 'ballots' ) . ' WHERE meeting_id = %d';
-		$args = array( $meeting_id );
-		if ( $status ) {
-			$sql   .= ' AND status = %s';
-			$args[] = $status;
+		$out = array();
+		foreach ( self::agenda( $meeting_id ) as $item ) {
+			$kids = $item->children;
+			unset( $item->children );
+			$out[] = $item;
+			foreach ( $kids as $c ) {
+				$out[] = $c;
+			}
 		}
-		$sql .= ' ORDER BY sort_order ASC, id ASC';
-		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ) );
+		if ( $status ) {
+			$out = array_values( array_filter( $out, function ( $b ) use ( $status ) {
+				return $b->status === $status;
+			} ) );
+		}
+		return $out;
+	}
+
+	/** Top-level agenda items in order, each with ->children (amendments, oldest first). */
+	public static function agenda( $meeting_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'ballots' ) . ' WHERE meeting_id = %d ORDER BY sort_order ASC, id ASC', $meeting_id ) );
+		$rows = array_map( array( __CLASS__, 'hydrate_ballot' ), $rows );
+		$top  = array();
+		$kids = array();
+		foreach ( $rows as $r ) {
+			if ( $r->parent_id ) {
+				$kids[ (int) $r->parent_id ][] = $r;
+			} else {
+				$top[] = $r;
+			}
+		}
+		foreach ( $top as $t ) {
+			$t->children = isset( $kids[ (int) $t->id ] ) ? $kids[ (int) $t->id ] : array();
+			usort( $t->children, function ( $a, $b ) {
+				return (int) $a->id - (int) $b->id;
+			} );
+		}
+		return $top;
+	}
+
+	public static function children( $id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'ballots' ) . ' WHERE parent_id = %d ORDER BY id ASC', $id ) );
 		return array_map( array( __CLASS__, 'hydrate_ballot' ), $rows );
 	}
 
@@ -62,8 +100,13 @@ class FV_DB {
 		if ( ! is_array( $b->options_fr ) ) {
 			$b->options_fr = array();
 		}
-		if ( 'motion' === $b->ballot_type ) {
-			// Motions always offer In favour / Opposed / Abstain (bilingual labels are built in).
+		foreach ( array( 'motion_text', 'motion_text_fr', 'motion_text_orig', 'motion_text_fr_orig', 'amended_text', 'amended_text_fr', 'mover_name', 'seconder_name', 'motion_state', 'disposition_note', 'notes', 'notes_fr', 'amend_kind', 'description_fr', 'title_fr' ) as $f ) {
+			if ( ! isset( $b->$f ) ) {
+				$b->$f = '';
+			}
+		}
+		if ( FV_Items::is_motion_vote( $b ) ) {
+			// Motion votes always offer In favour / Opposed / Abstain (bilingual labels are built in).
 			$b->options     = array( 'In favour', 'Opposed', 'Abstain' );
 			$b->options_fr  = array( 'Pour', 'Contre', 'Abstention' );
 			$b->max_choices = 1;

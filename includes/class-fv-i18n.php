@@ -85,7 +85,7 @@ class FV_I18n {
 	/** Label of option $i in the given language. Motions use built-in bilingual labels. */
 	public static function option( $b, $i, $lang = null ) {
 		$lang = $lang ? $lang : self::lang();
-		if ( 'motion' === $b->ballot_type ) {
+		if ( FV_Items::is_motion_vote( $b ) ) {
 			$keys = array( 'opt_for', 'opt_against', 'opt_abstain' );
 			return isset( $keys[ $i ] ) ? self::in( $lang, $keys[ $i ] ) : '#' . $i;
 		}
@@ -189,6 +189,19 @@ class FV_I18n {
 			'msg_noweight'   => array( 'en' => 'No voting weight is assigned to you for this ballot. Please contact the meeting secretary.', 'fr' => 'Aucun droit de vote ne vous est attribué pour ce scrutin. Veuillez communiquer avec le secrétaire d’assemblée.' ),
 			'msg_error'      => array( 'en' => 'Your vote could not be recorded. Please try again.', 'fr' => 'Votre vote n’a pas pu être enregistré. Veuillez réessayer.' ),
 			// Ballots.
+			'agenda'         => array( 'en' => 'Agenda', 'fr' => 'Ordre du jour' ),
+			'now_current'    => array( 'en' => 'Now under consideration', 'fr' => 'Point en cours' ),
+			'motion_lbl'     => array( 'en' => 'Motion', 'fr' => 'Proposition' ),
+			'moved_by'       => array( 'en' => 'Moved by %s', 'fr' => 'Proposée par %s' ),
+			'seconded_by'    => array( 'en' => 'seconded by %s', 'fr' => 'appuyée par %s' ),
+			'as_amended'     => array( 'en' => 'as amended', 'fr' => 'telle que modifiée' ),
+			'if_carried'     => array( 'en' => 'If carried, the motion will read:', 'fr' => 'Si l’amendement est adopté, la proposition se lira ainsi :' ),
+			'change'         => array( 'en' => 'Proposed change', 'fr' => 'Modification proposée' ),
+			'amendments'     => array( 'en' => 'Amendments', 'fr' => 'Amendements' ),
+			'item_discussed' => array( 'en' => 'Discussed', 'fr' => 'Discussion terminée' ),
+			'item_presented' => array( 'en' => 'Report presented', 'fr' => 'Rapport présenté' ),
+			'item_done'      => array( 'en' => 'Done', 'fr' => 'Terminé' ),
+			'amend_first'    => array( 'en' => 'The amendment is decided first; the vote on the main motion opens afterwards.', 'fr' => 'L’amendement est tranché d’abord; le vote sur la proposition principale suivra.' ),
 			'badge_open'     => array( 'en' => 'Voting open', 'fr' => 'Vote en cours' ),
 			'badge_todo'     => array( 'en' => 'Your vote is needed', 'fr' => 'Votre vote est requis' ),
 			'badge_closed'   => array( 'en' => 'Voting closed', 'fr' => 'Vote terminé' ),
@@ -230,6 +243,12 @@ class FV_I18n {
 			'rule_twothirds' => array( 'en' => 'Required to carry: at least two-thirds (2/3) of the votes cast (special resolution).', 'fr' => 'Requis pour l’adoption : au moins les deux tiers (2/3) des voix exprimées (résolution extraordinaire).' ),
 			'carried'        => array( 'en' => 'The motion is CARRIED.', 'fr' => 'La proposition est ADOPTÉE.' ),
 			'defeated'       => array( 'en' => 'The motion is DEFEATED.', 'fr' => 'La proposition est REJETÉE.' ),
+			'carried_amd'    => array( 'en' => 'The motion, as amended, is CARRIED.', 'fr' => 'La proposition, telle que modifiée, est ADOPTÉE.' ),
+			'defeated_amd'   => array( 'en' => 'The motion, as amended, is DEFEATED.', 'fr' => 'La proposition, telle que modifiée, est REJETÉE.' ),
+			'amend_carried'  => array( 'en' => 'The amendment is CARRIED.', 'fr' => 'L’amendement est ADOPTÉ.' ),
+			'amend_defeated' => array( 'en' => 'The amendment is DEFEATED.', 'fr' => 'L’amendement est REJETÉ.' ),
+			'subst_carried'  => array( 'en' => 'The substitute motion is CARRIED.', 'fr' => 'La proposition de remplacement est ADOPTÉE.' ),
+			'subst_defeated' => array( 'en' => 'The substitute motion is DEFEATED.', 'fr' => 'La proposition de remplacement est REJETÉE.' ),
 			'motion_detail'  => array( 'en' => '%1$s in favour (%2$s) and %3$s opposed (%4$s) of %5$s votes cast.', 'fr' => '%1$s pour (%2$s) et %3$s contre (%4$s), sur %5$s voix exprimées.' ),
 			'tie_defeated'   => array( 'en' => 'The vote is tied; a tied motion is defeated.', 'fr' => 'Le vote est à égalité; une proposition à égalité est rejetée.' ),
 			'no_votes'       => array( 'en' => 'No votes were cast.', 'fr' => 'Aucune voix n’a été exprimée.' ),

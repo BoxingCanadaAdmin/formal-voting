@@ -37,3 +37,32 @@
 .fv-admin .ui-sortable-helper{background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15);display:table}
 .fv-admin #fv-order-status{font-weight:600;color:#00a32a;margin-left:6px}
 .fv-admin #fv-order-status.fv-err{color:#b32d2e}
+/* Agenda */
+.fv-admin .fv-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fv-admin .fv-minutes{margin-left:auto}
+.fv-admin .fv-agenda tr.fv-current-row td{background:#f0f6fc!important;box-shadow:inset 3px 0 0 #2271b1}
+.fv-admin .fv-agenda tr.fv-current-row td:not(:first-child){box-shadow:none}
+.fv-admin .fv-agenda tr.fv-done-row td{opacity:.75}
+.fv-admin .fv-child{margin:6px 0 0 14px;padding-left:8px;border-left:2px solid #c3c4c7;font-size:12px}
+.fv-admin .fv-badge-current{background:#2271b1;color:#fff}
+.fv-admin .fv-badge-type{background:#f0f0f1;color:#1d2327;font-weight:500}
+.fv-admin .fv-badge-state{background:#fcf0c3;color:#5c4400}
+.fv-admin .fv-item-h1 .fv-num{color:#646970;margin-right:4px}
+.fv-admin .fv-item-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@media (max-width:1100px){.fv-admin .fv-item-grid{grid-template-columns:1fr}}
+.fv-admin .fv-panel{background:#fff;border:1px solid #c3c4c7;padding:4px 16px 14px;margin-bottom:16px}
+.fv-admin .fv-panel h2{font-size:15px;display:flex;gap:8px;align-items:center}
+.fv-admin .fv-bi-view{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fv-admin .fv-bi{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fv-admin .fv-bi textarea{width:100%}
+.fv-admin .fv-quote{background:#f6f7f7;border-left:4px solid #2271b1;padding:8px 12px;margin:6px 0;white-space:normal}
+.fv-admin .fv-orig{border-left-color:#8c8f94;color:#50575e}
+.fv-admin .fv-person{margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fv-admin .fv-person-label{display:inline-block;min-width:96px;font-weight:600}
+.fv-admin .fv-person select{max-width:320px}
+.fv-admin .fv-people-form{margin:10px 0}
+.fv-admin .fv-dispose-row{margin:6px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fv-admin .fv-dispose-row input{min-width:240px}
+.fv-admin .fv-blocked{color:#8a4b00;background:#fcf9e8;border-left:4px solid #dba617;padding:6px 10px}
+.fv-admin .fv-state-carried{border-left:4px solid #00a32a}
+.fv-admin .fv-state-defeated,.fv-admin .fv-state-died,.fv-admin .fv-state-withdrawn{border-left:4px solid #b32d2e}

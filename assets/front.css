@@ -64,3 +64,20 @@
 .fv-final-body{padding:0 16px 14px}
 .fv-ballot-final > summary:focus:not(:focus-visible){outline:none}
 .fv-ballot-final > summary:hover{background:#f0f2f4}
+/* Agenda */
+.fv-agenda-h{margin:6px 0 10px;font-size:1.1em}
+.fv-num{display:inline-block;min-width:1.6em;color:#50575e;font-variant-numeric:tabular-nums}
+.fv-item-current{border:2px solid #1d4f91;box-shadow:0 0 0 4px rgba(29,79,145,.14)}
+.fv-item-current.fv-ballot-open{border-color:#1e8a3c;box-shadow:0 0 0 4px rgba(30,138,60,.14)}
+.fv-badge-current{background:#1d4f91;color:#fff}
+.fv-badge-state{background:#fff4d6;color:#7a5600}
+.fv-motion{background:#f6f8fb;border-left:4px solid #1d4f91;border-radius:4px;padding:10px 14px;margin:10px 0}
+.fv-motion-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#50575e;margin-top:4px}
+.fv-motion-text p{margin:4px 0}
+.fv-motion-text.fv-reads{font-style:italic}
+.fv-motion-who{font-size:14px;color:#3c434a;margin-top:6px}
+.fv-amends{margin:12px 0 4px}
+.fv-amends h4{margin:0 0 6px;font-size:.95em}
+.fv-amend{border:1px solid #d0d4da;border-radius:6px;padding:10px 12px;margin:0 0 10px 12px;background:#fff}
+.fv-amend h4{margin:0;font-size:.95em}
+.fv-amend.fv-ballot-open{border:2px solid #1e8a3c}

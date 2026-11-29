@@ -322,9 +322,9 @@ class FV_Frontend {
 	}
 
 	private static function render_ballots( $meeting, $voter, $show_results ) {
-		$ballots = array_filter( FV_DB::ballots( $meeting->id ), function ( $b ) {
-			return 'draft' !== $b->status;
-		} );
+		$agenda  = FV_DB::agenda( $meeting->id );
+		$numbers = FV_Items::numbers( $agenda );
+		$current = (int) $meeting->current_item_id;
 		?>
 		<div class="fv-who">
 			<span><?php printf( esc_html( FV_I18n::t( 'voting_as', '%s' ) ), '<strong>' . esc_html( $voter->name ? $voter->name : $voter->email ) . '</strong>' ); ?><?php echo $voter->province ? ' · ' . esc_html( $voter->province ) : ''; ?></span>
@@ -337,72 +337,163 @@ class FV_Frontend {
 		</div>
 		<div id="fv-pending" class="fv-notice fv-info" role="status" hidden><?php echo esc_html( FV_I18n::t( 'updates_wait' ) ); ?></div>
 		<?php
-		if ( ! $ballots ) {
+		if ( ! $agenda ) {
 			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}
+		echo '<h3 class="fv-agenda-h">' . esc_html( FV_I18n::t( 'agenda' ) ) . '</h3>';
 
-		// Always the order set by the administrator on the meeting screen.
-		$ballots = array_values( $ballots );
-		$order   = array_keys( $ballots );
+		foreach ( $agenda as $b ) {
+			$is_cur   = $current === (int) $b->id;
+			$kids     = $b->children;
+			$open     = FV_Voting::is_accepting( $b ) || (bool) array_filter( $kids, array( 'FV_Voting', 'is_accepting' ) );
+			$todo     = self::needs_vote( $b, $meeting, $voter ) || (bool) array_filter( $kids, function ( $c ) use ( $meeting, $voter ) { return self::needs_vote( $c, $meeting, $voter ); } );
+			$done     = FV_Items::is_done( $b ) && ! $is_cur && ! $open;
+			$head     = '<span class="fv-num">' . esc_html( $numbers[ $b->id ] ) . '</span> ' . esc_html( FV_I18n::ballot_title( $b ) );
+			$badges   = self::badges( $b, $meeting, $voter, $is_cur, $open, $todo );
 
-		foreach ( $order as $k ) {
-			$b         = $ballots[ $k ];
-			$is_block  = FV_Weights::is_block( $b );
-			$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
-			$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
-			$accepting = FV_Voting::is_accepting( $b );
-			$desc      = FV_I18n::ballot_desc( $b );
-			$can_vote  = $accepting && ! $cast && ! ( $is_block && ! $branch );
-			$final     = 'finalized' === $b->status;
-			$results   = $show_results && FV_Results::available( $b, $meeting );
-
-			if ( $accepting ) {
-				$badge = '<span class="fv-badge fv-badge-open"><span class="fv-dot" aria-hidden="true"></span>' . esc_html( FV_I18n::t( $can_vote ? 'badge_todo' : 'badge_open' ) ) . '</span>';
-			} elseif ( $final ) {
-				$badge = '<span class="fv-badge fv-badge-final">' . esc_html( FV_I18n::t( 'badge_final' ) ) . '</span>';
+			if ( $done ) {
+				$out = self::outcome_text( $b, $meeting, $show_results );
+				echo '<details class="fv-card fv-ballot fv-ballot-final"><summary><span class="fv-sum-main"><h3>' . $head . '</h3>' . ( $out ? '<span class="fv-outcome fv-outcome-' . esc_attr( $out[1] ) . '">' . esc_html( $out[0] ) . '</span>' : '' ) . '</span><span class="fv-sum-side">' . $badges . '<span class="fv-more">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- escaped above.
 			} else {
-				$badge = '<span class="fv-badge fv-badge-closed">' . esc_html( FV_I18n::t( 'badge_closed' ) ) . '</span>';
-			}
-			$tag   = '<span class="fv-tag">' . esc_html( FV_I18n::t( 'secret' === $b->secrecy ? 'secret' : 'recorded' ) ) . '</span>';
-			$title = '<h3>' . esc_html( FV_I18n::ballot_title( $b ) ) . '</h3>';
-
-			if ( $final ) {
-				// Finalized: compact one-line summary with the outcome; details on demand.
-				$outcome = '';
-				if ( $results ) {
-					$d       = FV_Results::declaration( $b, FV_Results::analyse( $b, $meeting ), FV_I18n::lang() );
-					$state   = null === $d['success'] ? 'neutral' : ( $d['success'] ? 'success' : 'fail' );
-					$outcome = '<span class="fv-outcome fv-outcome-' . $state . '">' . esc_html( $d['headline'] ) . ( $d['names'] ? ' ' . esc_html( implode( ', ', $d['names'] ) ) : '' ) . '</span>';
-				}
-				echo '<details class="fv-card fv-ballot fv-ballot-final"><summary><span class="fv-sum-main">' . $title . $outcome . '</span><span class="fv-sum-side">' . $badge . '<span class="fv-more">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- parts escaped above.
-			} else {
-				echo '<div class="fv-card fv-ballot' . ( $accepting ? ' fv-ballot-open' : ' fv-ballot-closed' ) . ( $can_vote ? ' fv-ballot-todo' : '' ) . '">';
-				echo '<div class="fv-ballot-head">' . $title . '<span class="fv-head-badges">' . $badge . $tag . '</span></div>'; // phpcs:ignore -- escaped above.
+				$cls = 'fv-card fv-ballot' . ( $is_cur ? ' fv-item-current' : '' ) . ( $open ? ' fv-ballot-open' : '' ) . ( $todo ? ' fv-ballot-todo' : '' );
+				echo '<div class="' . esc_attr( $cls ) . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
 			}
 
+			$desc = FV_I18n::ballot_desc( $b );
 			if ( $desc ) {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
 			}
-
-			if ( $is_block && ! $branch ) {
-				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'not_delegate' ) ) . '</p>';
-			} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id ) {
-				echo '<p class="fv-done">&#10003; ' . esc_html( $is_block ? FV_I18n::t( 'received_block', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ) ) : FV_I18n::t( 'received' ) ) . '</p>';
-			} elseif ( $cast ) {
-				$by = FV_DB::voter( $cast->voter_id );
-				echo '<p class="fv-done">&#10003; ' . esc_html( FV_I18n::t( 'cast_by_other', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : FV_I18n::t( 'another_del' ) ) ) . '</p>';
-			} elseif ( $accepting ) {
-				self::render_form( $b, $meeting, $voter, $branch );
-			} elseif ( ! $final ) {
-				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'closed_wait' ) ) . '</p>';
+			if ( FV_Items::has_motion( $b ) ) {
+				self::render_motion( $b );
 			}
-
-			if ( $results ) {
-				echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
+			if ( $kids ) {
+				echo '<div class="fv-amends"><h4>' . esc_html( FV_I18n::t( 'amendments' ) ) . '</h4>';
+				foreach ( $kids as $c ) {
+					$c_open = FV_Voting::is_accepting( $c );
+					echo '<div class="fv-amend' . ( $c_open ? ' fv-ballot-open' : '' ) . ( self::needs_vote( $c, $meeting, $voter ) ? ' fv-ballot-todo' : '' ) . '">';
+					echo '<div class="fv-ballot-head"><h4><span class="fv-num">' . esc_html( $numbers[ $c->id ] ) . '</span> ' . esc_html( FV_Items::type_label( $c, FV_I18n::lang() ) ) . '</h4><span class="fv-head-badges">' . self::badges( $c, $meeting, $voter, false, $c_open, self::needs_vote( $c, $meeting, $voter ) ) . '</span></div>'; // phpcs:ignore
+					self::render_motion( $c );
+					self::render_vote_area( $c, $meeting, $voter, $show_results );
+					echo '</div>';
+				}
+				echo '</div>';
 			}
-			echo $final ? '</div></details>' : '</div>';
+			if ( FV_Items::is_votable( $b ) ) {
+				if ( 'draft' === $b->status && FV_Items::pending_amendments( $b ) ) {
+					echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'amend_first' ) ) . '</p>';
+				}
+				self::render_vote_area( $b, $meeting, $voter, $show_results );
+			}
+			echo $done ? '</div></details>' : '</div>';
 		}
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
+	}
+
+	private static function needs_vote( $b, $meeting, $voter ) {
+		if ( ! FV_Items::is_votable( $b ) || ! FV_Voting::is_accepting( $b ) ) {
+			return false;
+		}
+		if ( FV_Weights::is_block( $b ) && ! FV_Weights::branch( $voter, $meeting->id ) ) {
+			return false;
+		}
+		return ! FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
+	}
+
+	private static function badges( $b, $meeting, $voter, $is_cur, $open, $todo ) {
+		$h = '';
+		if ( $is_cur ) {
+			$h .= '<span class="fv-badge fv-badge-current">' . esc_html( FV_I18n::t( 'now_current' ) ) . '</span>';
+		}
+		if ( $open ) {
+			$h .= '<span class="fv-badge fv-badge-open"><span class="fv-dot" aria-hidden="true"></span>' . esc_html( FV_I18n::t( $todo ? 'badge_todo' : 'badge_open' ) ) . '</span>';
+		} elseif ( FV_Items::has_motion( $b ) && 'draft' === $b->status ) {
+			$h .= '<span class="fv-badge fv-badge-state">' . esc_html( FV_Items::state_label( FV_Items::motion_state( $b ), FV_I18n::lang() ) ) . '</span>';
+		} elseif ( 'finalized' === $b->status ) {
+			$h .= '<span class="fv-badge fv-badge-final">' . esc_html( FV_I18n::t( 'badge_final' ) ) . '</span>';
+		} elseif ( 'closed' === $b->status ) {
+			$h .= '<span class="fv-badge fv-badge-closed">' . esc_html( FV_I18n::t( 'badge_closed' ) ) . '</span>';
+		}
+		if ( 'amendment' !== $b->ballot_type ) {
+			$h .= '<span class="fv-tag">' . esc_html( FV_Items::type_label( $b, FV_I18n::lang() ) ) . '</span>';
+		}
+		if ( FV_Items::is_votable( $b ) && 'draft' !== $b->status ) {
+			$h .= '<span class="fv-tag">' . esc_html( FV_I18n::t( 'secret' === $b->secrecy ? 'secret' : 'recorded' ) ) . '</span>';
+		}
+		return $h;
+	}
+
+	/** One-line outcome for a finished item: array( text, success|fail|neutral ) or null. */
+	private static function outcome_text( $b, $meeting, $show_results ) {
+		$lang = FV_I18n::lang();
+		if ( FV_Items::is_votable( $b ) && $show_results && FV_Results::available( $b, $meeting ) ) {
+			$d = FV_Results::declaration( $b, FV_Results::analyse( $b, $meeting ), $lang );
+			return array( $d['headline'] . ( $d['names'] ? ' ' . implode( ', ', $d['names'] ) : '' ), null === $d['success'] ? 'neutral' : ( $d['success'] ? 'success' : 'fail' ) );
+		}
+		if ( FV_Items::has_motion( $b ) && FV_Items::is_disposed( $b ) ) {
+			return array( FV_Items::outcome_line( $b, $meeting, $lang ) ?: FV_Items::state_label( FV_Items::motion_state( $b ), $lang ), 'neutral' );
+		}
+		if ( 'discussion' === $b->ballot_type ) {
+			return array( FV_I18n::t( 'item_discussed' ), 'neutral' );
+		}
+		if ( 'report' === $b->ballot_type ) {
+			return array( FV_I18n::t( 'item_presented' ), 'neutral' );
+		}
+		return array( FV_I18n::t( 'item_done' ), 'neutral' );
+	}
+
+	private static function render_motion( $b ) {
+		$lang = FV_I18n::lang();
+		$is_a = 'amendment' === $b->ballot_type;
+		echo '<div class="fv-motion">';
+		$label = $is_a ? FV_I18n::t( 'change' ) : FV_I18n::t( 'motion_lbl' ) . ( FV_Items::was_amended( $b ) ? ' (' . FV_I18n::t( 'as_amended' ) . ')' : '' );
+		echo '<div class="fv-motion-label">' . esc_html( $label ) . '</div>';
+		echo '<div class="fv-motion-text">' . wp_kses_post( wpautop( FV_Items::motion_text( $b ) ) ) . '</div>';
+		if ( $is_a ) {
+			$reads = FV_I18n::pick( (string) $b->amended_text, (string) $b->amended_text_fr );
+			if ( '' !== trim( $reads ) ) {
+				echo '<div class="fv-motion-label">' . esc_html( FV_I18n::t( 'if_carried' ) ) . '</div><div class="fv-motion-text fv-reads">' . wp_kses_post( wpautop( $reads ) ) . '</div>';
+			}
+		}
+		$who = array();
+		if ( FV_Items::has_person( $b, 'mover' ) ) {
+			$who[] = FV_I18n::t( 'moved_by', FV_Items::person( $b, 'mover', $lang ) );
+		}
+		if ( FV_Items::has_person( $b, 'seconder' ) ) {
+			$who[] = FV_I18n::t( 'seconded_by', FV_Items::person( $b, 'seconder', $lang ) );
+		}
+		if ( $who ) {
+			echo '<div class="fv-motion-who">' . esc_html( implode( ', ', $who ) ) . '</div>';
+		}
+		if ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
+			echo '<div class="fv-motion-who"><strong>' . esc_html( FV_Items::state_label( $b->motion_state, $lang ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( $b->disposition_note ) : '' ) . '</div>';
+		}
+		echo '</div>';
+	}
+
+	private static function render_vote_area( $b, $meeting, $voter, $show_results ) {
+		if ( ! FV_Items::is_votable( $b ) || 'draft' === $b->status ) {
+			return;
+		}
+		$is_block  = FV_Weights::is_block( $b );
+		$branch    = $is_block ? FV_Weights::branch( $voter, $meeting->id ) : null;
+		$cast      = FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) );
+		$accepting = FV_Voting::is_accepting( $b );
+
+		if ( $is_block && ! $branch ) {
+			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'not_delegate' ) ) . '</p>';
+		} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id ) {
+			echo '<p class="fv-done">&#10003; ' . esc_html( $is_block ? FV_I18n::t( 'received_block', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ) ) : FV_I18n::t( 'received' ) ) . '</p>';
+		} elseif ( $cast ) {
+			$by = FV_DB::voter( $cast->voter_id );
+			echo '<p class="fv-done">&#10003; ' . esc_html( FV_I18n::t( 'cast_by_other', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ), $by ? ( $by->name ? $by->name : $by->email ) : FV_I18n::t( 'another_del' ) ) ) . '</p>';
+		} elseif ( $accepting ) {
+			self::render_form( $b, $meeting, $voter, $branch );
+		} elseif ( 'finalized' !== $b->status ) {
+			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'closed_wait' ) ) . '</p>';
+		}
+		if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+			echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
+		}
 	}
 
 	private static function render_form( $b, $meeting, $voter, $branch ) {

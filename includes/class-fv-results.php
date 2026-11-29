@@ -46,7 +46,7 @@ class FV_Results {
 			'votes_all'  => FV_Weights::eligible_total( $ballot, $meeting ),
 		);
 
-		if ( 'motion' === $ballot->ballot_type ) {
+		if ( FV_Items::is_motion_vote( $ballot ) ) {
 			$for     = isset( $r['options'][0] ) ? $val( $r['options'][0] ) : 0;
 			$against = isset( $r['options'][1] ) ? $val( $r['options'][1] ) : 0;
 			$abst    = isset( $r['options'][2] ) ? $val( $r['options'][2] ) : 0;
@@ -129,7 +129,14 @@ class FV_Results {
 			case 'carried':
 			case 'defeated':
 			case 'tie_defeated':
-				$out['headline'] = FV_I18n::in( $lang, 'carried' === $a['outcome'] ? 'carried' : 'defeated' );
+				$ok   = 'carried' === $a['outcome'];
+				$base = $ok ? 'carried' : 'defeated';
+				if ( 'amendment' === $ballot->ballot_type ) {
+					$base = ( 'substitute' === $ballot->amend_kind ? 'subst_' : 'amend_' ) . ( $ok ? 'carried' : 'defeated' );
+				} elseif ( FV_Items::was_amended( $ballot ) ) {
+					$base .= '_amd';
+				}
+				$out['headline'] = FV_I18n::in( $lang, $base );
 				$out['success']  = 'carried' === $a['outcome'];
 				$out['lines'][]  = FV_I18n::in( $lang, 'motion_detail',
 					self::votes_label( $a['for'], $lang ), FV_I18n::pct( $a['cast'] > 0 ? 100 * $a['for'] / $a['cast'] : 0, $lang ),
@@ -141,9 +148,9 @@ class FV_Results {
 				$out['lines'][] = FV_I18n::in( $lang, 'two_thirds' === $a['rule'] ? 'rule_twothirds' : 'rule_majority' );
 				break;
 			case 'no_votes':
-				$out['headline'] = 'motion' === $ballot->ballot_type ? FV_I18n::in( $lang, 'defeated' ) : FV_I18n::in( $lang, 'no_votes' );
+				$out['headline'] = FV_Items::is_motion_vote( $ballot ) ? FV_I18n::in( $lang, 'defeated' ) : FV_I18n::in( $lang, 'no_votes' );
 				$out['success']  = false;
-				if ( 'motion' === $ballot->ballot_type ) {
+				if ( FV_Items::is_motion_vote( $ballot ) ) {
 					$out['lines'][] = FV_I18n::in( $lang, 'no_votes' );
 				}
 				break;
@@ -193,7 +200,7 @@ class FV_Results {
 			$max = max( $max, $b['value'] );
 		}
 		$winners = array_merge( $a['names'], $a['tied'] );
-		if ( 'motion' === $ballot->ballot_type ) {
+		if ( FV_Items::is_motion_vote( $ballot ) ) {
 			$winners = 'carried' === $a['outcome'] ? array( 0 ) : ( in_array( $a['outcome'], array( 'defeated', 'tie_defeated' ), true ) ? array( 1 ) : array() );
 		}
 		$d0 = self::declaration( $ballot, $a, $lang );
@@ -211,7 +218,7 @@ class FV_Results {
 		foreach ( $a['bars'] as $b ) {
 			$w   = $max > 0 ? 100 * $b['value'] / $max : 0;
 			$win = in_array( $b['i'], $winners, true );
-			$cls = 'fv-bar-row' . ( $win ? ' fv-bar-win' : '' ) . ( 'motion' === $ballot->ballot_type ? ( 0 === $b['i'] ? ' fv-bar-for' : ' fv-bar-against' ) : '' );
+			$cls = 'fv-bar-row' . ( $win ? ' fv-bar-win' : '' ) . ( FV_Items::is_motion_vote( $ballot ) ? ( 0 === $b['i'] ? ' fv-bar-for' : ' fv-bar-against' ) : '' );
 			printf(
 				'<div class="%1$s"><div class="fv-bar-label">%2$s</div><div class="fv-bar-track"><div class="fv-bar-fill" style="width:%3$.2f%%"></div></div><div class="fv-bar-val"><strong>%4$s</strong> <span>%5$s</span></div></div>',
 				esc_attr( $cls ),
@@ -250,19 +257,23 @@ class FV_Results {
 		return ob_get_clean();
 	}
 
-	/** Change-detection signature for the 2-second poll. */
+	/** Change-detection signature for the 2-second poll: anything on the agenda a voter can see. */
 	public static function signature( $meeting, $voter = null, $detail = false ) {
-		global $wpdb;
-		$parts = array();
+		$parts = array( 'cur:' . (int) $meeting->current_item_id );
 		foreach ( FV_DB::ballots( $meeting->id ) as $b ) {
-			if ( 'draft' === $b->status ) {
-				continue;
-			}
-			$p = $b->id . ':' . $b->status . ':' . ( self::available( $b, $meeting ) ? 'R' : '-' );
-			if ( $voter ) {
+			$p = implode( ':', array(
+				$b->id,
+				(int) $b->parent_id,
+				$b->status,
+				FV_Items::motion_state( $b ),
+				(int) $b->completed,
+				md5( $b->title . '|' . $b->title_fr . '|' . $b->description . '|' . $b->description_fr . '|' . $b->motion_text . '|' . $b->motion_text_fr . '|' . FV_Items::person( $b, 'mover' ) . '|' . FV_Items::person( $b, 'seconder' ) . '|' . $b->disposition_note ),
+				( FV_Items::is_votable( $b ) && self::available( $b, $meeting ) ) ? 'R' : '-',
+			) );
+			if ( $voter && FV_Items::is_votable( $b ) && 'draft' !== $b->status ) {
 				$p .= ':' . ( FV_DB::block_cast( $b->id, FV_Weights::block_key( $voter, $b ) ) ? 'V' : '-' );
 			}
-			if ( $detail ) {
+			if ( $detail && 'draft' !== $b->status ) {
 				$p .= ':' . FV_Voting::participation_count( $b->id );
 			}
 			$parts[] = $p;
