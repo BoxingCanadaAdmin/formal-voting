@@ -108,6 +108,17 @@ Everyone on a meeting's attendance list — voting and non-voting members and in
 
 On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
 
+## Member accounts and sign-in status
+
+The committee's members table has an **Account and sign-in** column:
+
+- **No account (email-link sign-in only)**, with **Create account**;
+- **Has not set a password yet** (with the date the link was sent), or **link expired** after 24 hours — WordPress keeps a pending set-password link on the account until it is used;
+- **Password set**;
+- **Last signed in …** with their password (recorded from version 4.21), and **Last used an email sign-in link …** for members who sign in with emailed links.
+
+**Send password reset** (or **Send a new set-password link** when the password was never set) emails that member a fresh link, valid for 24 hours. It is available to administrators and to the committee's chair and secretary, in the backend and on the website's Manage tab.
+
 ## Managing committees on the website
 
 Chairs and secretaries do all their committee work on the website, on their committee's page: when signed in they see two tabs, **Committee page** and **Manage this committee**. The Manage tab shows the same screens as the WordPress backend — meetings, agenda editor and item screens (with the agenda column), votes and results, attendance and guests, calendar invitations, minutes notes and contributions, agenda suggestions, attachments, members and committee settings — using the full width of the screen. Forms return to the website after saving.

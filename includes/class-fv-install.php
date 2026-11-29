@@ -172,6 +172,7 @@ class FV_Install {
   role varchar(20) NOT NULL DEFAULT 'member',
   user_id bigint(20) unsigned NULL,
   created_at datetime NOT NULL,
+  last_link_signin datetime NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY committee_email (committee_id,email),
   KEY user_id (user_id)

@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Committees {
 
 	public static function init() {
-		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'delete_member', 'import_members', 'member_account', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
+		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'delete_member', 'import_members', 'member_account', 'member_reset', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -133,7 +133,7 @@ class FV_Admin_Committees {
 		/* ---------- Members ---------- */
 		echo '<h2>' . esc_html__( 'Members', 'formal-voting' ) . ' <span class="count">(' . count( $members ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html__( 'Chairs and secretaries can manage meetings and agenda items; they sign in with their email and a password (an account is created for them and they receive an email to set the password). Other members can sign in with a private email link, or be given a password account too.', 'formal-voting' ) . '</p>';
-		echo '<table class="widefat striped fv-members"><thead><tr><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Password sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<table class="widefat striped fv-members"><thead><tr><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		if ( ! $members ) {
 			echo '<tr><td colspan="6">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';
 		}
@@ -143,12 +143,34 @@ class FV_Admin_Committees {
 			echo '</form>';
 			$f = 'form="fv-mem-' . (int) $mem->id . '"';
 			printf( '<td><input %s name="name" value="%s"></td><td><input %s type="email" name="email" value="%s" required></td><td><input %s name="province" value="%s" size="4"></td><td>%s</td>', $f, esc_attr( $mem->name ), $f, esc_attr( $mem->email ), $f, esc_attr( $mem->province ), self::role_select( $mem->role, $f ) ); // phpcs:ignore
-			echo '<td>';
-			if ( $mem->user_id && get_user_by( 'id', $mem->user_id ) ) {
-				echo '&#10003; ' . esc_html__( 'Has an account', 'formal-voting' );
+			echo '<td class="fv-acct">';
+			$st = FV_Committees::account_status( $mem );
+			if ( $st['account'] ) {
+				if ( 'set' === $st['password'] ) {
+					echo '<span class="fv-acct-state fv-acct-ok">&#10003; ' . esc_html__( 'Password set', 'formal-voting' ) . '</span>';
+				} elseif ( 'pending' === $st['password'] ) {
+					/* translators: %s date */
+					echo '<span class="fv-acct-state fv-acct-wait">&#9203; ' . esc_html__( 'Has not set a password yet', 'formal-voting' ) . '</span><br><span class="description">' . esc_html( sprintf( __( 'Link sent %s', 'formal-voting' ), FV_DB::local( $st['link_sent'] ) ) ) . '</span>';
+				} else {
+					/* translators: %s date */
+					echo '<span class="fv-acct-state fv-acct-bad">&#9888; ' . esc_html__( 'Has not set a password — link expired', 'formal-voting' ) . '</span><br><span class="description">' . esc_html( sprintf( __( 'Link sent %s', 'formal-voting' ), FV_DB::local( $st['link_sent'] ) ) ) . '</span>';
+				}
+				echo '<br><span class="description">' . esc_html( $st['last_login'] ? sprintf( /* translators: %s date */ __( 'Last signed in %s', 'formal-voting' ), FV_DB::local( $st['last_login'] ) ) : __( 'No password sign-in recorded', 'formal-voting' ) ) . '</span>';
+				if ( 'set' === $st['password'] && $st['link_sent'] ) {
+					/* translators: %s date */
+					echo '<br><span class="description">' . esc_html( sprintf( __( 'Reset link sent %s', 'formal-voting' ), FV_DB::local( $st['link_sent'] ) ) ) . '</span>';
+				}
+				echo '<br>';
+				FV_Admin::form_open( 'member_reset', array( 'member_id' => $mem->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( sprintf( __( 'Email %s a link to set a new password?', 'formal-voting' ), $mem->email ) ) . '\');"' );
+				echo '<button class="button-link">' . esc_html( 'set' === $st['password'] ? __( 'Send password reset', 'formal-voting' ) : __( 'Send a new set-password link', 'formal-voting' ) ) . '</button></form>';
 			} else {
+				echo '<span class="description">' . esc_html__( 'No account (email-link sign-in only)', 'formal-voting' ) . '</span><br>';
 				FV_Admin::form_open( 'member_account', array( 'member_id' => $mem->id ), 'class="fv-inline"' );
 				echo '<button class="button button-small">' . esc_html__( 'Create account', 'formal-voting' ) . '</button></form>';
+			}
+			if ( $st['last_link'] ) {
+				/* translators: %s date */
+				echo '<br><span class="description">' . esc_html( sprintf( __( 'Last used an email sign-in link %s', 'formal-voting' ), FV_DB::local( $st['last_link'] ) ) ) . '</span>';
 			}
 			echo '</td><td class="fv-actions"><button class="button button-small" ' . $f . '>' . esc_html__( 'Save', 'formal-voting' ) . '</button> '; // phpcs:ignore
 			FV_Admin::form_open( 'delete_member', array( 'member_id' => $mem->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Remove this member from the committee? Their WordPress account (if any) is not deleted.', 'formal-voting' ) ) . '\');"' );
@@ -461,6 +483,19 @@ class FV_Admin_Committees {
 		}
 		$r = FV_Committees::ensure_account( $mem );
 		FV_Admin::back( array( 'view' => 'committee', 'id' => $mem->committee_id ), is_wp_error( $r ) ? $r->get_error_message() : sprintf( __( 'Account ready; %s has been emailed a link to set their password.', 'formal-voting' ), $mem->email ), is_wp_error( $r ) ? 'error' : 'success' );
+	}
+
+	public static function do_member_reset() {
+		FV_Admin::guard( 'member_reset' );
+		$mem  = FV_Committees::member( absint( $_POST['member_id'] ?? 0 ) );
+		$user = $mem && $mem->user_id ? get_user_by( 'id', (int) $mem->user_id ) : null;
+		if ( ! $user ) {
+			FV_Admin::back( array(), __( 'This member has no account.', 'formal-voting' ), 'error' );
+		}
+		$r = retrieve_password( $user->user_login );
+		FV_DB::audit( 'member_password_reset_sent', $user->user_email, 0 );
+		/* translators: %s email */
+		FV_Admin::back( array( 'view' => 'committee', 'id' => $mem->committee_id ), is_wp_error( $r ) ? $r->get_error_message() : sprintf( __( 'A password link has been emailed to %s. It is valid for 24 hours.', 'formal-voting' ), $user->user_email ), is_wp_error( $r ) ? 'error' : 'success' );
 	}
 
 	public static function do_delete_member() {

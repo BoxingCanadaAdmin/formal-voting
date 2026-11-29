@@ -42,6 +42,58 @@ class FV_Committees {
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE id = %d', $id ) );
 	}
 
+	/* ---- Sign-in tracking ---- */
+
+	public static function record_login( $login, $user ) {
+		if ( $user instanceof WP_User ) {
+			update_user_meta( $user->ID, 'fv_last_login', FV_DB::now() );
+			update_user_meta( $user->ID, 'fv_password_set', 1 ); // Signing in with a password means they have one.
+		}
+	}
+
+	public static function record_password_set( $user ) {
+		if ( $user instanceof WP_User ) {
+			update_user_meta( $user->ID, 'fv_password_set', 1 );
+			update_user_meta( $user->ID, 'fv_password_set_at', FV_DB::now() );
+		}
+	}
+
+	public static function record_link_signin( $member_id ) {
+		global $wpdb;
+		$wpdb->update( FV_DB::t( 'members' ), array( 'last_link_signin' => FV_DB::now() ), array( 'id' => $member_id ) );
+	}
+
+	/**
+	 * Account status for the members table:
+	 * array( 'account' => bool, 'password' => 'set'|'pending'|'expired'|'unknown', 'link_sent' => UTC|'',
+	 *        'last_login' => UTC|'', 'last_link' => UTC|'' )
+	 */
+	public static function account_status( $mem ) {
+		$out  = array( 'account' => false, 'password' => '', 'link_sent' => '', 'last_login' => '', 'last_link' => (string) ( $mem->last_link_signin ?? '' ) );
+		$user = $mem->user_id ? get_user_by( 'id', (int) $mem->user_id ) : null;
+		if ( ! $user ) {
+			return $out;
+		}
+		$out['account']    = true;
+		$out['last_login'] = (string) get_user_meta( $user->ID, 'fv_last_login', true );
+		$key               = (string) $user->user_activation_key;
+		if ( $key && false !== strpos( $key, ':' ) ) {
+			$ts = (int) strtok( $key, ':' );
+			if ( $ts > 0 ) {
+				$out['link_sent'] = gmdate( 'Y-m-d H:i:s', $ts );
+			}
+		}
+		$expiry = (int) apply_filters( 'password_reset_expiration', DAY_IN_SECONDS );
+		if ( get_user_meta( $user->ID, 'fv_password_set', true ) ) {
+			$out['password'] = 'set';
+		} elseif ( $out['link_sent'] ) {
+			$out['password'] = ( strtotime( $out['link_sent'] . ' UTC' ) + $expiry < time() ) ? 'expired' : 'pending';
+		} else {
+			$out['password'] = 'set'; // WordPress clears the setup link once a password has been chosen.
+		}
+		return $out;
+	}
+
 	public static function by_page( $page_id ) {
 		global $wpdb;
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE page_id = %d LIMIT 1', $page_id ) ); // phpcs:ignore

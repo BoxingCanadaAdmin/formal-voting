@@ -132,6 +132,9 @@ class FV_Auth {
 			return null;
 		}
 		$session = self::store( $voter->id, 'session', self::SESSION_TTL );
+		if ( ! empty( $voter->member_id ) ) {
+			FV_Committees::record_link_signin( (int) $voter->member_id );
+		}
 		self::set_cookie( self::cookie_name( $meeting_id ), $session, time() + self::SESSION_TTL );
 		$_COOKIE[ self::cookie_name( $meeting_id ) ] = $session;
 		return $voter;
@@ -232,6 +235,7 @@ class FV_Auth {
 			return null;
 		}
 		$session = self::store( $mem->id, 'csession', self::SESSION_TTL );
+		FV_Committees::record_link_signin( (int) $mem->id );
 		self::set_cookie( self::committee_cookie( $cid ), $session, time() + self::SESSION_TTL );
 		$_COOKIE[ self::committee_cookie( $cid ) ] = $session;
 		return $mem;
