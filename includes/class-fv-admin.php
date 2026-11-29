@@ -214,6 +214,9 @@ class FV_Admin {
 			case 'translation':
 				FV_Translate::view_settings();
 				break;
+			case 'calendar':
+				FV_Calendar::view_settings();
+				break;
 			default:
 				FV_Admin_Committees::view_list();
 		}

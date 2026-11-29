@@ -72,6 +72,15 @@ Everyone on a meeting's attendance list — voting and non-voting members and in
 
 On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
 
+## Events Calendar
+
+**Committees › Events Calendar** (administrators) puts scheduled meetings on The Events Calendar:
+
+- **Another website** (e.g. the main website): enter its address (https://…), a username there that can publish events, and an **Application Password** created on that site under *Users › Profile › Application Passwords*. **Test the connection** checks both.
+- **This website**: if The Events Calendar is installed on the same site.
+
+Each meeting then has a **Show on the Events Calendar** tickbox (ticked by default for open committees; configurable) and an optional end time. Saving the meeting creates or updates its event: English/French title, date and time in the site's time zone, location, and a link to the meeting page. Unticking it or deleting the meeting removes the event. The meeting screen shows the event link and an **Update now** button; **Send all upcoming meetings now** catches up existing meetings. An optional category ID and "publish as draft" are available.
+
 ## Automatic translation
 
 **Committees › Set up automatic translation** (administrators). Choose a service and paste its key:

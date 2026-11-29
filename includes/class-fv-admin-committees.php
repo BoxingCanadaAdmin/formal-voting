@@ -41,6 +41,7 @@ class FV_Admin_Committees {
 		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Committees', 'formal-voting' ) . '</h1>';
 		if ( FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
+			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'translation' ) ) ) . '">' . esc_html( FV_Translate::enabled() ? __( 'Translation settings', 'formal-voting' ) : __( 'Set up automatic translation', 'formal-voting' ) ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
@@ -204,8 +205,10 @@ class FV_Admin_Committees {
 		}
 		echo '</select></td></tr>';
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="starts_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Date and time', 'formal-voting' ), esc_attr( $m ? FV_Admin::in_local( $m->starts_at ) : '' ), esc_html( wp_timezone_string() ) );
+		printf( '<tr><th>%s</th><td><input type="time" name="ends_time" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Ends at', 'formal-voting' ), esc_attr( $m && $m->ends_at ? get_date_from_gmt( $m->ends_at, 'H:i' ) : '' ), esc_html__( 'Optional; used for the Events Calendar.', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td><input class="regular-text" name="location" value="%s" placeholder="%s"></td></tr>', esc_html__( 'Location', 'formal-voting' ), esc_attr( $m ? $m->location : '' ), esc_attr__( 'e.g. Online (Zoom) / Ottawa', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="presence_required" value="1" %s> %s</label></td></tr>', esc_html__( 'Voting', 'formal-voting' ), checked( ! $m || (int) $m->presence_required, true, false ), esc_html__( 'Only voting members marked present can vote (members who sign in while the meeting is in progress are marked present automatically)', 'formal-voting' ) );
+		FV_Calendar::form_row( $m, $c );
 		echo '</tbody></table>';
 		submit_button( $m ? __( 'Save meeting', 'formal-voting' ) : __( 'Create meeting', 'formal-voting' ) );
 		echo '</form>';
@@ -231,6 +234,7 @@ class FV_Admin_Committees {
 		echo '<h1>' . esc_html( $m->title ) . ' <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( self::status_label( $m->status ) ) . '</span></h1>';
 		echo '<p class="description">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
 
+		FV_Calendar::meeting_line( $m );
 		echo '<p class="fv-toolbar">';
 		$status_btn = function ( $to, $label, $primary = false, $confirm = '' ) use ( $m ) {
 			FV_Admin::form_open( 'meeting_status', array( 'meeting_id' => $m->id, 'to' => $to ), 'class="fv-inline"' . ( $confirm ? ' onsubmit="return confirm(\'' . esc_js( $confirm ) . '\');"' : '' ) );
@@ -527,6 +531,11 @@ class FV_Admin_Committees {
 			'location'          => sanitize_text_field( wp_unslash( $_POST['location'] ?? '' ) ),
 			'presence_required' => empty( $_POST['presence_required'] ) ? 0 : 1,
 		);
+		$end_time = preg_match( '/^\d{2}:\d{2}$/', (string) ( $_POST['ends_time'] ?? '' ) ) ? $_POST['ends_time'] : '';
+		$data['ends_at'] = ( $starts && $end_time ) ? FV_Admin::to_utc( get_date_from_gmt( $starts, 'Y-m-d' ) . 'T' . $end_time ) : null;
+		if ( isset( $_POST['calendar'] ) || FV_Calendar::enabled() ) {
+			$data['calendar'] = empty( $_POST['calendar'] ) ? 0 : 1;
+		}
 		if ( '' === $data['title'] ) {
 			FV_Admin::back( array( 'view' => 'committee', 'id' => $cid ), __( 'A meeting needs a title.', 'formal-voting' ), 'error' );
 		}
@@ -552,6 +561,15 @@ class FV_Admin_Committees {
 			FV_Committees::sync_roster( FV_DB::meeting( $id ) );
 			FV_DB::audit( 'meeting_created', $data['title'], $id );
 		}
+		$saved = FV_DB::meeting( $id );
+		if ( (int) $saved->calendar || $saved->calendar_event_id ) {
+			$r = FV_Calendar::sync( $saved );
+			if ( is_wp_error( $r ) ) {
+				/* translators: %s error */
+				FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), sprintf( __( 'Meeting saved, but the Events Calendar was not updated: %s', 'formal-voting' ), $r->get_error_message() ), 'error' );
+			}
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), (int) $saved->calendar ? __( 'Meeting saved and the Events Calendar updated.', 'formal-voting' ) : __( 'Meeting saved and removed from the Events Calendar.', 'formal-voting' ) );
+		}
 		FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Meeting saved.', 'formal-voting' ) );
 	}
 
@@ -565,6 +583,9 @@ class FV_Admin_Committees {
 		}
 		if ( FV_Admin::roll_locked( $id ) ) {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Close all open votes first.', 'formal-voting' ), 'error' );
+		}
+		if ( $m->calendar_event_id ) {
+			FV_Calendar::remove( $m ); // Best effort: the meeting is deleted either way.
 		}
 		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $id ) ) as $bid ) {
 			FV_Attachments::delete_for_item( $bid );
