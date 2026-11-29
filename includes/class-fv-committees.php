@@ -296,6 +296,12 @@ class FV_Committees {
 		}
 		FV_Committees::sync_roster( FV_DB::meeting( $id ) );
 		FV_Specials::ensure( $id );
+		// Items marked "Recurring" / "Add to the next meeting" on the previous meeting.
+		$src = $copy_from ? $copy_from : (int) $wpdb->get_var( $wpdb->prepare(
+			'SELECT id FROM ' . FV_DB::t( 'meetings' ) . ' WHERE committee_id = %d AND id <> %d ORDER BY ( starts_at IS NULL ), ( starts_at > %s ), starts_at DESC, id DESC LIMIT 1',
+			$cid, $id, $data['starts_at'] ? $data['starts_at'] : '9999-12-31'
+		) );
+		FV_Items::carry_forward( $src, FV_DB::meeting( $id ) );
 		FV_DB::audit( 'meeting_created', $data['title'], $id );
 		return $id;
 	}

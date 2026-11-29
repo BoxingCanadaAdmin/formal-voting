@@ -266,6 +266,7 @@ class FV_Install {
   notes_fr text NULL,
   approves_meeting_id bigint(20) unsigned NULL,
   special varchar(20) NOT NULL DEFAULT '',
+  carry varchar(10) NOT NULL DEFAULT '',
   special_data text NULL,
   next_meeting_id bigint(20) unsigned NULL,
   max_choices int(10) unsigned NOT NULL DEFAULT 1,

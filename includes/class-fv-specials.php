@@ -210,10 +210,12 @@ class FV_Specials {
 			FV_Admin::back( $back, __( 'Test mode: the next meeting was recorded but not created.', 'formal-voting' ) );
 		}
 		$nid = FV_Committees::create_meeting( $data, (int) $m->id );
+		$carried = FV_Items::$carried;
+		$has_approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'ballots' ) . " WHERE meeting_id = %d AND ballot_type = 'minutes' AND approves_meeting_id = %d", $nid, $m->id ) );
 		// First item of the next meeting: approval of this meeting's minutes.
 		$date_en = $m->starts_at ? FV_I18n::date( $m->starts_at, 'en' ) : '';
 		$date_fr = $m->starts_at ? FV_I18n::date( $m->starts_at, 'fr' ) : '';
-		$wpdb->insert( FV_DB::t( 'ballots' ), self::base_row( $nid, 10 ) + array(
+		if ( ! $has_approval ) $wpdb->insert( FV_DB::t( 'ballots' ), self::base_row( $nid, 1 ) + array(
 			'ballot_type'         => 'minutes',
 			'has_motion'          => 1,
 			'approves_meeting_id' => $m->id,
@@ -225,6 +227,10 @@ class FV_Specials {
 		$wpdb->update( FV_DB::t( 'ballots' ), array( 'completed' => 1, 'next_meeting_id' => $nid, 'special_data' => '' ), array( 'id' => $b->id ) );
 		FV_DB::audit( 'next_meeting_created', $title, $m->id, $b->id );
 		$msg = __( 'The next meeting has been created.', 'formal-voting' );
+		if ( $carried ) {
+			/* translators: %d count */
+			$msg .= ' ' . sprintf( _n( '%d item was carried forward to it.', '%d items were carried forward to it.', $carried, 'formal-voting' ), $carried );
+		}
 		$n   = FV_DB::meeting( $nid );
 		if ( (int) $n->calendar ) {
 			$r    = FV_Calendar::sync( $n );

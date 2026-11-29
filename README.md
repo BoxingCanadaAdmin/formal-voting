@@ -52,6 +52,16 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 The new/edit item form has an **Attachments** section above **Save item**: add up to five links or documents (each with English/French titles, the language of the content and, for items with a motion, whether it goes with the item or the motion); **+ Add another attachment** shows more rows. They are attached when the item is saved. When editing, existing attachments are listed with a **Remove** tickbox; their order is changed on the item's screen.
 
+### Recurring items and items for the next meeting
+
+Every item has a **Next meeting** setting (in the item form, and as a drop-down under the title on the item's screen):
+
+- **Only this meeting** (default);
+- **Add to the next meeting** — copied onto the next meeting's agenda once; the copy is not marked, so it does not continue after that;
+- **Recurring** — copied onto every following meeting (the copy stays recurring).
+
+The copying happens when the committee's next meeting is created, either with **Schedule next meeting** or with the meeting form (it then takes the items from the committee's most recent earlier meeting). Copies are fresh items — no mover, seconder, votes or notes — with their attachments. A carried **Approval of minutes** item approves the minutes of the meeting it came from. Marked items show ↻ Recurring or → Add to next meeting in the agenda table and the agenda column.
+
 ### Standing items: next meeting and adjournment
 
 Every meeting ends with two standing items, added automatically (also to existing meetings that have not been adjourned). They always stay last, cannot be deleted or duplicated, and other items are added above them.

@@ -369,6 +369,56 @@ class FV_Items {
 	 * title, text, type, motion wording (as amended), vote settings and attachments; no mover,
 	 * seconder, amendments, votes, outcome, notes or schedule. Returns the new id or WP_Error.
 	 */
+	/** Label for an item's carry-forward setting, in a language ('' when none). */
+	public static function carry_label( $b, $lang = 'en' ) {
+		if ( 'recurring' === ( $b->carry ?? '' ) ) {
+			return 'fr' === $lang ? 'Récurrent' : 'Recurring';
+		}
+		if ( 'next' === ( $b->carry ?? '' ) ) {
+			return 'fr' === $lang ? 'À la prochaine réunion' : 'Add to next meeting';
+		}
+		return '';
+	}
+
+	/** Items carried forward by the last carry_forward() call. */
+	public static $carried = 0;
+
+	/**
+	 * Copy the items marked "Recurring" or "Add to the next meeting" from meeting $src_id onto the
+	 * new meeting $target (as fresh items: no mover, seconder, votes or notes; attachments copied).
+	 * Recurring items stay recurring; "next meeting" items arrive unmarked. A carried "Approval of
+	 * minutes" item approves the minutes of the meeting it came from.
+	 */
+	public static function carry_forward( $src_id, $target ) {
+		global $wpdb;
+		self::$carried = 0;
+		$src = $src_id ? FV_DB::meeting( (int) $src_id ) : null;
+		if ( ! $src || ! $target || (int) $src->id === (int) $target->id ) {
+			return 0;
+		}
+		foreach ( FV_DB::agenda( $src->id ) as $b ) {
+			if ( FV_Specials::is_special( $b ) || '' === (string) $b->carry ) {
+				continue;
+			}
+			$new = self::duplicate( $b, $target );
+			if ( is_wp_error( $new ) ) {
+				continue;
+			}
+			$nid  = is_array( $new ) ? (int) ( $new['id'] ?? 0 ) : (int) $new;
+			$nid  = $nid ? $nid : (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $target->id ) );
+			$data = array( 'carry' => 'recurring' === $b->carry ? 'recurring' : '' );
+			if ( 'minutes' === $b->ballot_type ) {
+				$data['approves_meeting_id'] = 'approved' !== $src->minutes_status ? (int) $src->id : null;
+			}
+			$wpdb->update( FV_DB::t( 'ballots' ), $data, array( 'id' => $nid ) );
+			self::$carried++;
+		}
+		if ( self::$carried ) {
+			FV_DB::audit( 'items_carried_forward', self::$carried . ' from meeting ' . $src->id, $target->id );
+		}
+		return self::$carried;
+	}
+
 	public static function duplicate( $b, $target ) {
 		global $wpdb;
 		if ( $b->parent_id ) {

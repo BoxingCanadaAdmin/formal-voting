@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Agenda {
 
 	public static function init() {
-		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item', 'election_declare', 'step_item' ) as $a ) {
+		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item', 'election_declare', 'step_item', 'item_carry' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -75,6 +75,9 @@ class FV_Admin_Agenda {
 			}
 			echo '</td><td>';
 			echo '<strong><a href="' . esc_url( self::item_url( $b->id ) ) . '">' . esc_html( $b->title ) . '</a></strong>';
+			if ( '' !== ( $cl = FV_Items::carry_label( $b ) ) ) {
+				echo ' <span class="fv-badge fv-badge-carry fv-carry-' . esc_attr( $b->carry ) . '" title="' . esc_attr__( 'Will be added to the next meeting', 'formal-voting' ) . '">' . ( 'recurring' === $b->carry ? '&#8635; ' : '&#8594; ' ) . esc_html( $cl ) . '</span>';
+			}
 			if ( ! empty( $mn_pending[ (int) $b->id ] ) ) {
 				/* translators: %d count */
 				echo ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::item_url( $b->id ) . '#fv-mnotes' ) . '">' . esc_html( sprintf( _n( '%d minutes contribution', '%d minutes contributions', $mn_pending[ (int) $b->id ], 'formal-voting' ), $mn_pending[ (int) $b->id ] ) ) . '</a>';
@@ -326,6 +329,18 @@ class FV_Admin_Agenda {
 				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $v( 'approves_meeting_id' ), (int) $x->id, false ), esc_html( $x->title . ( $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
 			}
 			echo '</select><p class="description">' . esc_html__( 'Meetings of this committee whose minutes are not yet approved. The motion wording is filled in for you if left blank.', 'formal-voting' ) . '</p></td></tr>';
+			if ( ! FV_Specials::is_special( $b ) ) {
+				$carry = (string) $v( 'carry', '' );
+				echo '<tr><th>' . esc_html__( 'Next meeting', 'formal-voting' ) . '</th><td>';
+				foreach ( array(
+					''          => __( 'Only this meeting', 'formal-voting' ),
+					'next'      => __( 'Add to the next meeting — once (it is not marked to continue after that)', 'formal-voting' ),
+					'recurring' => __( 'Recurring — add to every following meeting', 'formal-voting' ),
+				) as $k => $label ) {
+					printf( '<label style="display:block;margin:2px 0"><input type="radio" name="carry" value="%s" %s> %s</label>', esc_attr( $k ), checked( $carry, $k, false ), esc_html( $label ) );
+				}
+				echo '<p class="description">' . esc_html__( 'Copied onto the agenda (as a new item, with its attachments) when the committee\'s next meeting is created.', 'formal-voting' ) . '</p></td></tr>';
+			}
 			printf( '<tr class="fv-if-optmotion"><th>%s</th><td><label><input type="checkbox" name="has_motion" value="1" %s> %s</label></td></tr>', esc_html__( 'Motion', 'formal-voting' ), checked( (bool) $v( 'has_motion' ), true, false ), esc_html__( 'This item has a motion (e.g. "That the report be received")', 'formal-voting' ) );
 			printf(
 				'<tr class="fv-if-motion"><th>%s<p class="description">%s</p></th><td class="fv-bi"><textarea name="motion_text" rows="4" placeholder="%s">%s</textarea><textarea name="motion_text_fr" lang="fr" rows="4" placeholder="%s">%s</textarea></td></tr>',
@@ -515,6 +530,7 @@ class FV_Admin_Agenda {
 			}
 			$data += array(
 				'ballot_type'    => $type,
+				'carry'          => in_array( $_POST['carry'] ?? '', array( 'next', 'recurring' ), true ) ? sanitize_key( $_POST['carry'] ) : '',
 				'has_motion'     => $has,
 				'motion_text'    => $has ? $txt( 'motion_text' ) : '',
 				'motion_text_fr' => $has ? $txt( 'motion_text_fr' ) : '',
@@ -718,6 +734,14 @@ class FV_Admin_Agenda {
 		echo '</h1>';
 		if ( $b->title_fr ) {
 			echo '<p class="description" lang="fr">' . esc_html( $b->title_fr ) . '</p>';
+		}
+		if ( ! $parent && ! FV_Specials::is_special( $b ) ) {
+			FV_Admin::form_open( 'item_carry', array( 'item_id' => $b->id ), 'class="fv-carry-form"' );
+			echo '<label>' . esc_html__( 'Next meeting:', 'formal-voting' ) . ' <select name="carry" onchange="this.form.submit()">';
+			foreach ( array( '' => __( 'Only this meeting', 'formal-voting' ), 'next' => __( 'Add to the next meeting (once)', 'formal-voting' ), 'recurring' => __( 'Recurring — every following meeting', 'formal-voting' ) ) as $k => $label ) {
+				echo '<option value="' . esc_attr( $k ) . '"' . selected( (string) $b->carry, $k, false ) . '>' . esc_html( $label ) . '</option>';
+			}
+			echo '</select></label> <noscript><button class="button button-small">' . esc_html__( 'Save', 'formal-voting' ) . '</button></noscript></form>';
 		}
 		echo '<p>';
 		if ( ! $is_cur && ! $parent ) {
@@ -950,6 +974,9 @@ class FV_Admin_Agenda {
 			$tags = '';
 			if ( $current === (int) $it->id ) {
 				$tags .= '<span class="fv-badge fv-badge-current">' . esc_html__( 'Current', 'formal-voting' ) . '</span>';
+			}
+			if ( '' !== ( $cl = FV_Items::carry_label( $it ) ) ) {
+				$tags .= '<span class="fv-badge fv-badge-carry">' . ( 'recurring' === $it->carry ? '&#8635; ' : '&#8594; ' ) . esc_html( $cl ) . '</span>';
 			}
 			if ( ! empty( $pending[ (int) $it->id ] ) ) {
 				/* translators: %d count */
@@ -1246,6 +1273,18 @@ class FV_Admin_Agenda {
 		}
 		$btn( 'prev', __( '‹ Previous item', 'formal-voting' ), $pos > 0 ? $agenda[ $pos - 1 ] : null );
 		$btn( 'next', __( 'Next item ›', 'formal-voting' ), $pos < count( $agenda ) - 1 ? $agenda[ $pos + 1 ] : null );
+	}
+
+	public static function do_item_carry() {
+		global $wpdb;
+		$b = self::load_item( 'item_carry' );
+		if ( $b->parent_id || FV_Specials::is_special( $b ) ) {
+			FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), __( 'This item cannot be carried forward.', 'formal-voting' ), 'error' );
+		}
+		$carry = in_array( $_POST['carry'] ?? '', array( 'next', 'recurring' ), true ) ? sanitize_key( $_POST['carry'] ) : '';
+		$wpdb->update( FV_DB::t( 'ballots' ), array( 'carry' => $carry ), array( 'id' => $b->id ) );
+		$msg = array( '' => __( 'This item stays with this meeting only.', 'formal-voting' ), 'next' => __( 'This item will be added to the next meeting.', 'formal-voting' ), 'recurring' => __( 'This item is recurring: it will be added to every following meeting.', 'formal-voting' ) );
+		FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), $msg[ $carry ] );
 	}
 
 	public static function do_step_item() {

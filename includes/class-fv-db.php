@@ -100,7 +100,7 @@ class FV_DB {
 		if ( ! is_array( $b->options_fr ) ) {
 			$b->options_fr = array();
 		}
-		foreach ( array( 'motion_text', 'motion_text_fr', 'motion_text_orig', 'motion_text_fr_orig', 'amended_text', 'amended_text_fr', 'mover_name', 'seconder_name', 'motion_state', 'disposition_note', 'notes', 'notes_fr', 'amend_kind', 'description_fr', 'title_fr', 'special', 'special_data' ) as $f ) {
+		foreach ( array( 'motion_text', 'motion_text_fr', 'motion_text_orig', 'motion_text_fr_orig', 'amended_text', 'amended_text_fr', 'mover_name', 'seconder_name', 'motion_state', 'disposition_note', 'notes', 'notes_fr', 'amend_kind', 'description_fr', 'title_fr', 'special', 'special_data', 'carry' ) as $f ) {
 			if ( ! isset( $b->$f ) ) {
 				$b->$f = '';
 			}

@@ -543,6 +543,10 @@ class FV_Admin_Committees {
 			$wpdb->update( FV_DB::t( 'meetings' ), $data, array( 'id' => $id ) );
 		} else {
 			$id = FV_Committees::create_meeting( $data );
+			if ( FV_Items::$carried ) {
+				/* translators: %d count */
+				$carry_msg = sprintf( _n( '%d item was carried forward from the previous meeting.', '%d items were carried forward from the previous meeting.', FV_Items::$carried, 'formal-voting' ), FV_Items::$carried );
+			}
 		}
 		$saved = FV_DB::meeting( $id );
 		if ( (int) $saved->calendar || $saved->calendar_event_id ) {
@@ -551,9 +555,9 @@ class FV_Admin_Committees {
 				/* translators: %s error */
 				FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), sprintf( __( 'Meeting saved, but the Events Calendar was not updated: %s', 'formal-voting' ), $r->get_error_message() ), 'error' );
 			}
-			FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), (int) $saved->calendar ? __( 'Meeting saved and the Events Calendar updated.', 'formal-voting' ) : __( 'Meeting saved and removed from the Events Calendar.', 'formal-voting' ) );
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), ( (int) $saved->calendar ? __( 'Meeting saved and the Events Calendar updated.', 'formal-voting' ) : __( 'Meeting saved and removed from the Events Calendar.', 'formal-voting' ) ) . ( isset( $carry_msg ) ? ' ' . $carry_msg : '' ) );
 		}
-		FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Meeting saved.', 'formal-voting' ) );
+		FV_Admin::back( array( 'view' => 'meeting', 'id' => $id ), __( 'Meeting saved.', 'formal-voting' ) . ( isset( $carry_msg ) ? ' ' . $carry_msg : '' ) );
 	}
 
 	public static function do_delete_meeting() {
