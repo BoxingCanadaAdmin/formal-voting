@@ -659,7 +659,7 @@ class FV_Admin {
 	}
 
 	/** Store a new order for a meeting's ballots: positions 10, 20, 30… in the order given. */
-	private static function set_order( $mid, $ids ) {
+	public static function set_order( $mid, $ids ) {
 		global $wpdb;
 		$current = array_map( 'intval', wp_list_pluck( FV_DB::agenda( $mid ), 'id' ) );
 		$ids     = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );

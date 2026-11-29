@@ -164,6 +164,28 @@ class FV_Attachments {
 		return (int) $wpdb->insert_id;
 	}
 
+	/** Copy an attachment to another item (documents are copied on disk under a new name). */
+	public static function copy_to_item( $a, $ballot_id ) {
+		global $wpdb;
+		$row = (array) $a;
+		unset( $row['id'] );
+		$row['ballot_id']    = $ballot_id;
+		$row['committee_id'] = 0;
+		$row['created_at']   = FV_DB::now();
+		if ( 'file' === $a->kind && $a->file ) {
+			$src = self::dir() . '/' . basename( $a->file );
+			if ( ! is_readable( $src ) ) {
+				return false;
+			}
+			$ext         = pathinfo( $a->file, PATHINFO_EXTENSION );
+			$row['file'] = wp_generate_password( 24, false ) . ( $ext ? '.' . $ext : '' );
+			if ( ! @copy( $src, self::dir() . '/' . $row['file'] ) ) { // phpcs:ignore
+				return false;
+			}
+		}
+		return (bool) $wpdb->insert( FV_DB::t( 'attachments' ), $row );
+	}
+
 	public static function delete( $a ) {
 		global $wpdb;
 		if ( 'file' === $a->kind && $a->file ) {

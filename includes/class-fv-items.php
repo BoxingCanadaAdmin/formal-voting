@@ -297,6 +297,68 @@ class FV_Items {
 		}
 	}
 
+	/**
+	 * Duplicate an agenda item into a meeting (the same one, placed right after the original,
+	 * or another meeting of the same committee, placed last). The copy is a fresh draft: same
+	 * title, text, type, motion wording (as amended), vote settings and attachments; no mover,
+	 * seconder, amendments, votes, outcome, notes or schedule. Returns the new id or WP_Error.
+	 */
+	public static function duplicate( $b, $target ) {
+		global $wpdb;
+		if ( $b->parent_id ) {
+			return new WP_Error( 'fv_dup', __( 'Amendments cannot be duplicated.', 'formal-voting' ) );
+		}
+		$src = FV_DB::meeting( $b->meeting_id );
+		if ( ! $target || ! $src || (int) $target->committee_id !== (int) $src->committee_id ) {
+			return new WP_Error( 'fv_dup', __( 'Items can only be copied to meetings of the same committee.', 'formal-voting' ) );
+		}
+		if ( 'adjourned' === $target->status ) {
+			return new WP_Error( 'fv_dup', __( 'That meeting has been adjourned.', 'formal-voting' ) );
+		}
+		$t     = FV_DB::t( 'ballots' );
+		$same  = (int) $target->id === (int) $b->meeting_id;
+		$order = $same ? (int) $b->sort_order + 1 : 10 + (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(sort_order) FROM {$t} WHERE meeting_id = %d", $target->id ) );
+		if ( $same ) {
+			// Make room directly after the original.
+			$wpdb->query( $wpdb->prepare( "UPDATE {$t} SET sort_order = sort_order + 10 WHERE meeting_id = %d AND parent_id IS NULL AND sort_order > %d", $target->id, (int) $b->sort_order ) );
+			$order = (int) $b->sort_order + 5;
+		}
+		$raw = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t} WHERE id = %d", $b->id ), ARRAY_A );
+		$new = array();
+		foreach ( array( 'title', 'title_fr', 'description', 'description_fr', 'ballot_type', 'pass_rule', 'options', 'options_fr', 'max_choices', 'weighting', 'secrecy', 'has_motion', 'motion_text', 'motion_text_fr' ) as $f ) {
+			$new[ $f ] = $raw[ $f ];
+		}
+		if ( $same ) {
+			$new['title']    = sprintf( __( '%s (copy)', 'formal-voting' ), $raw['title'] );
+			$new['title_fr'] = '' !== (string) $raw['title_fr'] ? sprintf( '%s (copie)', $raw['title_fr'] ) : '';
+		}
+		// Approval of minutes: keep the target only if it still makes sense in the new meeting.
+		$approves = (int) $raw['approves_meeting_id'];
+		$am       = $approves ? FV_DB::meeting( $approves ) : null;
+		$new['approves_meeting_id'] = ( $am && 'approved' !== $am->minutes_status && $approves !== (int) $target->id ) ? $approves : null;
+		$new += array(
+			'meeting_id' => $target->id,
+			'status'     => 'draft',
+			'sort_order' => $order,
+		);
+		$wpdb->insert( $t, $new );
+		$id = (int) $wpdb->insert_id;
+		if ( ! $id ) {
+			return new WP_Error( 'fv_dup', __( 'The item could not be copied.', 'formal-voting' ) );
+		}
+		$failed = 0;
+		foreach ( FV_Attachments::for_item( $b->id ) as $a ) {
+			if ( ! FV_Attachments::copy_to_item( $a, $id ) ) {
+				$failed++;
+			}
+		}
+		if ( $same ) {
+			FV_Admin::set_order( $target->id, wp_list_pluck( FV_DB::agenda( $target->id ), 'id' ) ); // Tidy positions to 10, 20, 30…
+		}
+		FV_DB::audit( 'item_duplicated', 'from item ' . $b->id . ( $failed ? " ($failed attachments not copied)" : '' ), $target->id, $id );
+		return $id;
+	}
+
 	/** Item is finished (collapsed on the voter page). */
 	public static function is_done( $b ) {
 		if ( 'finalized' === $b->status || ! empty( $b->completed ) ) {

@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.1.0
+Stable tag: 4.2.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -69,6 +69,11 @@ item text) and motion attachments (shown inside the motion, e.g. the document th
 meeting to approve). Voters see them on the agenda. Uploaded documents are stored privately in
 uploads/formal-voting-records/documents/ and open only for voters signed in to that meeting and
 for administrators. Attachments are listed in the minutes.
+
+Duplicate: copy an agenda item into the same meeting (placed right after it) or into another
+meeting of the same committee — handy for recurring items such as reports or approval of minutes.
+The copy keeps the title, text, type, motion wording (as amended), vote settings and attachments,
+and starts as a fresh draft without mover, seconder, amendments, votes, outcome or notes.
 
 Minutes: download a minutes PDF in English or French from the meeting screen. It lists
 attendance, each item with mover, seconder, amendments, outcome and vote totals, the

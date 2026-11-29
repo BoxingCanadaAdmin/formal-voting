@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Agenda {
 
 	public static function init() {
-		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move' ) as $a ) {
+		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -86,6 +86,8 @@ class FV_Admin_Agenda {
 			echo '<td>' . ( FV_Items::is_votable( $b ) && 'draft' === $b->status && FV_Items::is_disposed( $b ) ? '<span class="description">' . esc_html__( 'No vote taken', 'formal-voting' ) . '</span>' : ( FV_Items::is_votable( $b ) ? FV_Admin::status_badge( $b->status ) . ( 'draft' !== $b->status ? ' <span class="description">' . (int) FV_Voting::participation_count( $b->id ) . ' / ' . (int) FV_Weights::eligible_units( $b, $m ) . '</span>' : '' ) : '<span class="description">' . esc_html__( 'No vote', 'formal-voting' ) . '</span>' ) ) . '</td>'; // phpcs:ignore
 			echo '<td class="fv-actions">';
 			printf( '<a class="button button-primary" href="%s">%s</a> ', esc_url( self::item_url( $b->id ) ), esc_html__( 'Manage', 'formal-voting' ) );
+			FV_Admin::form_open( 'duplicate_item', array( 'item_id' => $b->id, 'target_meeting_id' => $m->id, 'back' => 'meeting' ), 'class="fv-inline"' );
+			echo '<button class="button" title="' . esc_attr__( 'Copy this item, placed right after it', 'formal-voting' ) . '">' . esc_html__( 'Duplicate', 'formal-voting' ) . '</button></form> ';
 			if ( ! $is_cur ) {
 				FV_Admin::form_open( 'set_current', array( 'meeting_id' => $m->id, 'item_id' => $b->id ), 'class="fv-inline"' );
 				echo '<button class="button">' . esc_html__( 'Make current', 'formal-voting' ) . '</button></form>';
@@ -544,6 +546,17 @@ class FV_Admin_Agenda {
 			FV_Admin::form_open( 'set_current', array( 'meeting_id' => $m->id, 'item_id' => $b->id, 'back' => 'item' ), 'class="fv-inline"' );
 			echo '<button class="button button-primary">' . esc_html__( 'Make this the current item', 'formal-voting' ) . '</button></form> ';
 		}
+		if ( ! $parent ) {
+			$targets = array_filter( FV_Committees::meetings( $m->committee_id ), function ( $x ) use ( $m ) {
+				return 'adjourned' !== $x->status || (int) $x->id === (int) $m->id;
+			} );
+			FV_Admin::form_open( 'duplicate_item', array( 'item_id' => $b->id, 'back' => 'item' ), 'class="fv-inline fv-dup-form"' );
+			echo '<button class="button">' . esc_html__( 'Duplicate to', 'formal-voting' ) . '</button> <select name="target_meeting_id">';
+			foreach ( $targets as $x ) {
+				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $x->id, (int) $m->id, false ), esc_html( ( (int) $x->id === (int) $m->id ? __( 'this meeting', 'formal-voting' ) : $x->title ) . ( (int) $x->id !== (int) $m->id && $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
+			}
+			echo '</select></form> ';
+		}
 		if ( 'draft' === $b->status ) {
 			printf( '<a class="button" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'ballot', 'meeting' => $m->id, 'id' => $b->id ) ) ), esc_html__( 'Edit item', 'formal-voting' ) );
 			FV_Admin::form_open( 'ballot_action', array( 'ballot_id' => $b->id, 'do' => 'delete' ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Delete this item (and its draft amendments)?', 'formal-voting' ) ) . '\');"' );
@@ -755,6 +768,34 @@ class FV_Admin_Agenda {
 	/* ================================================================== */
 	/* Handlers                                                            */
 	/* ================================================================== */
+
+	public static function do_duplicate_item() {
+		$b      = self::load_item( 'duplicate_item' );
+		$target = FV_DB::meeting( absint( $_POST['target_meeting_id'] ?? 0 ) );
+		if ( $target && ! FV_Perm::can_edit( (int) $target->committee_id ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'formal-voting' ), esc_html__( 'Not allowed', 'formal-voting' ), array( 'response' => 403 ) );
+		}
+		$r = FV_Items::duplicate( $b, $target );
+		if ( is_wp_error( $r ) ) {
+			FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), $r->get_error_message(), 'error' );
+		}
+		$copy = FV_DB::ballot( $r );
+		$msg  = (int) $target->id === (int) $b->meeting_id
+			? __( 'Item duplicated. Review the copy below.', 'formal-voting' )
+			/* translators: %s meeting */
+			: sprintf( __( 'Item copied to %s.', 'formal-voting' ), $target->title );
+		if ( 'minutes' === $copy->ballot_type && ! $copy->approves_meeting_id ) {
+			$msg .= ' ' . __( 'Choose which meeting\'s minutes this item approves (Edit item).', 'formal-voting' );
+		}
+		if ( FV_Items::has_motion( $copy ) ) {
+			$msg .= ' ' . __( 'Record the mover and seconder for the copy.', 'formal-voting' );
+		}
+		if ( 'meeting' === ( $_POST['back'] ?? '' ) ) {
+			wp_safe_redirect( add_query_arg( array( 'fv_notice' => rawurlencode( $msg ), 'fv_type' => 'success' ), FV_Admin::url( array( 'view' => 'meeting', 'id' => $target->id ) ) ) . '#fv-ballot-sort' );
+			exit;
+		}
+		FV_Admin::back( array( 'view' => 'item', 'id' => $r ), $msg );
+	}
 
 	public static function do_attach_add() {
 		$cid = absint( $_POST['committee_id'] ?? 0 );
