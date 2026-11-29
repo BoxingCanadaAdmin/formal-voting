@@ -258,6 +258,7 @@ class FV_I18n {
 			'badge_closed'   => array( 'en' => 'Voting closed', 'fr' => 'Vote terminé' ),
 			'badge_final'    => array( 'en' => 'Final', 'fr' => 'Final' ),
 			'show_details'   => array( 'en' => 'Show details', 'fr' => 'Afficher les détails' ),
+			'hide_details'   => array( 'en' => 'Hide details', 'fr' => 'Masquer les détails' ),
 			'none_open'      => array( 'en' => 'No ballots are open yet.', 'fr' => 'Aucun scrutin n’est encore ouvert.' ),
 			'auto_refresh'   => array( 'en' => 'This page refreshes automatically.', 'fr' => 'Cette page s’actualise automatiquement.' ),
 			'updates_wait'   => array( 'en' => 'There are updates on this page. They will appear after you submit your vote.', 'fr' => 'Cette page comporte des mises à jour. Elles s’afficheront après la soumission de votre vote.' ),

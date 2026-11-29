@@ -48,6 +48,10 @@ If a save fails (for example a question with only one option), the editor comes 
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.
 
+### Running the agenda
+
+Pressing **Mark as done** on an item takes the chair straight to the next agenda item still to be dealt with. If the item was the one under consideration, the next item becomes current, and the meeting page updates within a couple of seconds. On the meeting page, completed items collapse; **Show details** / **Hide details** opens and closes them, and an opened item stays open through the automatic refresh.
+
 ### Contributions to the minutes
 
 Everyone on a meeting's attendance list — voting and non-voting members and invited guests — can suggest additions to the minutes from the meeting page, on any agenda item or as a general note. Suggestions appear under **Contributions to the minutes** on the meeting's admin screen (and on each item's screen), with a count on the committee's meeting list. The chair or secretary can edit a contribution (English and French, or move it to another item), approve it, decline it, withdraw an approval or delete it, at any time. Approved contributions appear with the item's minutes notes on the meeting page and in the minutes PDF. Contributors see their own suggestions marked "awaiting approval". Suggestions close once the minutes are approved; administrators can still edit.

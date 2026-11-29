@@ -56,7 +56,8 @@
 .fv-sum-main h3{font-size:1em;margin:0}
 .fv-sum-side{display:flex;align-items:center;gap:10px;flex-shrink:0}
 .fv-more{font-size:13px;color:#1d4f91;text-decoration:underline}
-.fv-ballot-final[open] .fv-more{display:none}
+.fv-more-hide,.fv-ballot-final[open] .fv-more-show{display:none}
+.fv-ballot-final[open] .fv-more-hide{display:inline}
 .fv-outcome{font-size:.9em;font-weight:700}
 .fv-outcome-success{color:#14672b}
 .fv-outcome-fail{color:#8a1f20}

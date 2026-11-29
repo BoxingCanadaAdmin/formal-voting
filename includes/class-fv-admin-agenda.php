@@ -967,9 +967,26 @@ class FV_Admin_Agenda {
 
 	public static function do_item_complete() {
 		global $wpdb;
-		$b = self::load_item( 'item_complete' );
-		$wpdb->update( FV_DB::t( 'ballots' ), array( 'completed' => empty( $_POST['done'] ) ? 0 : 1 ), array( 'id' => $b->id ) );
-		FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), __( 'Saved.', 'formal-voting' ) );
+		$b    = self::load_item( 'item_complete' );
+		$done = ! empty( $_POST['done'] );
+		$wpdb->update( FV_DB::t( 'ballots' ), array( 'completed' => $done ? 1 : 0 ), array( 'id' => $b->id ) );
+		if ( ! $done ) {
+			FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), __( 'Marked as not done.', 'formal-voting' ) );
+		}
+		// Done: move on to the next agenda item still to be dealt with. If this item was the one under
+		// consideration (or none was), it also becomes the current item on the meeting page.
+		$m    = FV_DB::meeting( $b->meeting_id );
+		$top  = $b->parent_id ? FV_DB::ballot( $b->parent_id ) : $b;
+		$next = self::next_open_item( $m, (int) $top->id );
+		$cur  = (int) $m->current_item_id;
+		if ( ! $b->parent_id && ( ! $cur || $cur === (int) $b->id ) ) {
+			self::set_current( $m, $next ? (int) $next->id : 0 );
+		}
+		if ( ! $next ) {
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Marked as done. All agenda items are done.', 'formal-voting' ) );
+		}
+		/* translators: %s title of the next item */
+		FV_Admin::back( array( 'view' => 'item', 'id' => $next->id ), sprintf( __( 'Marked as done. Next item: %s', 'formal-voting' ), $next->title ) );
 	}
 
 	public static function do_item_notes() {
@@ -980,6 +997,19 @@ class FV_Admin_Agenda {
 			'notes_fr' => sanitize_textarea_field( wp_unslash( $_POST['notes_fr'] ?? '' ) ),
 		), array( 'id' => $b->id ) );
 		FV_Admin::back( array( 'view' => 'item', 'id' => $b->id ), __( 'Notes saved.', 'formal-voting' ) );
+	}
+
+	/** First item after $after_id that is not done, else the first not-done item before it; or null. */
+	private static function next_open_item( $m, $after_id ) {
+		$agenda = FV_DB::agenda( $m->id );
+		$ids    = array_map( 'intval', wp_list_pluck( $agenda, 'id' ) );
+		$pos    = array_search( (int) $after_id, $ids, true );
+		foreach ( array_merge( false === $pos ? array() : array_slice( $agenda, $pos + 1 ), $agenda ) as $item ) {
+			if ( (int) $item->id !== (int) $after_id && ! FV_Items::is_done( $item ) ) {
+				return $item;
+			}
+		}
+		return null;
 	}
 
 	private static function set_current( $m, $item_id ) {

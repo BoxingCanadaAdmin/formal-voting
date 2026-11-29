@@ -406,7 +406,7 @@ class FV_Frontend {
 
 			if ( $done ) {
 				$out = self::outcome_text( $b, $meeting, $show_results );
-				echo '<details class="fv-card fv-ballot fv-ballot-final"><summary><span class="fv-sum-main"><h3>' . $head . '</h3>' . ( $out ? '<span class="fv-outcome fv-outcome-' . esc_attr( $out[1] ) . '">' . esc_html( $out[0] ) . '</span>' : '' ) . '</span><span class="fv-sum-side">' . $badges . '<span class="fv-more">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- escaped above.
+				echo '<details class="fv-card fv-ballot fv-ballot-final" data-fv-item="' . (int) $b->id . '"><summary><span class="fv-sum-main"><h3>' . $head . '</h3>' . ( $out ? '<span class="fv-outcome fv-outcome-' . esc_attr( $out[1] ) . '">' . esc_html( $out[0] ) . '</span>' : '' ) . '</span><span class="fv-sum-side">' . $badges . '<span class="fv-more"><span class="fv-more-show">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span><span class="fv-more-hide">' . esc_html( FV_I18n::t( 'hide_details' ) ) . '</span></span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- escaped above.
 			} else {
 				$cls = 'fv-card fv-ballot' . ( $is_cur ? ' fv-item-current' : '' ) . ( $open ? ' fv-ballot-open' : '' ) . ( $todo ? ' fv-ballot-todo' : '' );
 				echo '<div class="' . esc_attr( $cls ) . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
@@ -447,6 +447,8 @@ class FV_Frontend {
 		}
 		echo FV_Minute_Notes::render_front( $meeting, null, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
+		// Keep completed items the viewer opened open across the automatic refresh.
+		echo "<script>(function(){var k='fv_open_" . (int) $meeting->id . "',o;try{o=JSON.parse(sessionStorage.getItem(k)||'[]');}catch(e){o=[];}document.querySelectorAll('details[data-fv-item]').forEach(function(d){if(o.indexOf(d.dataset.fvItem)>-1){d.open=true;}d.addEventListener('toggle',function(){var i=o.indexOf(d.dataset.fvItem);if(d.open){if(i<0){o.push(d.dataset.fvItem);}}else if(i>-1){o.splice(i,1);}try{sessionStorage.setItem(k,JSON.stringify(o));}catch(e){}});});})();</script>";
 	}
 
 	private static function needs_vote( $b, $meeting, $voter ) {
