@@ -56,6 +56,19 @@ class FV_Minutes {
 		return trim( html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES, 'UTF-8' ) );
 	}
 
+	private static function attachment_lines( $pdf, $list, $lang, $indent ) {
+		if ( ! $list ) {
+			return;
+		}
+		$pdf->font( true, 9 );
+		$pdf->paragraph( self::l( $lang, 'attachments' ), $indent );
+		$pdf->font( false, 9 );
+		foreach ( $list as $a ) {
+			$pdf->paragraph( '•  ' . FV_Attachments::title( $a, $lang ) . ' — ' . ( 'file' === $a->kind ? self::l( $lang, 'document' ) . ' (' . $a->original_name . ')' : $a->url ), $indent );
+		}
+		$pdf->font( false, 10 );
+	}
+
 	private static function people_line( $b, $lang ) {
 		$mv = FV_Items::person( $b, 'mover', $lang );
 		$sc = FV_Items::person( $b, 'seconder', $lang );
@@ -108,6 +121,7 @@ class FV_Minutes {
 		$pdf->paragraph( self::people_line( $b, $lang ), 14 );
 		$pdf->font( false, 10 );
 		$pdf->paragraph( self::plain( $orig ), 28 );
+		self::attachment_lines( $pdf, FV_Attachments::for_item( $b->id, 'motion' ), $lang, 28 );
 
 		foreach ( FV_Items::children( $b ) as $c ) {
 			$pdf->space( 3 );
@@ -115,6 +129,7 @@ class FV_Minutes {
 			$pdf->paragraph( $numbers[ $c->id ] . ' ' . FV_Items::type_label( $c, $lang ), 14 );
 			$pdf->font( false, 10 );
 			$pdf->paragraph( self::people_line( $c, $lang ) . ' ' . self::plain( FV_Items::motion_text( $c, $lang ) ), 28 );
+			self::attachment_lines( $pdf, FV_Attachments::for_item( $c->id ), $lang, 28 );
 			if ( ! self::vote_block( $pdf, $c, $m, $lang ) ) {
 				$line = FV_Items::outcome_line( $c, $m, $lang );
 				$pdf->paragraph( '' !== $line ? $line : FV_Items::state_label( FV_Items::motion_state( $c ), $lang ), 28 );
@@ -210,15 +225,7 @@ class FV_Minutes {
 			if ( '' !== $text ) {
 				$pdf->paragraph( $text );
 			}
-			if ( ! empty( $attach[ (int) $b->id ] ) ) {
-				$pdf->font( true, 9 );
-				$pdf->paragraph( self::l( $lang, 'attachments' ), 14 );
-				$pdf->font( false, 9 );
-				foreach ( $attach[ (int) $b->id ] as $a ) {
-					$pdf->paragraph( '•  ' . FV_Attachments::title( $a, $lang ) . ' — ' . ( 'file' === $a->kind ? self::l( $lang, 'document' ) . ' (' . $a->original_name . ')' : $a->url ), 14 );
-				}
-				$pdf->font( false, 10 );
-			}
+			self::attachment_lines( $pdf, FV_Attachments::scoped( $attach[ (int) $b->id ] ?? array(), 'item' ), $lang, 14 );
 			$said = false;
 			if ( FV_Items::has_motion( $b ) ) {
 				if ( FV_Items::has_person( $b, 'mover' ) || FV_Items::is_disposed( $b ) || 'draft' !== $b->status ) {

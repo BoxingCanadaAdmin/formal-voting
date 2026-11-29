@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.0.0
+Stable tag: 4.1.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -64,7 +64,9 @@ every voter's screen. Finished items fold down to one line with their outcome.
 
 Attachments: on an item's Manage screen, add links (web addresses) or upload documents (PDF,
 Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG, PNG), with English/French titles and an
-optional language tag. Voters see them under the item. Uploaded documents are stored privately in
+optional language tag. Items that carry a motion have two lists: item attachments (shown with the
+item text) and motion attachments (shown inside the motion, e.g. the document the motion asks the
+meeting to approve). Voters see them on the agenda. Uploaded documents are stored privately in
 uploads/formal-voting-records/documents/ and open only for voters signed in to that meeting and
 for administrators. Attachments are listed in the minutes.
 

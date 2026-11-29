@@ -203,8 +203,12 @@ class FV_Frontend {
 		$action     = sanitize_key( $_POST['fv_action'] );
 		$meeting_id = isset( $_POST['fv_meeting'] ) ? absint( $_POST['fv_meeting'] ) : 0;
 		$meeting    = FV_DB::meeting( $meeting_id );
-		// Back to the same page and view (e.g. the committee page's ?fv_meeting=…).
-		$url        = remove_query_arg( array( 'fv_msg', 'fv_lang', 'fv_token', 'fv_m' ) );
+		// Back to the same page and view (e.g. the committee page's ?fv_meeting=…). Built from the
+		// page's permalink, so links emailed from here are absolute and never use the request's Host header.
+		$url        = self::page_url();
+		if ( ! empty( $_GET['fv_meeting'] ) ) {
+			$url = add_query_arg( 'fv_meeting', absint( $_GET['fv_meeting'] ), $url );
+		}
 		if ( ! $meeting ) {
 			return;
 		}
@@ -391,9 +395,10 @@ class FV_Frontend {
 			if ( $desc ) {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $desc ) ) . '</div>';
 			}
-			echo FV_Attachments::render_list( $attach[ (int) $b->id ] ?? array() ); // phpcs:ignore -- escaped in render_list().
+			$item_att = $attach[ (int) $b->id ] ?? array();
+			echo FV_Attachments::render_list( FV_Attachments::scoped( $item_att, 'item' ) ); // phpcs:ignore -- escaped in render_list().
 			if ( FV_Items::has_motion( $b ) ) {
-				self::render_motion( $b );
+				self::render_motion( $b, FV_Attachments::scoped( $item_att, 'motion' ) );
 			}
 			if ( $kids ) {
 				echo '<div class="fv-amends"><h4>' . esc_html( FV_I18n::t( 'amendments' ) ) . '</h4>';
@@ -401,8 +406,7 @@ class FV_Frontend {
 					$c_open = FV_Voting::is_accepting( $c );
 					echo '<div class="fv-amend' . ( $c_open ? ' fv-ballot-open' : '' ) . ( self::needs_vote( $c, $meeting, $voter ) ? ' fv-ballot-todo' : '' ) . '">';
 					echo '<div class="fv-ballot-head"><h4><span class="fv-num">' . esc_html( $numbers[ $c->id ] ) . '</span> ' . esc_html( FV_Items::type_label( $c, FV_I18n::lang() ) ) . '</h4><span class="fv-head-badges">' . self::badges( $c, $meeting, $voter, false, $c_open, self::needs_vote( $c, $meeting, $voter ) ) . '</span></div>'; // phpcs:ignore
-					self::render_motion( $c );
-					echo FV_Attachments::render_list( $attach[ (int) $c->id ] ?? array() ); // phpcs:ignore
+					self::render_motion( $c, $attach[ (int) $c->id ] ?? array() );
 					self::render_vote_area( $c, $meeting, $voter, $show_results );
 					echo '</div>';
 				}
@@ -474,7 +478,7 @@ class FV_Frontend {
 		return array( FV_I18n::t( 'item_done' ), 'neutral' );
 	}
 
-	private static function render_motion( $b ) {
+	private static function render_motion( $b, $attachments = array() ) {
 		$lang = FV_I18n::lang();
 		$is_a = 'amendment' === $b->ballot_type;
 		echo '<div class="fv-motion">';
@@ -494,6 +498,7 @@ class FV_Frontend {
 		if ( FV_Items::has_person( $b, 'seconder' ) ) {
 			$who[] = FV_I18n::t( 'seconded_by', FV_Items::person( $b, 'seconder', $lang ) );
 		}
+		echo FV_Attachments::render_list( $attachments ); // phpcs:ignore -- escaped in render_list().
 		if ( $who ) {
 			echo '<div class="fv-motion-who">' . esc_html( implode( ', ', $who ) ) . '</div>';
 		}

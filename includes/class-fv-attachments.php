@@ -39,9 +39,17 @@ class FV_Attachments {
 		return FV_Install::records_dir() . '/documents';
 	}
 
-	public static function for_item( $ballot_id ) {
+	/** An item's attachments; $scope 'item' (with the item text) or 'motion' (with its motion), or null for both. */
+	public static function for_item( $ballot_id, $scope = null ) {
 		global $wpdb;
-		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d ORDER BY sort_order ASC, id ASC', $ballot_id ) );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d ORDER BY sort_order ASC, id ASC', $ballot_id ) );
+		return null === $scope ? $rows : self::scoped( $rows, $scope );
+	}
+
+	public static function scoped( $list, $scope ) {
+		return array_values( array_filter( (array) $list, function ( $a ) use ( $scope ) {
+			return ( $a->scope ? $a->scope : 'item' ) === $scope;
+		} ) );
 	}
 
 	/** All attachments of a meeting's items, keyed by ballot id. */
@@ -81,15 +89,15 @@ class FV_Attachments {
 		return 'file' === $a->kind ? add_query_arg( 'fv_doc', (int) $a->id, home_url( '/' ) ) : $a->url;
 	}
 
-	private static function next_order( $owner, $is_committee ) {
+	private static function next_order( $owner, $is_committee, $scope = 'item' ) {
 		global $wpdb;
 		return 10 + (int) ( $is_committee
 			? $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE committee_id = %d AND ballot_id = 0', $owner->id ) )
-			: $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d', $owner->id ) ) );
+			: $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort_order) FROM ' . FV_DB::t( 'attachments' ) . ' WHERE ballot_id = %d AND scope = %s', $owner->id, $scope ) ) );
 	}
 
-	private static function owner_cols( $owner, $is_committee ) {
-		return $is_committee ? array( 'ballot_id' => 0, 'committee_id' => $owner->id ) : array( 'ballot_id' => $owner->id, 'committee_id' => 0 );
+	private static function owner_cols( $owner, $is_committee, $scope = 'item' ) {
+		return $is_committee ? array( 'ballot_id' => 0, 'committee_id' => $owner->id, 'scope' => 'item' ) : array( 'ballot_id' => $owner->id, 'committee_id' => 0, 'scope' => 'motion' === $scope ? 'motion' : 'item' );
 	}
 
 	private static function clean_meta( $title, $title_fr, $lang ) {
@@ -100,23 +108,23 @@ class FV_Attachments {
 		);
 	}
 
-	public static function add_link( $b, $url, $title, $title_fr, $lang, $is_committee = false ) {
+	public static function add_link( $b, $url, $title, $title_fr, $lang, $is_committee = false, $scope = 'item' ) {
 		global $wpdb;
 		$url = esc_url_raw( trim( (string) $url ), array( 'http', 'https' ) );
 		if ( '' === $url || ! preg_match( '#^https?://[^\s/]+\.[^\s]+#i', $url ) ) {
 			return new WP_Error( 'fv_url', __( 'Enter a full web address starting with https://', 'formal-voting' ) );
 		}
-		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee ), array(
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee, $scope ), array(
 			'kind'       => 'url',
 			'url'        => $url,
-			'sort_order' => self::next_order( $b, $is_committee ),
+			'sort_order' => self::next_order( $b, $is_committee, $scope ),
 			'created_at' => FV_DB::now(),
 		) ) );
 		FV_DB::audit( 'attachment_added', $url, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
 		return (int) $wpdb->insert_id;
 	}
 
-	public static function add_file( $b, $file, $title, $title_fr, $lang, $is_committee = false ) {
+	public static function add_file( $b, $file, $title, $title_fr, $lang, $is_committee = false, $scope = 'item' ) {
 		global $wpdb;
 		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 			$err = isset( $file['error'] ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
@@ -143,13 +151,13 @@ class FV_Attachments {
 			return new WP_Error( 'fv_store', __( 'The file could not be saved on the server.', 'formal-voting' ) );
 		}
 		@chmod( self::dir() . '/' . $stored, 0640 ); // phpcs:ignore
-		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee ), array(
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee, $scope ), array(
 			'kind'          => 'file',
 			'file'          => $stored,
 			'original_name' => $name,
 			'mime'          => $check['type'],
 			'size'          => (int) $file['size'],
-			'sort_order'    => self::next_order( $b, $is_committee ),
+			'sort_order'    => self::next_order( $b, $is_committee, $scope ),
 			'created_at'    => FV_DB::now(),
 		) ) );
 		FV_DB::audit( 'attachment_added', $name, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
@@ -175,7 +183,7 @@ class FV_Attachments {
 
 	public static function move( $a, $dir ) {
 		global $wpdb;
-		$list = $a->committee_id ? self::for_committee( $a->committee_id ) : self::for_item( $a->ballot_id );
+		$list = $a->committee_id ? self::for_committee( $a->committee_id ) : self::for_item( $a->ballot_id, $a->scope ? $a->scope : 'item' );
 		$ids  = array_map( 'intval', wp_list_pluck( $list, 'id' ) );
 		$pos  = array_search( (int) $a->id, $ids, true );
 		$to   = 'up' === $dir ? $pos - 1 : $pos + 1;

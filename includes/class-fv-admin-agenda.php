@@ -622,6 +622,11 @@ class FV_Admin_Agenda {
 			}
 			echo '</div>';
 
+			// Attachments that belong to the motion itself.
+			if ( 'amendment' !== $b->ballot_type ) {
+				self::attachments_panel( $b, null, 'motion' );
+			}
+
 			// Amendments.
 			if ( 'amendment' !== $b->ballot_type ) {
 				$kids = FV_DB::children( $b->id );
@@ -691,10 +696,18 @@ class FV_Admin_Agenda {
 		}
 	}
 
-	/** Attachments of an agenda item ($b), or of a committee (terms of reference) when $b is null. */
-	public static function attachments_panel( $b, $committee = null ) {
-		$list = $b ? FV_Attachments::for_item( $b->id ) : FV_Attachments::for_committee( $committee->id );
-		echo '<div class="fv-panel fv-attach-panel"><h2>' . esc_html__( 'Attachments', 'formal-voting' ) . '</h2>';
+	/**
+	 * Attachments of an agenda item ($b) — with the item text ($scope 'item') or with its motion
+	 * ('motion') — or of a committee (terms of reference) when $b is null.
+	 */
+	public static function attachments_panel( $b, $committee = null, $scope = 'item' ) {
+		$list    = $b ? FV_Attachments::for_item( $b->id, $scope ) : FV_Attachments::for_committee( $committee->id );
+		$form_id = 'fv-attach-form-' . $scope;
+		$heading = 'motion' === $scope ? __( 'Motion attachments', 'formal-voting' ) : ( $b && FV_Items::has_motion( $b ) && 'amendment' !== $b->ballot_type ? __( 'Item attachments', 'formal-voting' ) : __( 'Attachments', 'formal-voting' ) );
+		echo '<div class="fv-panel fv-attach-panel" id="fv-attach-' . esc_attr( $scope ) . '"><h2>' . esc_html( $heading ) . '</h2>';
+		if ( 'motion' === $scope ) {
+			echo '<p class="description">' . esc_html__( 'Shown with the motion — e.g. the document the motion asks the meeting to approve.', 'formal-voting' ) . '</p>';
+		}
 		if ( $list ) {
 			echo '<table class="widefat striped"><tbody>';
 			$n = count( $list );
@@ -718,7 +731,7 @@ class FV_Admin_Agenda {
 		} else {
 			echo '<p class="description">' . esc_html__( 'No attachments yet.', 'formal-voting' ) . '</p>';
 		}
-		FV_Admin::form_open( 'attach_add', $b ? array( 'item_id' => $b->id ) : array( 'committee_id' => $committee->id ), 'enctype="multipart/form-data" class="fv-attach-form" id="fv-attach-form"' );
+		FV_Admin::form_open( 'attach_add', $b ? array( 'item_id' => $b->id, 'scope' => $scope ) : array( 'committee_id' => $committee->id ), 'enctype="multipart/form-data" class="fv-attach-form" id="' . esc_attr( $form_id ) . '"' );
 		echo '<h3>' . esc_html__( 'Add an attachment', 'formal-voting' ) . '</h3>';
 		echo '<p><label><input type="radio" name="kind" value="url" checked> ' . esc_html__( 'Link (web address)', 'formal-voting' ) . '</label> &nbsp; <label><input type="radio" name="kind" value="file"> ' . esc_html__( 'Document (upload)', 'formal-voting' ) . '</label></p>';
 		echo '<p class="fv-if-url"><input type="url" name="url" class="large-text" placeholder="https://"></p>';
@@ -733,7 +746,7 @@ class FV_Admin_Agenda {
 		(function(f){
 			function sync(){ var file=f.querySelector('input[name=kind]:checked').value==='file'; f.querySelector('.fv-if-file').hidden=!file; f.querySelector('.fv-if-url').hidden=file; f.querySelector('input[name=url]').required=!file; f.querySelector('input[name=file]').required=file; }
 			f.addEventListener('change',sync); sync();
-		})(document.getElementById('fv-attach-form'));
+		})(document.getElementById(<?php echo wp_json_encode( $form_id ); ?>));
 		</script>
 		<?php
 		echo '</div>';
@@ -757,9 +770,13 @@ class FV_Admin_Agenda {
 		$title = wp_unslash( $_POST['title'] ?? '' );
 		$tfr   = wp_unslash( $_POST['title_fr'] ?? '' );
 		$lang  = sanitize_key( $_POST['lang'] ?? '' );
+		$scope = 'motion' === ( $_POST['scope'] ?? '' ) && ! $cid && FV_Items::has_motion( $b ) ? 'motion' : 'item';
+		if ( ! $cid ) {
+			$back = array( 'view' => 'item', 'id' => $b->id );
+		}
 		$r     = 'file' === ( $_POST['kind'] ?? '' )
-			? FV_Attachments::add_file( $b, $_FILES['file'] ?? array(), $title, $tfr, $lang, (bool) $cid )
-			: FV_Attachments::add_link( $b, wp_unslash( $_POST['url'] ?? '' ), $title, $tfr, $lang, (bool) $cid );
+			? FV_Attachments::add_file( $b, $_FILES['file'] ?? array(), $title, $tfr, $lang, (bool) $cid, $scope )
+			: FV_Attachments::add_link( $b, wp_unslash( $_POST['url'] ?? '' ), $title, $tfr, $lang, (bool) $cid, $scope );
 		FV_Admin::back( $back, is_wp_error( $r ) ? $r->get_error_message() : __( 'Attachment added.', 'formal-voting' ), is_wp_error( $r ) ? 'error' : 'success' );
 	}
 
@@ -783,7 +800,7 @@ class FV_Admin_Agenda {
 	public static function do_attach_move() {
 		$a = self::load_attachment( 'attach_move' );
 		FV_Attachments::move( $a, 'up' === ( $_POST['dir'] ?? '' ) ? 'up' : 'down' );
-		wp_safe_redirect( FV_Admin::url( $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id ) ) . '#fv-attach-form' );
+		wp_safe_redirect( FV_Admin::url( $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id ) ) . '#fv-attach-' . ( 'motion' === $a->scope ? 'motion' : 'item' ) );
 		exit;
 	}
 

@@ -321,6 +321,7 @@ class FV_Install {
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   ballot_id bigint(20) unsigned NOT NULL DEFAULT 0,
   committee_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  scope varchar(10) NOT NULL DEFAULT 'item',
   kind varchar(10) NOT NULL DEFAULT 'url',
   url text NULL,
   file varchar(255) NOT NULL DEFAULT '',

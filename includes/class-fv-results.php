@@ -262,7 +262,7 @@ class FV_Results {
 		$parts = array( 'cur:' . (int) $meeting->current_item_id );
 		foreach ( FV_Attachments::for_meeting( $meeting->id ) as $bid => $list ) {
 			$parts[] = 'att' . $bid . ':' . md5( wp_json_encode( array_map( function ( $a ) {
-				return array( $a->id, $a->title, $a->title_fr, $a->lang, $a->sort_order, $a->url );
+				return array( $a->id, $a->scope, $a->title, $a->title_fr, $a->lang, $a->sort_order, $a->url );
 			}, $list ) ) );
 		}
 		foreach ( FV_DB::ballots( $meeting->id ) as $b ) {
