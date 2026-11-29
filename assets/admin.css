@@ -91,3 +91,28 @@
 .fv-admin .fv-mnote-pending .fv-mnote-del{right:16px}
 .fv-admin .fv-btn-revert{color:#b32d2e;border-color:#b32d2e}.fv-admin .fv-btn-revert:hover{background:#fcf0f1;color:#8a2424;border-color:#8a2424}
 .fv-admin .fv-item-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.fv-admin .fv-step form{margin:0}
+/* Item screen: agenda on the left, item details on the right */
+.fv-admin .fv-run{display:grid;grid-template-columns:270px minmax(0,1fr);gap:24px;align-items:start;margin-top:12px}
+.fv-admin .fv-run-agenda{position:sticky;top:44px;max-height:calc(100vh - 64px);overflow:auto;background:#fff;border:1px solid #c3c4c7;padding:10px 0 6px}
+.fv-admin .fv-run-meeting{margin:0 14px 6px;font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fv-admin .fv-run-meeting a{text-decoration:none}
+.fv-admin .fv-run-agenda h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#646970;margin:10px 14px 4px}
+.fv-admin .fv-run-agenda > p{margin:8px 14px 4px}
+.fv-admin .fv-run-list{list-style:none;margin:0;padding:0}
+.fv-admin .fv-run-item a{display:flex;gap:8px;padding:7px 14px;text-decoration:none;color:#1d2327;border-left:3px solid transparent;line-height:1.35}
+.fv-admin .fv-run-item a:hover,.fv-admin .fv-run-item a:focus{background:#f6f7f7;color:#135e96;box-shadow:none}
+.fv-admin .fv-run-child a{padding-left:34px;font-size:12.5px}
+.fv-admin .fv-run-num{min-width:22px;color:#646970;font-variant-numeric:tabular-nums}
+.fv-admin .fv-run-title{flex:1;min-width:0}
+.fv-admin .fv-run-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.fv-admin .fv-run-tags .fv-badge{font-size:10.5px;padding:1px 6px}
+.fv-admin .fv-run-item.is-done a{color:#646970}
+.fv-admin .fv-run-done{color:#00a32a;font-weight:700}
+.fv-admin .fv-run-item.is-current a{background:#f0f6fc;border-left-color:#2271b1}
+.fv-admin .fv-run-item.is-viewing a{background:#2271b1;color:#fff;border-left-color:#0a4b78}
+.fv-admin .fv-run-item.is-viewing .fv-run-num,.fv-admin .fv-run-item.is-viewing .fv-run-done{color:#fff}
+.fv-admin .fv-run-item.is-viewing .fv-badge-current{background:#fff;color:#2271b1}
+.fv-admin .fv-run-main{min-width:0}
+.fv-admin .fv-run-main .fv-item-nav{margin-top:0}
+@media (max-width:1500px){.fv-admin .fv-run .fv-item-grid{grid-template-columns:1fr}}
+@media (max-width:960px){.fv-admin .fv-run{grid-template-columns:1fr}.fv-admin .fv-run-agenda{position:static;max-height:none}}

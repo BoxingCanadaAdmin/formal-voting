@@ -50,6 +50,8 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 ### Running the agenda
 
+During a meeting, work from an item's screen (**Run meeting** on the meeting screen opens the current item). The whole agenda is listed in a column on the left — the current item, the item you are viewing, items done (✓) and votes in progress are marked — and the selected item's details and controls are on the right. Click any item in the list to open it.
+
 **‹ Previous item** and **Next item ›** (on the meeting screen and on every item's screen) move the item under consideration one step back or forward in agenda order; the meeting page follows within a couple of seconds. On an item's screen the step is from that item, and you land on the new item's screen. Pressing **Mark as done** on an item takes the chair straight to the next agenda item still to be dealt with. If the item was the one under consideration, the next item becomes current, and the meeting page updates within a couple of seconds. On the meeting page, completed items collapse; **Show details** / **Hide details** opens and closes them, and an opened item stays open through the automatic refresh.
 
 A vote that has been opened but not yet finalized can be cancelled with **Cancel vote (back to before voting)**, while open or after closing. Every vote received so far is discarded (the number is shown in the confirmation and kept in the audit log), and the item returns to its state before voting: editable, and ready to be opened again. Finalized votes cannot be cancelled.

@@ -33,6 +33,8 @@ class FV_Admin_Agenda {
 		echo '<p class="fv-toolbar">';
 		printf( '<a class="button button-primary" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'ballot', 'meeting' => $m->id ) ) ), esc_html__( 'Add agenda item', 'formal-voting' ) );
 		if ( $agenda ) {
+			$run_id = $current ? $current : (int) $agenda[0]->id;
+			printf( '<a class="button button-primary" href="%s">%s</a> ', esc_url( self::item_url( $run_id ) ), esc_html( $current ? __( 'Run meeting: current item ›', 'formal-voting' ) : __( 'Run meeting ›', 'formal-voting' ) ) );
 			self::step_buttons( $m, $agenda, $current, 'meeting' );
 		}
 		printf( '<a class="button" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'turnout', 'id' => $m->id ) ) ), esc_html__( 'Turnout', 'formal-voting' ) );
@@ -578,6 +580,9 @@ class FV_Admin_Agenda {
 		$state   = FV_Items::motion_state( $b );
 		$is_cur  = (int) $m->current_item_id === (int) ( $parent ? $parent->id : $b->id );
 
+		echo '<div class="fv-run">';
+		self::agenda_sidebar( $m, $agenda, $numbers, (int) $b->id );
+		echo '<div class="fv-run-main">';
 		printf( '<div class="fv-item-nav"><span><a href="%s">&larr; %s</a>%s</span>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . $parent->title ) . '</a>' : '' );
 		echo '<span class="fv-step">';
 		self::step_buttons( $m, $agenda, (int) ( $parent ? $parent->id : $b->id ), 'item' );
@@ -782,9 +787,56 @@ class FV_Admin_Agenda {
 		}
 
 		echo '</div></div>';
+		echo '</div></div>'; // .fv-run-main, .fv-run
 		if ( 'open' === $b->status || ( 'draft' !== $b->status && ! FV_Results::available( $b, $m ) ) ) {
 			echo FV_Frontend::poll_script( $m->id, FV_Results::signature( $m, null, true ), true ); // phpcs:ignore
 		}
+	}
+
+	/** Left column of the item screen: the whole agenda, current item and the one being viewed marked. */
+	private static function agenda_sidebar( $m, $agenda, $numbers, $viewing ) {
+		$current = (int) $m->current_item_id;
+		echo '<nav class="fv-run-agenda" aria-label="' . esc_attr__( 'Agenda', 'formal-voting' ) . '">';
+		echo '<p class="fv-run-meeting"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( $m->title ) . '</a> <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( FV_Admin_Committees::status_label( $m->status ) ) . '</span></p>';
+		echo '<h2>' . esc_html__( 'Agenda', 'formal-voting' ) . '</h2><ol class="fv-run-list">';
+		$row = function ( $it, $child ) use ( $numbers, $current, $viewing ) {
+			$cls = array( 'fv-run-item' );
+			if ( $child ) {
+				$cls[] = 'fv-run-child';
+			}
+			if ( $current === (int) $it->id ) {
+				$cls[] = 'is-current';
+			}
+			if ( $viewing === (int) $it->id ) {
+				$cls[] = 'is-viewing';
+			}
+			$done = FV_Items::is_done( $it );
+			if ( $done ) {
+				$cls[] = 'is-done';
+			}
+			$tags = '';
+			if ( $current === (int) $it->id ) {
+				$tags .= '<span class="fv-badge fv-badge-current">' . esc_html__( 'Current', 'formal-voting' ) . '</span>';
+			}
+			if ( 'open' === $it->status ) {
+				$tags .= '<span class="fv-badge fv-badge-open">' . esc_html__( 'Voting', 'formal-voting' ) . '</span>';
+			} elseif ( 'closed' === $it->status ) {
+				$tags .= '<span class="fv-badge">' . esc_html__( 'Vote closed', 'formal-voting' ) . '</span>';
+			}
+			$title = $child ? FV_Items::type_label( $it ) : $it->title;
+			echo '<li class="' . esc_attr( implode( ' ', $cls ) ) . '"><a href="' . esc_url( self::item_url( $it->id ) ) . '"' . ( $viewing === (int) $it->id ? ' aria-current="page"' : '' ) . '>'
+				. '<span class="fv-run-num">' . esc_html( $numbers[ $it->id ] ?? '' ) . '</span>'
+				. '<span class="fv-run-title">' . esc_html( $title ) . ( $done ? ' <span class="fv-run-done" title="' . esc_attr__( 'Done', 'formal-voting' ) . '">&#10003;</span>' : '' ) . ( $tags ? '<span class="fv-run-tags">' . $tags . '</span>' : '' ) . '</span></a></li>'; // phpcs:ignore -- escaped above.
+		};
+		foreach ( $agenda as $it ) {
+			$row( $it, false );
+			foreach ( $it->children as $c ) {
+				$row( $c, true );
+			}
+		}
+		echo '</ol>';
+		printf( '<p><a class="button button-small" href="%s">%s</a></p>', esc_url( FV_Admin::url( array( 'view' => 'ballot', 'meeting' => $m->id ) ) ), esc_html__( 'Add agenda item', 'formal-voting' ) );
+		echo '</nav>';
 	}
 
 	/**
