@@ -41,6 +41,7 @@ class FV_Admin_Committees {
 		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Committees', 'formal-voting' ) . '</h1>';
 		if ( FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
+			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'translation' ) ) ) . '">' . esc_html( FV_Translate::enabled() ? __( 'Translation settings', 'formal-voting' ) : __( 'Set up automatic translation', 'formal-voting' ) ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Committee', 'formal-voting' ) . '</th><th>' . esc_html__( 'Access', 'formal-voting' ) . '</th><th>' . esc_html__( 'Members', 'formal-voting' ) . '</th><th>' . esc_html__( 'Meetings', 'formal-voting' ) . '</th><th>' . esc_html__( 'Page', 'formal-voting' ) . '</th></tr></thead><tbody>';

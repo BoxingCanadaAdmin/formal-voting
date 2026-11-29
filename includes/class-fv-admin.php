@@ -211,6 +211,9 @@ class FV_Admin {
 			case 'turnout':
 				self::view_turnout( absint( $_GET['id'] ?? 0 ) );
 				break;
+			case 'translation':
+				FV_Translate::view_settings();
+				break;
 			default:
 				FV_Admin_Committees::view_list();
 		}

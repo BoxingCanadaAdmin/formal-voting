@@ -72,6 +72,16 @@ Everyone on a meeting's attendance list — voting and non-voting members and in
 
 On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
 
+## Automatic translation
+
+**Committees › Set up automatic translation** (administrators). Choose a service and paste its key:
+
+- **Microsoft Translator (Azure)**, recommended: translates into Canadian French; free tier of 2 million characters a month. In the Azure portal, create a *Translator* resource on the *Free F0* tier, then copy **KEY 1** and the **Location/Region** (e.g. `canadacentral`) from *Keys and Endpoint*.
+- **DeepL**: free tier of 500,000 characters a month.
+- **MyMemory**: no key; small daily allowance, for trying it out.
+
+"Translate to French →" and "← Translate to English" buttons then appear between every English/French pair of fields (agenda items, motions, amendments, notes, minutes contributions, committees, meetings, attachments). Text is sent from the website, so the key is never exposed to browsers. Translations are marked "Machine translation — please review" until edited. Candidate names are never translated.
+
 ## Updates
 
 On the Plugins screen the line under the description shows **Check for updates | Auto-update: on**, like the other Boxing Canada plugins.

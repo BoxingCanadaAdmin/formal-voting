@@ -121,3 +121,14 @@
 .fv-admin .fv-test-banner strong{color:#b32d2e}
 .fv-admin .fv-test-banner-small{padding:2px 12px;margin-top:0}
 .fv-admin .fv-mnote-group{font-size:14px;margin:16px 0 4px;padding-top:8px;border-top:2px solid #dcdcde}.fv-admin .fv-mnote-group a{text-decoration:none}
+/* Translate buttons between English and French fields */
+.fv-admin .fv-bi.fv-bi-tr{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start}
+.fv-admin .fv-tr{display:flex;flex-direction:column;gap:4px;margin:2px 0 6px}
+.fv-admin .fv-bi-tr .fv-tr{margin-top:6px}
+.fv-admin td > .fv-tr,.fv-admin p > .fv-tr,.fv-admin label > .fv-tr{flex-direction:row;flex-wrap:wrap}
+.fv-admin .fv-tr-btn{white-space:nowrap}
+.fv-admin .fv-tr-note{display:block;font-size:12px;color:#996800;margin-top:2px}
+.fv-admin .fv-bi-tr > .fv-tr-note{grid-column:3}
+@media (max-width:900px){.fv-admin .fv-bi.fv-bi-tr{grid-template-columns:1fr}.fv-admin .fv-bi-tr .fv-tr{flex-direction:row}.fv-admin .fv-bi-tr > .fv-tr-note{grid-column:auto}}
+.fv-admin .fv-bi.fv-bi-tr > .fv-tr{flex-direction:column;align-items:stretch}
+.fv-admin .fv-tr[hidden]{display:none!important}
