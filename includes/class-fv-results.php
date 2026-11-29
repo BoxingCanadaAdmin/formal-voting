@@ -283,6 +283,7 @@ class FV_Results {
 			}
 			$parts[] = $p;
 		}
+		$parts[] = FV_Minute_Notes::signature_part( $meeting, $voter, $detail );
 		return md5( implode( '|', $parts ) . '|' . FV_VERSION );
 	}
 }

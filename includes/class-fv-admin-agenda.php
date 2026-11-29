@@ -773,8 +773,11 @@ class FV_Admin_Agenda {
 		// Minutes notes.
 		echo '<div class="fv-panel"><h2>' . esc_html__( 'Minutes notes', 'formal-voting' ) . '</h2>';
 		FV_Admin::form_open( 'item_notes', array( 'item_id' => $b->id ) );
-		echo '<div class="fv-bi"><textarea name="notes" rows="4" placeholder="' . esc_attr__( 'Notes for the minutes (English)', 'formal-voting' ) . '">' . esc_textarea( $b->notes ) . '</textarea><textarea name="notes_fr" lang="fr" rows="4" placeholder="' . esc_attr( 'Notes pour le procès-verbal (français)' ) . '">' . esc_textarea( $b->notes_fr ) . '</textarea></div>';
+		echo '<div class="fv-bi"><textarea class="fv-hold" name="notes" rows="4" placeholder="' . esc_attr__( 'Notes for the minutes (English)', 'formal-voting' ) . '">' . esc_textarea( $b->notes ) . '</textarea><textarea class="fv-hold" name="notes_fr" lang="fr" rows="4" placeholder="' . esc_attr( 'Notes pour le procès-verbal (français)' ) . '">' . esc_textarea( $b->notes_fr ) . '</textarea></div>';
 		echo '<p><button class="button">' . esc_html__( 'Save notes', 'formal-voting' ) . '</button></p></form></div>';
+		if ( 'amendment' !== $b->ballot_type ) {
+			FV_Minute_Notes::admin_panel( $m, $b );
+		}
 
 		echo '</div></div>';
 		if ( 'open' === $b->status || ( 'draft' !== $b->status && ! FV_Results::available( $b, $m ) ) ) {

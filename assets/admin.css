@@ -78,3 +78,14 @@
 .fv-admin .fv-mstatus-in_progress{background:#00a32a;color:#fff}
 .fv-admin .fv-mstatus-adjourned{background:#2271b1;color:#fff}
 .fv-admin .fv-branches summary{cursor:pointer;margin:18px 0 8px}
+/* Contributions to the minutes */
+.fv-admin .fv-mnote{border-top:1px solid #e0e0e0;padding:10px 0 4px;position:relative}
+.fv-admin .fv-mnote-meta{margin:0 0 6px;color:#50575e}
+.fv-admin .fv-mnote-pending{background:#fffbea;margin:0 -16px;padding:10px 16px 4px}
+.fv-admin .fv-mnote-declined textarea{opacity:.7}
+.fv-admin .fv-mnote-st-pending,.fv-admin .fv-badge-pending{background:#f0b849;color:#1d2327}
+.fv-admin .fv-mnote-st-approved{background:#00a32a;color:#fff}
+.fv-admin .fv-mnote-st-declined{background:#dcdcde;color:#50575e}
+.fv-admin .fv-mnote-del{position:absolute;right:0;top:12px}
+.fv-admin .fv-mnote-actions{margin:6px 0}
+.fv-admin .fv-mnote-pending .fv-mnote-del{right:16px}

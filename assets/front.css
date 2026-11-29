@@ -121,3 +121,17 @@
 .fv-meeting-head h3{margin:0}
 .fv-minutes-links a{font-weight:600}
 .fv-eligibility{background:#f6f8fb;border-radius:6px;padding:6px 10px}
+/* Minutes on the meeting page */
+.fv .fv-minutes{margin-top:14px;padding-top:10px;border-top:1px dashed #d0d5dd}
+.fv .fv-minutes-general{border-top:0;margin-top:18px}
+.fv .fv-minutes h4{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fv .fv-minutes-text{margin:0 0 8px}
+.fv .fv-minutes-text p{margin:0 0 6px}
+.fv .fv-badge-draft{background:#fff4e5;color:#8a5300;font-weight:500}
+.fv .fv-minutes-mine{background:#f6f7f9;border-left:3px solid #9aa4b2;padding:6px 10px;margin:6px 0;font-size:14px}
+.fv .fv-minutes-mine p{margin:4px 0 0}
+.fv .fv-suggest{margin-top:6px}
+.fv .fv-suggest summary{cursor:pointer;color:#1d4f91;font-size:14px}
+.fv .fv-suggest textarea{width:100%;box-sizing:border-box;margin-top:8px;font:inherit;padding:8px;border:1px solid #c3c8d0;border-radius:6px}
+.fv .fv-suggest .fv-meta{margin:4px 0 8px}
+.fv .screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

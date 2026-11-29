@@ -48,6 +48,12 @@ If a save fails (for example a question with only one option), the editor comes 
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.
 
+### Contributions to the minutes
+
+Everyone on a meeting's attendance list — voting and non-voting members and invited guests — can suggest additions to the minutes from the meeting page, on any agenda item or as a general note. Suggestions appear under **Contributions to the minutes** on the meeting's admin screen (and on each item's screen), with a count on the committee's meeting list. The chair or secretary can edit a contribution (English and French, or move it to another item), approve it, decline it, withdraw an approval or delete it, at any time. Approved contributions appear with the item's minutes notes on the meeting page and in the minutes PDF. Contributors see their own suggestions marked "awaiting approval". Suggestions close once the minutes are approved; administrators can still edit.
+
+On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
+
 ## Updates
 
 On the Plugins screen the line under the description shows **Check for updates | Auto-update: on**, like the other Boxing Canada plugins.

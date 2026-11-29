@@ -772,6 +772,10 @@ class FV_Admin {
 					}
 					FV_Attachments::delete_for_item( $b->id );
 					$wpdb->delete( FV_DB::t( 'ballots' ), array( 'id' => $b->id ) );
+					// Contributions to the minutes on a deleted item are kept as general notes.
+					foreach ( array_merge( array( $b->id ), wp_list_pluck( $kids, 'id' ) ) as $gone ) {
+						$wpdb->update( FV_DB::t( 'minute_notes' ), array( 'ballot_id' => 0 ), array( 'ballot_id' => $gone ) );
+					}
 					$wpdb->update( FV_DB::t( 'meetings' ), array( 'current_item_id' => null ), array( 'id' => $b->meeting_id, 'current_item_id' => $b->id ) );
 					FV_DB::audit( 'item_deleted', $b->title, $b->meeting_id, $b->id );
 					$r = true;

@@ -112,13 +112,14 @@ class FV_Admin_Committees {
 		}
 		foreach ( $meetings as $m ) {
 			printf(
-				'<tr><td><strong><a href="%s">%s</a></strong></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+				'<tr><td><strong><a href="%s">%s</a></strong></td><td>%s</td><td>%s</td><td>%s</td><td>%s%s</td></tr>',
 				esc_url( self::murl( $m->id ) ),
 				esc_html( $m->title ),
 				esc_html( self::when( $m ) ),
 				esc_html( self::status_label( $m->status ) ),
 				esc_html( sprintf( _n( '%d item', '%d items', count( FV_DB::agenda( $m->id ) ), 'formal-voting' ), count( FV_DB::agenda( $m->id ) ) ) . ( (int) $m->agenda_published ? '' : ' · ' . __( 'not published', 'formal-voting' ) ) ),
-				esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Approved %s', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Draft', 'formal-voting' ) )
+				esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Approved %s', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Draft', 'formal-voting' ) ),
+				( $pc = FV_Minute_Notes::pending_count( $m->id ) ) ? ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::murl( $m->id ) . '#fv-mnotes' ) . '">' . esc_html( sprintf( _n( '%d contribution to review', '%d contributions to review', $pc, 'formal-voting' ), $pc ) ) . '</a>' : ''
 			);
 		}
 		echo '</tbody></table>';
@@ -251,6 +252,9 @@ class FV_Admin_Committees {
 			: __( 'Agenda not published yet: only chairs and secretaries see it.', 'formal-voting' ) ) . ' ' . esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Minutes approved on %s and published.', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Minutes: draft (published when approved at a later meeting).', 'formal-voting' ) ) . '</p>';
 
 		FV_Admin_Agenda::render_agenda( $m, $voters );
+
+		/* ---------- Contributions to the minutes ---------- */
+		FV_Minute_Notes::admin_panel( $m );
 
 		/* ---------- Attendance ---------- */
 		$present = count( array_filter( $voters, function ( $v ) { return (int) $v->present; } ) );
@@ -564,7 +568,7 @@ class FV_Admin_Committees {
 		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'voters' ) . ' WHERE meeting_id = %d', $id ) ) as $vid ) {
 			FV_Auth::revoke_voter( $vid );
 		}
-		foreach ( array( 'ballots', 'voters', 'provinces' ) as $t ) {
+		foreach ( array( 'ballots', 'voters', 'provinces', 'minute_notes' ) as $t ) {
 			$wpdb->delete( FV_DB::t( $t ), array( 'meeting_id' => $id ) );
 		}
 		$wpdb->delete( FV_DB::t( 'meetings' ), array( 'id' => $id ) );

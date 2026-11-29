@@ -153,7 +153,10 @@ class FV_Frontend {
 		<script>
 		(function(){
 			var sig=<?php echo wp_json_encode( $sig ); ?>, url=<?php echo wp_json_encode( $url ); ?>, busy=false, pending=false;
-			function filling(){ return !!document.querySelector('.fv-vote input:checked'); }
+			function filling(){
+				if(document.querySelector('.fv-vote input:checked')){ return true; }
+				return Array.prototype.some.call(document.querySelectorAll('textarea.fv-hold'),function(t){ return t===document.activeElement || t.value!==t.defaultValue; });
+			}
 			function reload(){ var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.hash=''; window.location.replace(u.toString()); }
 			function tick(){
 				if(busy || document.hidden){ return; }
@@ -251,6 +254,18 @@ class FV_Frontend {
 				}
 				self::redirect( $url, 'voted' );
 				break;
+
+			case 'suggest':
+				$voter = FV_Auth::current_voter( $meeting_id );
+				if ( ! $voter ) {
+					self::redirect( $url, 'session' );
+				}
+				$res = FV_Minute_Notes::add( $meeting, $voter, absint( $_POST['fv_item'] ?? 0 ), wp_unslash( $_POST['fv_note'] ?? '' ), FV_I18n::lang() );
+				if ( is_wp_error( $res ) ) {
+					self::redirect( $url, 'fv_empty' === $res->get_error_code() ? 'suggest_empty' : 'suggest_closed' );
+				}
+				self::redirect( $url, 'suggested' );
+				break;
 		}
 	}
 
@@ -266,6 +281,9 @@ class FV_Frontend {
 			'voted'     => 'success',
 			'loggedout' => 'info',
 			'closed'    => 'error',
+			'suggested' => 'success',
+			'suggest_empty'  => 'error',
+			'suggest_closed' => 'error',
 		);
 		if ( 'error' === $code && $voter ) {
 			$e = get_transient( 'fv_err_' . $voter->id );
@@ -353,6 +371,9 @@ class FV_Frontend {
 		$numbers = FV_Items::numbers( $agenda );
 		$current = (int) $meeting->current_item_id;
 		$attach  = FV_Attachments::for_meeting( $meeting->id );
+		$mn_ok   = FV_Perm::can_view_minutes( $meeting );
+		$mn_app  = $mn_ok ? FV_Minute_Notes::approved_by_item( $meeting->id ) : array();
+		$mn_mine = FV_Minute_Notes::mine( $meeting->id, $voter );
 		if ( $embedded || ! $voter ) {
 			echo '<div id="fv-pending" class="fv-notice fv-info" role="status" hidden>' . esc_html( FV_I18n::t( 'updates_wait' ) ) . '</div>';
 		} else {
@@ -421,8 +442,10 @@ class FV_Frontend {
 				}
 				self::render_vote_area( $b, $meeting, $voter, $show_results );
 			}
+			echo FV_Minute_Notes::render_front( $meeting, $b, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 			echo $done ? '</div></details>' : '</div>';
 		}
+		echo FV_Minute_Notes::render_front( $meeting, null, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
 	}
 

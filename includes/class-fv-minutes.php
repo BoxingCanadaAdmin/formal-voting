@@ -32,6 +32,7 @@ class FV_Minutes {
 			'not_reached'  => array( 'Not considered.', 'Non traité.' ),
 			'voting_open'  => array( 'Vote in progress when these minutes were produced.', 'Vote en cours au moment de la production du procès-verbal.' ),
 			'notes'        => array( 'Notes:', 'Notes :' ),
+			'general'      => array( 'General notes', 'Notes générales' ),
 			'attachments'  => array( 'Attachments:', 'Pièces jointes :' ),
 			'document'     => array( 'document', 'document' ),
 			'chair'        => array( 'Chair', 'Présidence' ),
@@ -153,6 +154,7 @@ class FV_Minutes {
 
 	public static function build( $m, $lang ) {
 		global $wpdb;
+		$contrib = FV_Minute_Notes::approved_by_item( $m->id );
 		$org     = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$types   = array(
 			'agm'       => array( 'Annual General Meeting', 'Assemblée générale annuelle' ),
@@ -256,13 +258,36 @@ class FV_Minutes {
 					$pdf->paragraph( self::l( $lang, (int) $m->current_item_id === (int) $b->id ? 'in_progress' : 'not_reached' ) );
 				}
 			}
-			$notes = FV_I18n::pick( (string) $b->notes, (string) $b->notes_fr, $lang );
+			$paras = array();
+			$notes = FV_Minute_Notes::item_notes( $b, $lang );
 			if ( '' !== trim( $notes ) ) {
+				$paras[] = $notes;
+			}
+			foreach ( $contrib[ (int) $b->id ] ?? array() as $n ) {
+				$t = FV_Minute_Notes::text( $n, $lang );
+				if ( '' !== trim( $t ) ) {
+					$paras[] = $t;
+				}
+			}
+			if ( $paras ) {
 				$pdf->font( true, 9 );
 				$pdf->paragraph( self::l( $lang, 'notes' ), 14 );
 				$pdf->font( false, 9 );
-				$pdf->paragraph( $notes, 14 );
+				foreach ( $paras as $p ) {
+					$pdf->paragraph( $p, 14 );
+				}
 				$pdf->font( false, 10 );
+			}
+		}
+
+		$general = array_filter( array_map( function ( $n ) use ( $lang ) { return trim( FV_Minute_Notes::text( $n, $lang ) ); }, $contrib[0] ?? array() ) );
+		if ( $general ) {
+			$pdf->space( 10 );
+			$pdf->font( true, 11 );
+			$pdf->paragraph( self::l( $lang, 'general' ) );
+			$pdf->font( false, 10 );
+			foreach ( $general as $p ) {
+				$pdf->paragraph( $p );
 			}
 		}
 

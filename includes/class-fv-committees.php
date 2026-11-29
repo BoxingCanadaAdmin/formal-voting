@@ -363,6 +363,11 @@ class FV_Perm {
 		if ( 'approved' === $m->minutes_status ) {
 			return true;
 		}
+		// The meeting's own attendees (members, non-voting members, invited guests) see the draft
+		// minutes alongside the agenda they can already see.
+		if ( (int) $m->agenda_published && FV_Auth::current_voter( $m->id ) ) {
+			return true;
+		}
 		return 'open' === $c->visibility && (int) $m->agenda_published;
 	}
 

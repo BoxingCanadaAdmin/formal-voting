@@ -337,6 +337,25 @@ class FV_Install {
   KEY ballot_id (ballot_id)
 ) $c;";
 
+		$sql[] = "CREATE TABLE {$p}minute_notes (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  meeting_id bigint(20) unsigned NOT NULL,
+  ballot_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  voter_id bigint(20) unsigned NULL,
+  author_name varchar(190) NOT NULL DEFAULT '',
+  author_email varchar(190) NOT NULL DEFAULT '',
+  lang varchar(5) NOT NULL DEFAULT 'en',
+  body text NULL,
+  body_fr text NULL,
+  status varchar(20) NOT NULL DEFAULT 'pending',
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  reviewed_by bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  KEY meeting_id (meeting_id),
+  KEY ballot_id (ballot_id)
+) $c;";
+
 		$sql[] = "CREATE TABLE {$p}audit (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   meeting_id bigint(20) unsigned NULL,
