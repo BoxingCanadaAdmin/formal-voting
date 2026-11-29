@@ -583,6 +583,7 @@ class FV_Admin_Agenda {
 		echo '<div class="fv-run">';
 		self::agenda_sidebar( $m, $agenda, $numbers, (int) $b->id );
 		echo '<div class="fv-run-main">';
+		FV_Test_Mode::admin_item_banner( $m );
 		printf( '<div class="fv-item-nav"><span><a href="%s">&larr; %s</a>%s</span>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . $parent->title ) . '</a>' : '' );
 		echo '<span class="fv-step">';
 		self::step_buttons( $m, $agenda, (int) ( $parent ? $parent->id : $b->id ), 'item' );

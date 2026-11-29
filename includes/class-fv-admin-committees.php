@@ -246,7 +246,13 @@ class FV_Admin_Committees {
 		if ( $c && $c->page_id ) {
 			printf( '<a class="button" href="%s" target="_blank">%s</a> ', esc_url( FV_Committees::meeting_url( $m ) ), esc_html__( 'View on committee page', 'formal-voting' ) );
 		}
+		if ( ! FV_Test_Mode::is_on( $m ) ) {
+			FV_Test_Mode::admin_meeting_box( $m );
+		}
 		echo '</p>';
+		if ( FV_Test_Mode::is_on( $m ) ) {
+			FV_Test_Mode::admin_meeting_box( $m );
+		}
 		echo '<p class="description">' . esc_html( (int) $m->agenda_published
 			? ( $c && 'open' === $c->visibility ? __( 'Agenda published: visible to the public on the committee page.', 'formal-voting' ) : __( 'Agenda published: visible to members and invited guests.', 'formal-voting' ) )
 			: __( 'Agenda not published yet: only chairs and secretaries see it.', 'formal-voting' ) ) . ' ' . esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Minutes approved on %s and published.', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Minutes: draft (published when approved at a later meeting).', 'formal-voting' ) ) . '</p>';

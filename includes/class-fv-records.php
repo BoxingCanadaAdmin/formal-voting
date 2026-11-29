@@ -23,6 +23,11 @@ class FV_Records {
 		$pdf->font( false, 10 );
 		$pdf->paragraph( strtoupper( $org ) );
 		$pdf->heading( 'secret' === $ballot->secrecy ? 'Official Record — Secret Ballot Result' : 'Official Record of Vote', 16 );
+		if ( FV_Test_Mode::item_in_test( (int) $ballot->id ) ) {
+			$pdf->font( true, 11 );
+			$pdf->paragraph( 'TEST MODE — NOT AN OFFICIAL RECORD / MODE ESSAI — DOCUMENT NON OFFICIEL' );
+			$pdf->font( false, 10 );
+		}
 		$pdf->space( 4 );
 		$pdf->rule();
 

@@ -390,6 +390,9 @@ class FV_Frontend {
 		<div id="fv-pending" class="fv-notice fv-info" role="status" hidden><?php echo esc_html( FV_I18n::t( 'updates_wait' ) ); ?></div>
 		<?php
 		}
+		if ( FV_Test_Mode::is_on( $meeting ) ) {
+			echo '<div class="fv-test-banner" role="note"><strong>' . esc_html( FV_I18n::t( 'test_title' ) ) . '</strong> ' . esc_html( FV_I18n::t( 'test_text' ) ) . '</div>';
+		}
 		if ( ! $agenda ) {
 			echo '<div class="fv-card"><p>' . esc_html( FV_I18n::t( 'none_open' ) ) . '</p></div>';
 		}

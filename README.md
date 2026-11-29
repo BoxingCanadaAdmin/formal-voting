@@ -56,6 +56,16 @@ During a meeting, work from an item's screen (**Run meeting** on the meeting scr
 
 A vote that has been opened but not yet finalized can be cancelled with **Cancel vote (back to before voting)**, while open or after closing. Every vote received so far is discarded (the number is shown in the confirmation and kept in the audit log), and the item returns to its state before voting: editable, and ready to be opened again. Finalized votes cannot be cancelled.
 
+### Test mode
+
+**Turn on test mode** (meeting screen) to rehearse a meeting. A snapshot of the whole meeting is taken at that moment. While it is on, the meeting page shows a TEST MODE banner (English/French) and PDFs are marked "not an official record". Afterwards:
+
+- **Reset meeting to before the test** puts everything back exactly as it was at the snapshot: meeting status and current item, every agenda item (text, mover/seconder, outcomes, amendments, notes, done marks), attachments, attendance and guests, contributions to the minutes, and votes. Items, amendments, guests, PDF records and documents added during the test are deleted, and documents removed during the test come back. Test mode stays on, so you can rehearse again.
+- **Reset and end test mode** does the same and turns test mode off: the meeting is ready to run for real.
+- **End test mode and keep what happened** turns test mode off and keeps everything as the real record.
+
+In test mode an "Approval of minutes" item never really approves another meeting's minutes. Emails already sent (sign-in links, agenda links) cannot be recalled, and the audit log keeps a record of the test and the reset.
+
 ### Contributions to the minutes
 
 Everyone on a meeting's attendance list — voting and non-voting members and invited guests — can suggest additions to the minutes from the meeting page, on any agenda item or as a general note. Suggestions appear under **Contributions to the minutes** on the meeting's admin screen (and on each item's screen), with a count on the committee's meeting list. The chair or secretary can edit a contribution (English and French, or move it to another item), approve it, decline it, withdraw an approval or delete it, at any time. Approved contributions appear with the item's minutes notes on the meeting page and in the minutes PDF. Contributors see their own suggestions marked "awaiting approval". Suggestions close once the minutes are approved; administrators can still edit.

@@ -173,6 +173,11 @@ class FV_Minutes {
 		$pdf->font( false, 10 );
 		$pdf->paragraph( strtoupper( $org ) );
 		$pdf->heading( self::l( $lang, 'minutes' ) . ' — ' . $title, 16 );
+		if ( FV_Test_Mode::is_on( $m ) ) {
+			$pdf->font( true, 11 );
+			$pdf->paragraph( 'fr' === $lang ? 'MODE ESSAI — CE DOCUMENT N’EST PAS UN PROCÈS-VERBAL OFFICIEL' : 'TEST MODE — NOT AN OFFICIAL RECORD' );
+			$pdf->font( false, 10 );
+		}
 		$pdf->rule();
 		$c    = FV_Committees::for_meeting( $m );
 		$info = array();

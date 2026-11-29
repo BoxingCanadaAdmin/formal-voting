@@ -251,6 +251,10 @@ class FV_Committees {
 		if ( ! $m || 'approved' === $m->minutes_status ) {
 			return;
 		}
+		if ( $by_item && FV_Test_Mode::item_in_test( $by_item ) ) {
+			FV_DB::audit( 'minutes_approval_skipped_test', 'item ' . $by_item, $m->id );
+			return; // A rehearsal never publishes another meeting's minutes.
+		}
 		$wpdb->update( FV_DB::t( 'meetings' ), array( 'minutes_status' => 'approved', 'minutes_approved_at' => FV_DB::now(), 'minutes_approved_item' => $by_item ? $by_item : null ), array( 'id' => $m->id ) );
 		$m = FV_DB::meeting( $m->id );
 		FV_Install::create_records_dir();

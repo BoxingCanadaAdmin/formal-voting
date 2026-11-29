@@ -116,3 +116,7 @@
 .fv-admin .fv-run-main .fv-item-nav{margin-top:0}
 @media (max-width:1500px){.fv-admin .fv-run .fv-item-grid{grid-template-columns:1fr}}
 @media (max-width:960px){.fv-admin .fv-run{grid-template-columns:1fr}.fv-admin .fv-run-agenda{position:static;max-height:none}}
+.fv-admin .fv-test-banner{background:#fcf0f1;border:2px dashed #d63638;padding:6px 14px;margin:10px 0 14px}
+.fv-admin .fv-test-banner p{margin:6px 0}
+.fv-admin .fv-test-banner strong{color:#b32d2e}
+.fv-admin .fv-test-banner-small{padding:2px 12px;margin-top:0}

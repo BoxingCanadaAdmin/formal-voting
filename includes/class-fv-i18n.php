@@ -258,6 +258,8 @@ class FV_I18n {
 			'badge_closed'   => array( 'en' => 'Voting closed', 'fr' => 'Vote terminé' ),
 			'badge_final'    => array( 'en' => 'Final', 'fr' => 'Final' ),
 			'show_details'   => array( 'en' => 'Show details', 'fr' => 'Afficher les détails' ),
+			'test_title'     => array( 'en' => 'TEST MODE —', 'fr' => 'MODE ESSAI —' ),
+			'test_text'      => array( 'en' => 'this meeting is a rehearsal. Votes, decisions and notes are not official and will be erased.', 'fr' => 'cette réunion est une répétition. Les votes, décisions et notes ne sont pas officiels et seront effacés.' ),
 			'hide_details'   => array( 'en' => 'Hide details', 'fr' => 'Masquer les détails' ),
 			'none_open'      => array( 'en' => 'No ballots are open yet.', 'fr' => 'Aucun scrutin n’est encore ouvert.' ),
 			'auto_refresh'   => array( 'en' => 'This page refreshes automatically.', 'fr' => 'Cette page s’actualise automatiquement.' ),

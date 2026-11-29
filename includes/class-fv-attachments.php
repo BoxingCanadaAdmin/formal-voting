@@ -188,7 +188,8 @@ class FV_Attachments {
 
 	public static function delete( $a ) {
 		global $wpdb;
-		if ( 'file' === $a->kind && $a->file ) {
+		// In test mode the document stays on disk so a reset can bring it back.
+		if ( 'file' === $a->kind && $a->file && ! FV_Test_Mode::item_in_test( (int) $a->ballot_id ) ) {
 			$path = self::dir() . '/' . basename( $a->file );
 			if ( file_exists( $path ) ) {
 				wp_delete_file( $path );

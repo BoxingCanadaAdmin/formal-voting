@@ -136,3 +136,4 @@
 .fv .fv-suggest textarea{width:100%;box-sizing:border-box;margin-top:8px;font:inherit;padding:8px;border:1px solid #c3c8d0;border-radius:6px}
 .fv .fv-suggest .fv-meta{margin:4px 0 8px}
 .fv .screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.fv .fv-test-banner{background:#fdecec;border:2px dashed #c62828;color:#7a1414;border-radius:8px;padding:10px 14px;margin:0 0 16px}
