@@ -35,6 +35,57 @@ class FV_Updater {
 		add_action( 'load-update-core.php', array( __CLASS__, 'maybe_force_check' ) );
 		add_filter( 'plugin_auto_update_setting_html', array( __CLASS__, 'setting_html' ), 10, 3 );
 		add_action( 'admin_init', array( __CLASS__, 'default_on' ) );
+		add_filter( 'plugin_action_links_' . self::basename(), array( __CLASS__, 'action_links' ) );
+		add_action( 'admin_post_fv_check_updates', array( __CLASS__, 'do_check_updates' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'check_notice' ) );
+	}
+
+	/** "Check for updates now" link on the Plugins screen. */
+	public static function action_links( $links ) {
+		if ( current_user_can( 'update_plugins' ) ) {
+			$links[] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_check_updates' ), 'fv_check_updates' ) ) . '">' . esc_html__( 'Check for updates now', 'formal-voting' ) . '</a>';
+		}
+		return $links;
+	}
+
+	public static function do_check_updates() {
+		if ( ! current_user_can( 'update_plugins' ) ) {
+			wp_die( '', 403 );
+		}
+		check_admin_referer( 'fv_check_updates' );
+		self::clear_cache();
+		delete_site_transient( 'update_plugins' );
+		wp_update_plugins();
+		$release = self::release();
+		if ( ! $release ) {
+			$code = 'unreachable';
+		} elseif ( version_compare( $release['version'], FV_VERSION, '>' ) ) {
+			$code = self::open_ballots() > 0 ? 'available_paused' : 'available';
+		} else {
+			$code = 'current';
+		}
+		wp_safe_redirect( add_query_arg( array( 'fv_update_check' => $code, 'fv_v' => $release ? rawurlencode( $release['version'] ) : '' ), admin_url( 'plugins.php' ) ) );
+		exit;
+	}
+
+	public static function check_notice() {
+		if ( empty( $_GET['fv_update_check'] ) || ! current_user_can( 'update_plugins' ) ) {
+			return;
+		}
+		$v    = sanitize_text_field( wp_unslash( $_GET['fv_v'] ?? '' ) );
+		$msgs = array(
+			/* translators: %s version */
+			'current'          => array( 'success', sprintf( __( 'Boxing Canada Committees is up to date (version %s).', 'formal-voting' ), FV_VERSION ) ),
+			/* translators: %s version */
+			'available'        => array( 'warning', sprintf( __( 'Boxing Canada Committees %s is available. It will install automatically at WordPress\'s next update run (within about 12 hours), or click "Update now" below to install it immediately.', 'formal-voting' ), $v ) ),
+			/* translators: %s version */
+			'available_paused' => array( 'warning', sprintf( __( 'Boxing Canada Committees %s is available. Automatic installation is paused while a ballot is open; it will install after voting closes. You can still click "Update now" below.', 'formal-voting' ), $v ) ),
+			'unreachable'      => array( 'error', __( 'Could not reach GitHub to check for Boxing Canada Committees updates. Please try again later.', 'formal-voting' ) ),
+		);
+		$code = sanitize_key( $_GET['fv_update_check'] );
+		if ( isset( $msgs[ $code ] ) ) {
+			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $msgs[ $code ][0] ), esc_html( $msgs[ $code ][1] ) );
+		}
 	}
 
 	/** Switch WordPress auto-updates on for this plugin once; afterwards respect the admin's toggle. */
@@ -193,9 +244,13 @@ class FV_Updater {
 	}
 
 	/**
-	 * Called with $update = null when the Plugins screen asks whether auto-update is *forced*
-	 * (we never force it, so the normal toggle shows), and with true/false during a real
-	 * background update run, where we only ever veto: never swap code under a live ballot.
+	 * Automatic updates are always on for this plugin (the Plugins screen shows
+	 * "Auto-updates enabled"). The only exception: never swap code out from under a live vote —
+	 * a background run while a ballot is open is skipped and the update happens at the next
+	 * check after voting closes. Define FV_DISABLE_AUTO_UPDATE to turn automatic updates off.
+	 *
+	 * WordPress calls this with $update = null when drawing the Plugins screen and with
+	 * true/false during a real background update run.
 	 */
 	public static function auto_update( $update, $item ) {
 		if ( empty( $item->plugin ) || self::basename() !== $item->plugin ) {
@@ -205,12 +260,9 @@ class FV_Updater {
 			return false;
 		}
 		if ( null === $update ) {
-			return null;
+			return true;
 		}
-		if ( $update && self::open_ballots() > 0 ) {
-			return false;
-		}
-		return $update;
+		return self::open_ballots() > 0 ? false : true;
 	}
 
 	public static function clear_cache() {

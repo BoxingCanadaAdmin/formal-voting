@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.2.0
+Stable tag: 4.3.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -143,10 +143,12 @@ the same reply whether or not an email is on the roll, and requests are rate-lim
 
 == Updates ==
 
-The plugin updates itself from GitHub releases of BoxingCanadaAdmin/formal-voting through the
-normal WordPress update screens. Automatic updates use the standard Enable/Disable auto-updates
-link on the Plugins screen (switched on at first install) and are skipped while any ballot is open. Add  define( 'FV_DISABLE_AUTO_UPDATE', true );  to wp-config.php to install
-updates by hand instead.
+The plugin updates itself from GitHub releases of BoxingCanadaAdmin/formal-voting. Automatic
+updates are always on ("Auto-updates enabled" on the Plugins screen) but never install while a
+ballot is open; they install at the next run after voting closes. "Check for updates now" (under
+the plugin's name on the Plugins screen) checks GitHub immediately. Automatic updates rely on
+WP-Cron; if your host disables it, set up a server cron job for wp-cron.php. To turn automatic
+updates off, add  define( 'FV_DISABLE_AUTO_UPDATE', true );  to wp-config.php.
 
 == Voting page ==
 

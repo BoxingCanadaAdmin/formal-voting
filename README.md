@@ -38,7 +38,9 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 ## Updates
 
-Sites running the plugin update themselves from this repository's GitHub releases, through the normal WordPress update system (checked roughly twice a day, or immediately with **Dashboard → Updates → Check again**). Automatic installation uses WordPress's normal **Enable/Disable auto-updates** link on the Plugins screen. It is switched on when the plugin is first installed, and you can turn it off there at any time. Automatic updates **never install while a ballot is open**; the Plugins screen shows "Paused while a ballot is open" and the update runs at the next check after voting closes. **Update now** still works manually at any time.
+Sites running the plugin update themselves from this repository's GitHub releases. Automatic updates are **always on** (the Plugins screen shows "Auto-updates enabled"), except that they **never install while a ballot is open** — the update waits and installs at the next run after voting closes. WordPress checks about twice a day; use **Check for updates now** under the plugin's name on the Plugins screen to check immediately, and **Update now** to install immediately.
+
+Automatic updates run on WordPress's scheduler (WP-Cron), which is triggered by site visits. If your host has disabled WP-Cron (`DISABLE_WP_CRON`), make sure a server cron job calls `wp-cron.php`.
 
 To publish an update:
 
@@ -49,7 +51,7 @@ To publish an update:
 Optional `wp-config.php` settings:
 
 ```php
-define( 'FV_DISABLE_AUTO_UPDATE', true );   // lock auto-updates off (hides the toggle)
+define( 'FV_DISABLE_AUTO_UPDATE', true );   // turn automatic updates off (updates are still offered)
 define( 'FV_GITHUB_TOKEN', 'github_pat_…' ); // only if this repository is made private
 ```
 
