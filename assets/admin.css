@@ -90,3 +90,4 @@
 .fv-admin .fv-mnote-actions{margin:6px 0}
 .fv-admin .fv-mnote-pending .fv-mnote-del{right:16px}
 .fv-admin .fv-btn-revert{color:#b32d2e;border-color:#b32d2e}.fv-admin .fv-btn-revert:hover{background:#fcf0f1;color:#8a2424;border-color:#8a2424}
+.fv-admin .fv-item-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.fv-admin .fv-step form{margin:0}

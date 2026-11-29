@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Agenda {
 
 	public static function init() {
-		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item', 'election_declare' ) as $a ) {
+		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item', 'election_declare', 'step_item' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -33,8 +33,7 @@ class FV_Admin_Agenda {
 		echo '<p class="fv-toolbar">';
 		printf( '<a class="button button-primary" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'ballot', 'meeting' => $m->id ) ) ), esc_html__( 'Add agenda item', 'formal-voting' ) );
 		if ( $agenda ) {
-			FV_Admin::form_open( 'next_item', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
-			echo '<button class="button">' . esc_html( $current ? __( 'Next item ›', 'formal-voting' ) : __( 'Start: first item ›', 'formal-voting' ) ) . '</button></form> ';
+			self::step_buttons( $m, $agenda, $current, 'meeting' );
 		}
 		printf( '<a class="button" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'turnout', 'id' => $m->id ) ) ), esc_html__( 'Turnout', 'formal-voting' ) );
 		echo '<span class="fv-minutes">' . esc_html__( 'Minutes (PDF):', 'formal-voting' ) . ' ';
@@ -579,7 +578,10 @@ class FV_Admin_Agenda {
 		$state   = FV_Items::motion_state( $b );
 		$is_cur  = (int) $m->current_item_id === (int) ( $parent ? $parent->id : $b->id );
 
-		printf( '<p><a href="%s">&larr; %s</a>%s</p>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . $parent->title ) . '</a>' : '' );
+		printf( '<div class="fv-item-nav"><span><a href="%s">&larr; %s</a>%s</span>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . $parent->title ) . '</a>' : '' );
+		echo '<span class="fv-step">';
+		self::step_buttons( $m, $agenda, (int) ( $parent ? $parent->id : $b->id ), 'item' );
+		echo '</span></div>';
 		echo '<h1 class="fv-item-h1"><span class="fv-num">' . esc_html( $numbers[ $b->id ] ?? '' ) . '</span> ' . esc_html( $b->title ) . ' <span class="fv-badge fv-badge-type">' . esc_html( FV_Items::type_label( $b ) ) . '</span>';
 		if ( $is_cur ) {
 			echo ' <span class="fv-badge fv-badge-current">' . esc_html__( 'Current item', 'formal-voting' ) . '</span>';
@@ -1029,6 +1031,54 @@ class FV_Admin_Agenda {
 		/* translators: %s title */
 		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), $b->title );
 		FV_Admin::back( 'item' === ( $_POST['back'] ?? '' ) ? array( 'view' => 'item', 'id' => $b->id ) : array( 'view' => 'meeting', 'id' => $m->id ), $msg );
+	}
+
+	/**
+	 * "‹ Previous item" / "Next item ›": make the adjacent agenda item (in agenda order, done or
+	 * not) the item under consideration. $from is the item the step is relative to: the current
+	 * item on the meeting screen, the item being viewed on an item screen.
+	 */
+	private static function step_buttons( $m, $agenda, $from, $back ) {
+		$ids = array_map( 'intval', wp_list_pluck( $agenda, 'id' ) );
+		$pos = array_search( (int) $from, $ids, true );
+		$btn = function ( $dir, $label, $target ) use ( $m, $from, $back ) {
+			if ( ! $target ) {
+				echo '<button class="button" disabled>' . esc_html( $label ) . '</button> ';
+				return;
+			}
+			FV_Admin::form_open( 'step_item', array( 'meeting_id' => $m->id, 'from' => (int) $from, 'dir' => $dir, 'back' => $back ), 'class="fv-inline"' );
+			/* translators: %s title of the target item */
+			echo '<button class="button" title="' . esc_attr( sprintf( __( 'Make "%s" the current item', 'formal-voting' ), $target->title ) ) . '">' . esc_html( $label ) . '</button></form> ';
+		};
+		if ( false === $pos ) {
+			// Nothing under consideration yet: start with the first item.
+			$btn( 'next', __( 'Start: first item ›', 'formal-voting' ), $agenda[0] );
+			return;
+		}
+		$btn( 'prev', __( '‹ Previous item', 'formal-voting' ), $pos > 0 ? $agenda[ $pos - 1 ] : null );
+		$btn( 'next', __( 'Next item ›', 'formal-voting' ), $pos < count( $agenda ) - 1 ? $agenda[ $pos + 1 ] : null );
+	}
+
+	public static function do_step_item() {
+		FV_Admin::guard( 'step_item' );
+		$m = FV_DB::meeting( absint( $_POST['meeting_id'] ?? 0 ) );
+		if ( ! $m ) {
+			FV_Admin::back( array(), __( 'Meeting not found.', 'formal-voting' ), 'error' );
+		}
+		$agenda = FV_DB::agenda( $m->id );
+		$ids    = array_map( 'intval', wp_list_pluck( $agenda, 'id' ) );
+		$pos    = array_search( absint( $_POST['from'] ?? 0 ), $ids, true );
+		$dir    = 'prev' === ( $_POST['dir'] ?? '' ) ? -1 : 1;
+		$to     = false === $pos ? ( $agenda ? 0 : null ) : $pos + $dir;
+		$back   = 'item' === ( $_POST['back'] ?? '' );
+		if ( null === $to || ! isset( $agenda[ $to ] ) ) {
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), $dir < 0 ? __( 'This is the first agenda item.', 'formal-voting' ) : __( 'This is the last agenda item.', 'formal-voting' ), 'error' );
+		}
+		$target = $agenda[ $to ];
+		self::set_current( $m, (int) $target->id );
+		/* translators: %s title */
+		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), $target->title );
+		FV_Admin::back( $back ? array( 'view' => 'item', 'id' => $target->id ) : array( 'view' => 'meeting', 'id' => $m->id ), $msg );
 	}
 
 	public static function do_next_item() {
