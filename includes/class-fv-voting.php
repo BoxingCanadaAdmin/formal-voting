@@ -207,6 +207,33 @@ class FV_Voting {
 	}
 
 	/**
+	 * Cancel a vote that has been opened but not finalized: every vote and participation record
+	 * for it is discarded and the item goes back to its state before the vote (draft, editable,
+	 * can be opened again). A scheduled opening time that has passed is cleared so the vote does
+	 * not reopen on its own.
+	 */
+	public static function revert( $ballot ) {
+		global $wpdb;
+		if ( ! in_array( $ballot->status, array( 'open', 'closed' ), true ) ) {
+			return new WP_Error( 'fv_state', __( 'Only a vote that is open or closed (not finalized) can be cancelled.', 'formal-voting' ) );
+		}
+		$n = self::participation_count( $ballot->id );
+		foreach ( array( 'participation', 'votes', 'secret_votes' ) as $t ) {
+			$wpdb->delete( FV_DB::t( $t ), array( 'ballot_id' => $ballot->id ) );
+		}
+		$data = array( 'status' => 'draft', 'opened_at' => null, 'closed_at' => null );
+		if ( $ballot->opens_at && $ballot->opens_at <= FV_DB::now() ) {
+			$data['opens_at'] = null;
+		}
+		if ( $ballot->closes_at && $ballot->closes_at <= FV_DB::now() ) {
+			$data['closes_at'] = null;
+		}
+		$wpdb->update( FV_DB::t( 'ballots' ), $data, array( 'id' => $ballot->id ) );
+		FV_DB::audit( 'ballot_reverted', sprintf( '%d vote(s) discarded', $n ), $ballot->meeting_id, $ballot->id );
+		return $n;
+	}
+
+	/**
 	 * Finalize: freeze results, generate the PDF record, and — for secret ballots —
 	 * permanently delete every individual ballot.
 	 */

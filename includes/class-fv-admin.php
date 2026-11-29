@@ -258,6 +258,21 @@ class FV_Admin {
 		echo '</form>';
 	}
 
+	/** "Cancel vote" — back to before the vote; discards the votes received so far. */
+	private static function revert_button( $b, $act ) {
+		$n = FV_Voting::participation_count( $b->id );
+		$act(
+			'revert',
+			__( 'Cancel vote (back to before voting)', 'formal-voting' ),
+			'button fv-btn-revert',
+			sprintf(
+				/* translators: %d number of votes */
+				_n( 'Cancel this vote and return the item to how it was before voting opened? The %d vote received so far will be permanently discarded. You can then edit the item and open the vote again.', 'Cancel this vote and return the item to how it was before voting opened? All %d votes received so far will be permanently discarded. You can then edit the item and open the vote again.', $n, 'formal-voting' ),
+				$n
+			)
+		);
+	}
+
 	public static function ballot_buttons( $b, $back = '' ) {
 		$act = function ( $do, $label, $class = 'button', $confirm = '', $disabled = '' ) use ( $b, $back ) {
 			self::form_open( 'ballot_action', array( 'ballot_id' => $b->id, 'do' => $do, 'back' => $back ), 'class="fv-inline"' . ( $confirm ? ' onsubmit="return confirm(\'' . esc_js( $confirm ) . '\');"' : '' ) );
@@ -277,6 +292,7 @@ class FV_Admin {
 					printf( '<a class="button" href="%s">%s</a> ', esc_url( self::url( array( 'view' => 'results', 'id' => $b->id ) ) ), esc_html__( 'Results', 'formal-voting' ) );
 				}
 				$act( 'close', __( 'Close voting', 'formal-voting' ), 'button button-primary', __( 'Close the vote? No further votes will be accepted.', 'formal-voting' ) );
+				self::revert_button( $b, $act );
 				break;
 			case 'closed':
 				if ( 'item' !== $back ) {
@@ -291,6 +307,7 @@ class FV_Admin {
 						? __( 'Finalize this SECRET ballot? The result will be declared and frozen, a PDF record created, and every individual ballot PERMANENTLY DESTROYED. This cannot be undone.', 'formal-voting' )
 						: __( 'Finalize? The result will be declared and frozen and the PDF record created. This cannot be undone.', 'formal-voting' )
 				);
+				self::revert_button( $b, $act );
 				break;
 			case 'finalized':
 				if ( 'item' !== $back ) {
@@ -755,6 +772,12 @@ class FV_Admin {
 				$r = FV_Voting::close( $b );
 				$msg = __( 'Voting closed.', 'formal-voting' );
 				$back = $to_item ? $back : array( 'view' => 'results', 'id' => $b->id );
+				break;
+			case 'revert':
+				$r = FV_Voting::revert( $b );
+				/* translators: %d votes discarded */
+				$msg = is_wp_error( $r ) ? '' : sprintf( _n( 'Vote cancelled: %d vote discarded. The item is back to its state before voting.', 'Vote cancelled: %d votes discarded. The item is back to its state before voting.', (int) $r, 'formal-voting' ), (int) $r );
+				$back = $to_item ? $back : array( 'view' => 'meeting', 'id' => $b->meeting_id );
 				break;
 			case 'finalize':
 				$r = FV_Voting::finalize( $b );

@@ -52,6 +52,8 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 Pressing **Mark as done** on an item takes the chair straight to the next agenda item still to be dealt with. If the item was the one under consideration, the next item becomes current, and the meeting page updates within a couple of seconds. On the meeting page, completed items collapse; **Show details** / **Hide details** opens and closes them, and an opened item stays open through the automatic refresh.
 
+A vote that has been opened but not yet finalized can be cancelled with **Cancel vote (back to before voting)**, while open or after closing. Every vote received so far is discarded (the number is shown in the confirmation and kept in the audit log), and the item returns to its state before voting: editable, and ready to be opened again. Finalized votes cannot be cancelled.
+
 ### Contributions to the minutes
 
 Everyone on a meeting's attendance list — voting and non-voting members and invited guests — can suggest additions to the minutes from the meeting page, on any agenda item or as a general note. Suggestions appear under **Contributions to the minutes** on the meeting's admin screen (and on each item's screen), with a count on the committee's meeting list. The chair or secretary can edit a contribution (English and French, or move it to another item), approve it, decline it, withdraw an approval or delete it, at any time. Approved contributions appear with the item's minutes notes on the meeting page and in the minutes PDF. Contributors see their own suggestions marked "awaiting approval". Suggestions close once the minutes are approved; administrators can still edit.
