@@ -271,6 +271,35 @@ class FV_Committees {
 		FV_DB::audit( 'minutes_approved', 'item ' . $by_item, $m->id );
 	}
 
+	/**
+	 * Create a meeting: Branch table copied from $copy_from (or the committee's previous meeting,
+	 * or the provinces), members as attendees, and the standing end-of-agenda items.
+	 */
+	public static function create_meeting( $data, $copy_from = 0 ) {
+		global $wpdb;
+		$cid = (int) $data['committee_id'];
+		$data['created_at'] = FV_DB::now();
+		$data['status']     = 'scheduled';
+		$wpdb->insert( FV_DB::t( 'meetings' ), $data );
+		$id = (int) $wpdb->insert_id;
+		// Branch table: copy from the committee's previous meeting, or start from the provinces.
+		$prev = $copy_from ? $copy_from : $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'meetings' ) . ' WHERE committee_id = %d AND id <> %d ORDER BY id DESC LIMIT 1', $cid, $id ) );
+		$rows = $prev ? FV_DB::provinces( (int) $prev ) : array();
+		if ( $rows ) {
+			foreach ( $rows as $p ) {
+				$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $id, 'code' => $p->code, 'name' => $p->name, 'members' => $p->members ) );
+			}
+		} else {
+			foreach ( FV_DB::default_provinces() as $code => $name ) {
+				$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $id, 'code' => $code, 'name' => $name, 'members' => 0 ) );
+			}
+		}
+		FV_Committees::sync_roster( FV_DB::meeting( $id ) );
+		FV_Specials::ensure( $id );
+		FV_DB::audit( 'meeting_created', $data['title'], $id );
+		return $id;
+	}
+
 	/** Minutes download URL (public endpoint; access checked when served). */
 	public static function minutes_url( $m, $lang ) {
 		return add_query_arg( array( 'fv_minutes' => (int) $m->id, 'lang' => $lang ), home_url( '/' ) );

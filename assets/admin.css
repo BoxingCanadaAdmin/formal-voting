@@ -132,3 +132,4 @@
 @media (max-width:900px){.fv-admin .fv-bi.fv-bi-tr{grid-template-columns:1fr}.fv-admin .fv-bi-tr .fv-tr{flex-direction:row}.fv-admin .fv-bi-tr > .fv-tr-note{grid-column:auto}}
 .fv-admin .fv-bi.fv-bi-tr > .fv-tr{flex-direction:column;align-items:stretch}
 .fv-admin .fv-tr[hidden]{display:none!important}
+.fv-admin .fv-agenda tr.fv-pinned td{background:#f6f7f7}.fv-admin .fv-pin{font-size:12px;opacity:.7;margin-right:4px}.fv-admin .fv-next-panel .fv-bi input{width:100%}

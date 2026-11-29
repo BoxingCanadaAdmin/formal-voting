@@ -254,6 +254,10 @@ class FV_Minutes {
 			} elseif ( FV_Items::is_votable( $b ) ) {
 				$said = self::vote_block( $pdf, $b, $m, $lang );
 			}
+			if ( ! $said && 'next' === $b->special && '' !== ( $nl = FV_Specials::next_line( $b, $lang ) ) ) {
+				$pdf->paragraph( $nl );
+				$said = true;
+			}
 			if ( ! $said ) {
 				if ( $b->completed && 'discussion' === $b->ballot_type ) {
 					$pdf->paragraph( self::l( $lang, 'discussed' ) );

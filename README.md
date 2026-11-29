@@ -48,6 +48,13 @@ If a save fails (for example a question with only one option), the editor comes 
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.
 
+### Standing items: next meeting and adjournment
+
+Every meeting ends with two standing items, added automatically (also to existing meetings that have not been adjourned). They always stay last, cannot be deleted or duplicated, and other items are added above them.
+
+- **Schedule next meeting** (second to last): on its screen the chair enters the title, date and time, end time and location, and clicks **Create the next meeting**. The new meeting is created in the same committee with the same settings (type, presence rule, Events Calendar), the members as attendees, the Branch table, an **Approval of the minutes of the previous meeting** item, and its own standing items. This item then shows "Next meeting: …" (always the next meeting's current details) on the meeting page and in the minutes. **Date to be determined later** records that instead. In test mode the next meeting is recorded but not created.
+- **Adjournment** (last): the motion "THAT the meeting be adjourned." When it carries — by vote or by unanimous consent — the meeting is adjourned automatically (unless another vote is still open).
+
 ### Running the agenda
 
 During a meeting, work from an item's screen (**Run meeting** on the meeting screen opens the current item). The whole agenda is listed in a column on the left — the current item, the item you are viewing, items done (✓) and votes in progress are marked — and the selected item's details and controls are on the right. Click any item in the list to open it.

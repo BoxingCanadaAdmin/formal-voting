@@ -743,7 +743,7 @@ class FV_Admin {
 				});
 			}
 			$tb.sortable({
-				handle:'.fv-handle', axis:'y', cursor:'grabbing', placeholder:'fv-sort-placeholder',
+				handle:'.fv-handle', items:'> tr:not(.fv-pinned)', axis:'y', cursor:'grabbing', placeholder:'fv-sort-placeholder',
 				helper:function(e,tr){ var $o=tr.children(), $h=tr.clone(); $h.children().each(function(i){ $(this).width($o.eq(i).width()); }); return $h; },
 				start:function(e,ui){ ui.placeholder.html('<td colspan="'+ui.item.children().length+'">&nbsp;</td>'); },
 				update:function(){
@@ -792,7 +792,9 @@ class FV_Admin {
 				break;
 			case 'delete':
 				$kids = FV_DB::children( $b->id );
-				if ( 'draft' !== $b->status || array_filter( $kids, function ( $c ) { return 'draft' !== $c->status; } ) ) {
+				if ( FV_Specials::is_special( $b ) ) {
+					$r = new WP_Error( 'x', __( 'Standing items (Schedule next meeting, Adjournment) cannot be deleted.', 'formal-voting' ) );
+				} elseif ( 'draft' !== $b->status || array_filter( $kids, function ( $c ) { return 'draft' !== $c->status; } ) ) {
 					$r = new WP_Error( 'x', __( 'Only items whose vote has not been opened (and whose amendments have not been voted on) can be deleted.', 'formal-voting' ) );
 				} else {
 					foreach ( $kids as $c ) {

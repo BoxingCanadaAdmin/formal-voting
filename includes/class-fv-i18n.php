@@ -141,6 +141,21 @@ class FV_I18n {
 		return wp_date( 'F j, Y \a\t g:i a', $ts );
 	}
 
+	/** Date only: "March 10, 2027" / "10 mars 2027". */
+	public static function date( $utc, $lang = null ) {
+		if ( empty( $utc ) ) {
+			return '—';
+		}
+		$lang = $lang ? $lang : self::lang();
+		$ts   = strtotime( $utc . ' UTC' );
+		if ( 'fr' === $lang ) {
+			$months = array( '', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre' );
+			list( $day, $mon, $yr ) = explode( ' ', wp_date( 'j n Y', $ts ) );
+			return sprintf( '%s %s %s', '1' === $day ? '1er' : $day, $months[ (int) $mon ], $yr );
+		}
+		return wp_date( 'F j, Y', $ts );
+	}
+
 	public static function num( $n, $lang = null, $dec = 0 ) {
 		$lang = $lang ? $lang : self::lang();
 		$n    = (float) $n;

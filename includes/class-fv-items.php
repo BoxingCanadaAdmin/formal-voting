@@ -33,6 +33,12 @@ class FV_Items {
 	}
 
 	public static function type_label( $b, $lang = 'en' ) {
+		if ( 'next' === ( $b->special ?? '' ) ) {
+			return 'fr' === $lang ? 'Prochaine réunion' : 'Next meeting';
+		}
+		if ( 'adjourn' === ( $b->special ?? '' ) ) {
+			return 'fr' === $lang ? 'Levée' : 'Adjournment';
+		}
 		if ( 'amendment' === $b->ballot_type ) {
 			return 'substitute' === $b->amend_kind ? ( 'fr' === $lang ? 'Proposition de remplacement' : 'Substitute motion' ) : ( 'fr' === $lang ? 'Amendement' : 'Amendment' );
 		}
@@ -331,6 +337,7 @@ class FV_Items {
 	/** Effects of a motion carrying (by vote or unanimous consent). */
 	public static function on_carried( $b ) {
 		global $wpdb;
+		FV_Specials::on_carried( $b );
 		if ( 'minutes' === $b->ballot_type && $b->approves_meeting_id ) {
 			FV_Committees::approve_minutes( FV_DB::meeting( $b->approves_meeting_id ), (int) $b->id );
 		}
@@ -442,6 +449,9 @@ class FV_Items {
 
 	/** One-line outcome for an item, in a language (used in summaries and minutes). */
 	public static function outcome_line( $b, $meeting, $lang ) {
+		if ( 'next' === ( $b->special ?? '' ) ) {
+			return FV_Specials::next_line( $b, $lang );
+		}
 		if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
 			$d = self::election_declaration( $b, $lang );
 			return trim( $d['headline'] . ( $d['names'] ? ' ' . implode( ', ', $d['names'] ) : '' ) . ( $d['lines'] ? ' ' . implode( ' ', $d['lines'] ) : '' ) );

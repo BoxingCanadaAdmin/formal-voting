@@ -37,6 +37,9 @@ class FV_Install {
 			if ( $from && $from < 6 ) {
 				self::migrate_committees();
 			}
+			if ( $from && $from < 11 ) {
+				FV_Specials::migrate();
+			}
 			self::create_records_dir();
 		}
 	}
@@ -262,6 +265,9 @@ class FV_Install {
   notes text NULL,
   notes_fr text NULL,
   approves_meeting_id bigint(20) unsigned NULL,
+  special varchar(20) NOT NULL DEFAULT '',
+  special_data text NULL,
+  next_meeting_id bigint(20) unsigned NULL,
   max_choices int(10) unsigned NOT NULL DEFAULT 1,
   weighting varchar(20) NOT NULL DEFAULT 'equal',
   secrecy varchar(20) NOT NULL DEFAULT 'recorded',

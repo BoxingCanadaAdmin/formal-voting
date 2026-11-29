@@ -542,24 +542,7 @@ class FV_Admin_Committees {
 		if ( $id ) {
 			$wpdb->update( FV_DB::t( 'meetings' ), $data, array( 'id' => $id ) );
 		} else {
-			$data['created_at'] = FV_DB::now();
-			$data['status']     = 'scheduled';
-			$wpdb->insert( FV_DB::t( 'meetings' ), $data );
-			$id = (int) $wpdb->insert_id;
-			// Branch table: copy from the committee's previous meeting, or start from the provinces.
-			$prev = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'meetings' ) . ' WHERE committee_id = %d AND id <> %d ORDER BY id DESC LIMIT 1', $cid, $id ) );
-			$rows = $prev ? FV_DB::provinces( (int) $prev ) : array();
-			if ( $rows ) {
-				foreach ( $rows as $p ) {
-					$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $id, 'code' => $p->code, 'name' => $p->name, 'members' => $p->members ) );
-				}
-			} else {
-				foreach ( FV_DB::default_provinces() as $code => $name ) {
-					$wpdb->insert( FV_DB::t( 'provinces' ), array( 'meeting_id' => $id, 'code' => $code, 'name' => $name, 'members' => 0 ) );
-				}
-			}
-			FV_Committees::sync_roster( FV_DB::meeting( $id ) );
-			FV_DB::audit( 'meeting_created', $data['title'], $id );
+			$id = FV_Committees::create_meeting( $data );
 		}
 		$saved = FV_DB::meeting( $id );
 		if ( (int) $saved->calendar || $saved->calendar_event_id ) {

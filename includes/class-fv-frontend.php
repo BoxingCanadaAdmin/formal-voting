@@ -441,6 +441,9 @@ class FV_Frontend {
 				}
 				echo '</div>';
 			}
+			if ( 'next' === $b->special && '' !== ( $nl = FV_Specials::next_line( $b, FV_I18n::lang() ) ) ) {
+				echo '<div class="fv-res fv-res-neutral"><p class="fv-declare-head" style="margin:0">' . esc_html( $nl ) . '</p></div>';
+			}
 			if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
 				$d = FV_Items::election_declaration( $b, FV_I18n::lang() );
 				echo '<div class="fv-res fv-res-' . ( 'acclaimed' === $b->motion_state ? 'success' : 'neutral' ) . '"><div class="fv-declare" style="border:0;margin:0;padding:0"><p class="fv-declare-head">' . esc_html( $d['headline'] ) . '</p>' . ( $d['names'] ? '<ul><li>' . implode( '</li><li>', array_map( 'esc_html', $d['names'] ) ) . '</li></ul>' : '' ) . ( $d['lines'] ? '<p>' . esc_html( implode( ' ', $d['lines'] ) ) . '</p>' : '' ) . '</div></div>';
