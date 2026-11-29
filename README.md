@@ -97,6 +97,12 @@ Everyone on a meeting's attendance list — voting and non-voting members and in
 
 On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
 
+## Managing committees on the website
+
+Chairs and secretaries do all their committee work on the website, on their committee's page: when signed in they see two tabs, **Committee page** and **Manage this committee**. The Manage tab shows the same screens as the WordPress backend — meetings, agenda editor and item screens (with the agenda column), votes and results, attendance and guests, calendar invitations, minutes notes and contributions, agenda suggestions, attachments, members and committee settings — using the full width of the screen. Forms return to the website after saving.
+
+Chairs and secretaries who are not site editors are kept out of the WordPress backend: signing in takes them to their committee's Manage tab, the dashboard redirects there, and the admin bar is hidden. (This needs the committee to have its page set — Committee settings › Committee page — with the `[bc_committee]` shortcode; without one they keep using the backend.) Site-wide settings — creating committees, automatic translation, the Events Calendar connection and test mode — stay in the backend for administrators.
+
 ## Calendar invitations (.ics)
 
 In a meeting's **Attendance** section, **Send calendar invitation** emails everyone on the attendance list (one email each, English and French) with an `.ics` invitation attached, which Outlook, Gmail, Apple Calendar and others offer to add. Afterwards you can send it to **people not yet invited** (e.g. guests added later) or to everyone again. If the date, time, place or title changes after invitations were sent, the meeting screen says so and offers **Send updated invitation**, which moves the existing event in people's calendars (same calendar ID, higher sequence number) rather than adding a second one. Deleting a meeting whose invitations were sent offers to **email a cancellation** that removes it from their calendars. **Download .ics** (admin) and **Add to my calendar (.ics)** on the meeting page give the file to anyone who can see the agenda.

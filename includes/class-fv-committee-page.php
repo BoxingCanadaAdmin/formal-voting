@@ -29,7 +29,20 @@ class FV_Committee_Page {
 		exit;
 	}
 
+	/** Styles and scripts for the "Manage" tab (the management screens shown on the website). */
+	public static function manage_assets() {
+		wp_enqueue_style( 'dashicons' );
+		wp_enqueue_style( 'fv-admin', FV_URL . 'assets/admin.css', array(), FV_VERSION );
+		wp_enqueue_style( 'fv-front-admin', FV_URL . 'assets/front-admin.css', array( 'fv-admin' ), FV_VERSION );
+		wp_enqueue_script( 'jquery-ui-sortable' );
+		FV_Translate::enqueue();
+	}
+
 	public static function handle() {
+		if ( ! empty( $_GET['fv_manage'] ) && is_user_logged_in() ) {
+			add_action( 'wp_enqueue_scripts', array( __CLASS__, 'manage_assets' ) );
+			nocache_headers();
+		}
 		// Public minutes download.
 		if ( ! empty( $_GET['fv_minutes'] ) ) {
 			self::serve_minutes( absint( $_GET['fv_minutes'] ), 'fr' === ( $_GET['lang'] ?? '' ) ? 'fr' : 'en' );
@@ -117,6 +130,28 @@ class FV_Committee_Page {
 		}
 		self::member_bar( $c, $member, $editor );
 
+		$manage = ! empty( $_GET['fv_manage'] );
+		if ( $editor ) {
+			$page = self::page_url();
+			echo '<nav class="fv-tabs" aria-label="' . esc_attr( FV_I18n::t( 'manage_committee' ) ) . '"><a href="' . esc_url( $page ) . '"' . ( $manage ? '' : ' class="is-active" aria-current="page"' ) . '>' . esc_html( FV_I18n::t( 'tab_page' ) ) . '</a><a href="' . esc_url( add_query_arg( array( 'fv_manage' => 1 ), $page ) ) . '"' . ( $manage ? ' class="is-active" aria-current="page"' : '' ) . '>' . esc_html( FV_I18n::t( 'manage_committee' ) ) . '</a></nav>';
+		}
+		if ( $manage ) {
+			if ( ! $editor ) {
+				echo '<div class="fv-notice fv-error">' . esc_html( FV_I18n::t( is_user_logged_in() ? 'manage_denied' : 'manage_signin' ) ) . '</div>';
+				if ( ! is_user_logged_in() ) {
+					echo '<p><a class="fv-btn" href="' . esc_url( wp_login_url( add_query_arg( array( 'fv_manage' => 1 ), self::page_url() ) ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
+				}
+			} else {
+				echo '</div>'; // Leave the narrow page styles: the management screens use the full width.
+				ob_start();
+				FV_Admin::render_front( $c, self::page_url() );
+				$screen = ob_get_clean();
+				echo '<div class="fv-manage">' . $screen . '</div><div class="fv fv-committee fv-tail">'; // phpcs:ignore -- escaped by the screens.
+			}
+			echo '</div>';
+			return ob_get_clean();
+		}
+
 		if ( $meeting ) {
 			self::render_meeting( $c, $meeting, $insider );
 		} else {
@@ -141,9 +176,6 @@ class FV_Committee_Page {
 		if ( $member || $editor ) {
 			$name = $member ? ( $member->name ? $member->name : $member->email ) : wp_get_current_user()->display_name;
 			echo '<span>' . esc_html( FV_I18n::t( 'signed_in_as', $name ) ) . ( $member ? ' · ' . esc_html( FV_Committees::role_label( $member->role, FV_I18n::lang() ) ) : '' ) . '</span><span class="fv-memberbar-actions">';
-			if ( $editor ) {
-				echo '<a class="fv-btn fv-btn-small" href="' . esc_url( admin_url( 'admin.php?page=fv&view=committee&id=' . (int) $c->id ) ) . '">' . esc_html( FV_I18n::t( 'manage_committee' ) ) . '</a> ';
-			}
 			if ( is_user_logged_in() ) {
 				echo '<a class="fv-link" href="' . esc_url( wp_logout_url( self::page_url() ) ) . '">' . esc_html( FV_I18n::t( 'sign_out' ) ) . '</a>';
 			} else {

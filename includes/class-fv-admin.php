@@ -7,7 +7,58 @@ class FV_Admin {
 
 	const CAP = 'fv_manage';
 
+	/** True while the management screens are shown on the website (committee page "Manage" tab). */
+	public static $front = false;
+	/** The committee page the website screens live on, and its committee. */
+	public static $front_base = '';
+	public static $front_committee = 0;
+
+	/** Website views: everything a chair or secretary does (site-wide settings stay in the backend). */
+	const FRONT_VIEWS = array( 'committee', 'meeting', 'ballot', 'item', 'results', 'voter', 'turnout' );
+
+	/** A request (form post, download) that came from the website screens returns to the website. */
+	public static function detect_front() {
+		$base = isset( $_REQUEST['fv_front_base'] ) ? esc_url_raw( wp_unslash( $_REQUEST['fv_front_base'] ) ) : '';
+		if ( ! $base ) {
+			return;
+		}
+		$ok = wp_validate_redirect( $base, '' );
+		if ( ! $ok || wp_parse_url( $base, PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) || false !== strpos( $base, '/wp-admin' ) ) {
+			return;
+		}
+		self::$front      = true;
+		self::$front_base = remove_query_arg( array( 'fv_manage', 'view', 'id', 'meeting', 'parent', 'fv_notice', 'fv_type', 'fv_restore', 'kind' ), $base );
+		$pid              = url_to_postid( self::$front_base );
+		$c                = $pid ? FV_Committees::by_page( $pid ) : null;
+		self::$front_committee = $c ? (int) $c->id : 0;
+	}
+
+	/** Show the management screens inside the committee page (shortcode "Manage" tab). */
+	public static function render_front( $c, $base ) {
+		require_once ABSPATH . 'wp-admin/includes/template.php'; // submit_button() and friends.
+		self::$front           = true;
+		self::$front_base      = $base;
+		self::$front_committee = (int) $c->id;
+		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'committee';
+		if ( ! in_array( $view, self::FRONT_VIEWS, true ) ) {
+			$view = 'committee';
+		}
+		if ( 'committee' === $view ) {
+			$_GET['id'] = (int) $c->id;
+		}
+		$_GET['view'] = $view;
+		$cid = self::committee_of_view( $view );
+		if ( $cid && (int) $cid !== (int) $c->id ) {
+			$other = FV_Committees::get( $cid );
+			$link  = $other && $other->page_id ? add_query_arg( array_merge( array( 'fv_manage' => 1 ), array_map( 'sanitize_text_field', wp_unslash( $_GET ) ) ), get_permalink( $other->page_id ) ) : '';
+			echo '<p>' . esc_html__( 'This belongs to another committee.', 'formal-voting' ) . ( $link ? ' <a href="' . esc_url( $link ) . '">' . esc_html__( 'Open it on that committee\'s page', 'formal-voting' ) . '</a>' : '' ) . '</p>';
+			return;
+		}
+		self::router();
+	}
+
 	public static function init() {
+		add_action( 'admin_init', array( __CLASS__, 'detect_front' ), 1 );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		$actions = array( 'save_provinces', 'save_voter', 'resend_link', 'delete_voter', 'send_invites', 'ballot_action', 'download_record', 'export_turnout', 'export_voters', 'move_ballot' );
@@ -30,13 +81,47 @@ class FV_Admin {
 
 	/** Chairs and secretaries who are not site administrators land on their committees after signing in. */
 	public static function login_redirect( $to, $requested, $user ) {
-		if ( $user instanceof WP_User && ! user_can( $user, 'edit_posts' ) && ( ! $requested || admin_url() === $requested || admin_url( 'profile.php' ) === $requested ) ) {
+		if ( $user instanceof WP_User && ! user_can( $user, 'edit_posts' ) && ( ! $requested || false !== strpos( $requested, '/wp-admin' ) ) ) {
 			wp_set_current_user( $user->ID );
+			$front = self::front_home();
+			if ( $front ) {
+				return $front;
+			}
 			if ( FV_Perm::editable_committees() ) {
 				return self::url();
 			}
 		}
 		return $to;
+	}
+
+	/** Website "Manage" page of the first committee the current user manages that has a page, or ''. */
+	public static function front_home() {
+		foreach ( (array) FV_Perm::editable_committees() as $cid ) {
+			$c = FV_Committees::get( is_object( $cid ) ? $cid->id : $cid );
+			if ( $c && $c->page_id && get_post_status( $c->page_id ) ) {
+				return add_query_arg( array( 'fv_manage' => 1, 'view' => 'committee', 'id' => (int) $c->id ), get_permalink( $c->page_id ) );
+			}
+		}
+		return '';
+	}
+
+	/** Chairs and secretaries (who are not site editors) work on the website, not in the backend. */
+	public static function website_only_user() {
+		return is_user_logged_in() && ! current_user_can( 'edit_posts' ) && FV_Perm::editable_committees() && self::front_home();
+	}
+
+	public static function keep_out_of_backend() {
+		if ( wp_doing_ajax() || ( defined( 'DOING_CRON' ) && DOING_CRON ) ) {
+			return;
+		}
+		$script = basename( (string) ( $_SERVER['SCRIPT_NAME'] ?? '' ) );
+		if ( in_array( $script, array( 'admin-post.php', 'admin-ajax.php' ), true ) ) {
+			return;
+		}
+		if ( self::website_only_user() ) {
+			wp_safe_redirect( self::front_home() );
+			exit;
+		}
 	}
 
 	private static function cap() {
@@ -65,6 +150,12 @@ class FV_Admin {
 	/* ================================================================== */
 
 	public static function url( $args = array() ) {
+		if ( self::$front && self::$front_base ) {
+			if ( empty( $args['view'] ) || 'list' === $args['view'] || ! in_array( $args['view'], self::FRONT_VIEWS, true ) ) {
+				$args = array_merge( $args, array( 'view' => 'committee', 'id' => self::$front_committee ) );
+			}
+			return add_query_arg( array_merge( array( 'fv_manage' => 1 ), $args ), self::$front_base );
+		}
 		return add_query_arg( array_merge( array( 'page' => 'fv' ), $args ), admin_url( 'admin.php' ) );
 	}
 
@@ -101,6 +192,9 @@ class FV_Admin {
 			echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $v ) . '">';
 		}
 		wp_nonce_field( 'fv_' . $action );
+		if ( self::$front && self::$front_base ) {
+			echo '<input type="hidden" name="fv_front_base" value="' . esc_attr( self::$front_base ) . '">';
+		}
 	}
 
 	public static function status_badge( $status ) {
@@ -184,7 +278,7 @@ class FV_Admin {
 		if ( 'list' !== $view ) {
 			self::require_edit( self::committee_of_view( $view ) );
 		}
-		echo '<div class="wrap fv-admin">';
+		echo '<div class="wrap fv-admin' . ( self::$front ? ' fv-front-admin' : '' ) . '">';
 		if ( ! empty( $_GET['fv_notice'] ) ) {
 			$type = isset( $_GET['fv_type'] ) && 'error' === $_GET['fv_type'] ? 'error' : 'success';
 			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $type ), esc_html( sanitize_text_field( wp_unslash( rawurldecode( $_GET['fv_notice'] ) ) ) ) );
@@ -749,7 +843,7 @@ class FV_Admin {
 				update:function(){
 					renumber();
 					$st.removeClass('fv-err').text(<?php echo wp_json_encode( __( 'Saving…', 'formal-voting' ) ); ?>);
-					$.post(ajaxurl,{action:'fv_reorder',meeting:<?php echo (int) $mid; ?>,meeting_id:<?php echo (int) $mid; ?>,order:$tb.children('tr').map(function(){return $(this).data('id');}).get().join(','),_wpnonce:<?php echo wp_json_encode( wp_create_nonce( 'fv_reorder' ) ); ?>})
+					$.post(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>,{action:'fv_reorder',meeting:<?php echo (int) $mid; ?>,meeting_id:<?php echo (int) $mid; ?>,order:$tb.children('tr').map(function(){return $(this).data('id');}).get().join(','),_wpnonce:<?php echo wp_json_encode( wp_create_nonce( 'fv_reorder' ) ); ?>})
 						.done(function(r){ if(r && r.success){ $st.text(<?php echo wp_json_encode( __( 'Order saved.', 'formal-voting' ) ); ?>); } else { $st.addClass('fv-err').text((r&&r.data)||'Error'); } })
 						.fail(function(x){ $st.addClass('fv-err').text((x.responseJSON&&x.responseJSON.data)||<?php echo wp_json_encode( __( 'Could not save the order. Reload the page and try again.', 'formal-voting' ) ); ?>); });
 				}

@@ -229,6 +229,13 @@ class FV_Test_Mode {
 
 	/** Banner and controls on the meeting screen. */
 	public static function admin_meeting_box( $m ) {
+		if ( FV_Admin::$front ) {
+			// Test mode is managed in the WordPress backend; on the website only say that it is on.
+			if ( self::is_on( $m ) ) {
+				echo '<div class="fv-test-banner"><p><strong>' . esc_html__( 'TEST MODE', 'formal-voting' ) . '</strong> — ' . esc_html__( 'everything done in this meeting can be erased by an administrator.', 'formal-voting' ) . '</p></div>';
+			}
+			return;
+		}
 		if ( ! self::is_on( $m ) ) {
 			FV_Admin::form_open( 'test_on', array( 'meeting_id' => $m->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( "Turn on test mode?\n\nA snapshot of the meeting is taken now. You can then rehearse — open votes, record outcomes, add amendments, notes, guests — and Reset puts everything back exactly as it is now.\n\nThe meeting page shows a TEST MODE banner while it is on.", 'formal-voting' ) ) . '\');"' );
 			echo '<button class="button">' . esc_html__( 'Turn on test mode', 'formal-voting' ) . '</button></form> ';
@@ -249,7 +256,7 @@ class FV_Test_Mode {
 	/** Short banner on item screens. */
 	public static function admin_item_banner( $m ) {
 		if ( self::is_on( $m ) ) {
-			echo '<div class="fv-test-banner fv-test-banner-small"><p><strong>' . esc_html__( 'TEST MODE', 'formal-voting' ) . '</strong> — ' . esc_html__( 'everything here can be erased with Reset on the meeting screen.', 'formal-voting' ) . ' <a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html__( 'Meeting screen', 'formal-voting' ) . '</a></p></div>';
+			echo '<div class="fv-test-banner fv-test-banner-small"><p><strong>' . esc_html__( 'TEST MODE', 'formal-voting' ) . '</strong> — ' . esc_html( FV_Admin::$front ? __( 'everything here can be erased by an administrator.', 'formal-voting' ) : __( 'everything here can be erased with Reset on the meeting screen.', 'formal-voting' ) ) . ' <a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html__( 'Meeting screen', 'formal-voting' ) . '</a></p></div>';
 		}
 	}
 

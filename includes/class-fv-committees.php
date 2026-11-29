@@ -42,6 +42,11 @@ class FV_Committees {
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE id = %d', $id ) );
 	}
 
+	public static function by_page( $page_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE page_id = %d LIMIT 1', $page_id ) ); // phpcs:ignore
+	}
+
 	public static function by_slug( $slug ) {
 		global $wpdb;
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . ' WHERE slug = %s', $slug ) );

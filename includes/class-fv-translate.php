@@ -173,7 +173,14 @@ class FV_Translate {
 	}
 
 	public static function assets( $hook ) {
-		if ( 'toplevel_page_fv' !== $hook || ! self::can_use() ) {
+		if ( 'toplevel_page_fv' !== $hook ) {
+			return;
+		}
+		self::enqueue();
+	}
+
+	public static function enqueue() {
+		if ( ! self::can_use() ) {
 			return;
 		}
 		wp_enqueue_script( 'fv-translate', FV_URL . 'assets/translate.js', array(), FV_VERSION, true );
@@ -181,7 +188,7 @@ class FV_Translate {
 			'ajax'    => admin_url( 'admin-ajax.php' ),
 			'nonce'   => wp_create_nonce( 'fv_translate' ),
 			'enabled' => self::enabled(),
-			'setup'   => FV_Perm::is_admin() ? FV_Admin::url( array( 'view' => 'translation' ) ) : '',
+			'setup'   => '',
 			'i18n'    => array(
 				'toFr'      => __( 'Translate to French →', 'formal-voting' ),
 				'toEn'      => __( '← Translate to English', 'formal-voting' ),
