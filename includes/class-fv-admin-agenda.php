@@ -52,6 +52,7 @@ class FV_Admin_Agenda {
 		if ( ! $agenda ) {
 			echo '<tr><td colspan="5">' . esc_html__( 'No agenda items yet.', 'formal-voting' ) . '</td></tr>';
 		}
+		$mn_pending = FV_Minute_Notes::pending_by_item( $m->id );
 		foreach ( $agenda as $pos => $b ) {
 			$is_cur = $current === (int) $b->id;
 			echo '<tr data-id="' . (int) $b->id . '" class="' . ( $is_cur ? 'fv-current-row' : '' ) . ( FV_Items::is_done( $b ) ? ' fv-done-row' : '' ) . '"><td class="fv-col-order">';
@@ -69,6 +70,10 @@ class FV_Admin_Agenda {
 			}
 			echo '</td><td>';
 			echo '<strong><a href="' . esc_url( self::item_url( $b->id ) ) . '">' . esc_html( $b->title ) . '</a></strong>';
+			if ( ! empty( $mn_pending[ (int) $b->id ] ) ) {
+				/* translators: %d count */
+				echo ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::item_url( $b->id ) . '#fv-mnotes' ) . '">' . esc_html( sprintf( _n( '%d minutes contribution', '%d minutes contributions', $mn_pending[ (int) $b->id ], 'formal-voting' ), $mn_pending[ (int) $b->id ] ) ) . '</a>';
+			}
 			if ( $is_cur ) {
 				echo ' <span class="fv-badge fv-badge-current">' . esc_html__( 'Current item', 'formal-voting' ) . '</span>';
 			}
@@ -797,10 +802,11 @@ class FV_Admin_Agenda {
 	/** Left column of the item screen: the whole agenda, current item and the one being viewed marked. */
 	private static function agenda_sidebar( $m, $agenda, $numbers, $viewing ) {
 		$current = (int) $m->current_item_id;
+		$pending = FV_Minute_Notes::pending_by_item( $m->id );
 		echo '<nav class="fv-run-agenda" aria-label="' . esc_attr__( 'Agenda', 'formal-voting' ) . '">';
 		echo '<p class="fv-run-meeting"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( $m->title ) . '</a> <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( FV_Admin_Committees::status_label( $m->status ) ) . '</span></p>';
 		echo '<h2>' . esc_html__( 'Agenda', 'formal-voting' ) . '</h2><ol class="fv-run-list">';
-		$row = function ( $it, $child ) use ( $numbers, $current, $viewing ) {
+		$row = function ( $it, $child ) use ( $numbers, $current, $viewing, $pending ) {
 			$cls = array( 'fv-run-item' );
 			if ( $child ) {
 				$cls[] = 'fv-run-child';
@@ -818,6 +824,10 @@ class FV_Admin_Agenda {
 			$tags = '';
 			if ( $current === (int) $it->id ) {
 				$tags .= '<span class="fv-badge fv-badge-current">' . esc_html__( 'Current', 'formal-voting' ) . '</span>';
+			}
+			if ( ! empty( $pending[ (int) $it->id ] ) ) {
+				/* translators: %d count */
+				$tags .= '<span class="fv-badge fv-badge-pending" title="' . esc_attr__( 'Contributions to the minutes awaiting review', 'formal-voting' ) . '">' . esc_html( sprintf( __( '%d to review', 'formal-voting' ), $pending[ (int) $it->id ] ) ) . '</span>';
 			}
 			if ( 'open' === $it->status ) {
 				$tags .= '<span class="fv-badge fv-badge-open">' . esc_html__( 'Voting', 'formal-voting' ) . '</span>';

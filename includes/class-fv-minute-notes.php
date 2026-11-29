@@ -46,6 +46,16 @@ class FV_Minute_Notes {
 		return $out;
 	}
 
+	/** Contributions awaiting review per item id (0 = general). */
+	public static function pending_by_item( $meeting_id ) {
+		global $wpdb;
+		$out = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT ballot_id, COUNT(*) n FROM ' . FV_DB::t( 'minute_notes' ) . " WHERE meeting_id = %d AND status = 'pending' GROUP BY ballot_id", $meeting_id ) ) as $r ) { // phpcs:ignore
+			$out[ (int) $r->ballot_id ] = (int) $r->n;
+		}
+		return $out;
+	}
+
 	public static function pending_count( $meeting_id ) {
 		global $wpdb;
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . FV_DB::t( 'minute_notes' ) . " WHERE meeting_id = %d AND status = 'pending'", $meeting_id ) ); // phpcs:ignore
@@ -150,7 +160,7 @@ class FV_Minute_Notes {
 			return '';
 		}
 		$out = '<div class="fv-minutes' . ( $b ? '' : ' fv-card fv-minutes-general' ) . '">';
-		if ( $paras || ! $b ) {
+		if ( $paras || ( ! $b && $own ) ) {
 			$out .= '<h4>' . esc_html( FV_I18n::t( $b ? 'min_h' : 'min_general' ) ) . ( $paras && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
 		}
 		foreach ( $paras as $p ) {
@@ -160,9 +170,21 @@ class FV_Minute_Notes {
 			$out .= '<div class="fv-minutes-mine"><span class="fv-badge">' . esc_html( FV_I18n::t( 'declined' === $n->status ? 'min_declined' : 'min_awaiting' ) ) . '</span>' . wp_kses_post( wpautop( esc_html( self::text( $n, $lang ) ) ) ) . '</div>';
 		}
 		if ( $suggest ) {
-			$out .= '<details class="fv-suggest"' . ( $b ? '' : ' open' ) . '><summary>' . esc_html( FV_I18n::t( $b ? 'suggest_item' : 'suggest_general' ) ) . '</summary>';
+			$out .= '<details class="fv-suggest" id="fv-sg-' . $bid . '"><summary><span class="fv-suggest-btn">&#9998; ' . esc_html( FV_I18n::t( $b ? 'suggest_item' : 'suggest_general' ) ) . '</span></summary>';
 			$out .= '<form method="post" action="' . esc_url( remove_query_arg( array( 'fv_msg' ) ) ) . '#fv-mn-' . $bid . '" id="fv-mn-' . $bid . '">';
-			$out .= '<input type="hidden" name="fv_action" value="suggest"><input type="hidden" name="fv_meeting" value="' . esc_attr( $meeting->id ) . '"><input type="hidden" name="fv_item" value="' . esc_attr( $bid ) . '">';
+			$out .= '<input type="hidden" name="fv_action" value="suggest"><input type="hidden" name="fv_meeting" value="' . esc_attr( $meeting->id ) . '">';
+			if ( $b ) {
+				$out .= '<input type="hidden" name="fv_item" value="' . esc_attr( $bid ) . '">';
+			} else {
+				// From the bottom of the page: say which agenda item the addition belongs to.
+				$out .= '<label class="fv-suggest-pick" for="fv-pick">' . esc_html( FV_I18n::t( 'choose_item' ) ) . '</label> <select id="fv-pick" name="fv_item" required><option value="">' . esc_html( FV_I18n::t( 'choose_item_ph' ) ) . '</option>';
+				$agenda  = FV_DB::agenda( $meeting->id );
+				$numbers = FV_Items::numbers( $agenda );
+				foreach ( $agenda as $it ) {
+					$out .= '<option value="' . (int) $it->id . '">' . esc_html( $numbers[ $it->id ] . '. ' . FV_I18n::ballot_title( $it ) ) . '</option>';
+				}
+				$out .= '<option value="g">' . esc_html( FV_I18n::t( 'general_opt' ) ) . '</option></select>';
+			}
 			$out .= wp_nonce_field( 'fv_suggest_' . $meeting->id, '_fv_nonce', true, false );
 			$out .= '<label class="screen-reader-text" for="fv-note-' . $bid . '">' . esc_html( FV_I18n::t( 'suggest_item' ) ) . '</label>';
 			$out .= '<textarea class="fv-hold" id="fv-note-' . $bid . '" name="fv_note" rows="3" maxlength="5000" required></textarea>';
@@ -216,7 +238,23 @@ class FV_Minute_Notes {
 			$items[ $a->id ] = $numbers[ $a->id ] . ' ' . $a->title;
 		}
 		$back = $item ? 'item' : 'meeting';
+		if ( ! $item ) {
+			// Group by agenda item, in agenda order; general notes last.
+			$order = array_flip( array_keys( $items ) );
+			usort( $all, function ( $a, $b ) use ( $order ) {
+				$ka = isset( $order[ (int) $a->ballot_id ] ) ? $order[ (int) $a->ballot_id ] : PHP_INT_MAX;
+				$kb = isset( $order[ (int) $b->ballot_id ] ) ? $order[ (int) $b->ballot_id ] : PHP_INT_MAX;
+				$rank = array( 'pending' => 0, 'approved' => 1, 'declined' => 2 );
+				return array( $ka, $rank[ $a->status ] ?? 3, $a->id ) <=> array( $kb, $rank[ $b->status ] ?? 3, $b->id );
+			} );
+		}
+		$group = null;
 		foreach ( $all as $n ) {
+			if ( ! $item && $group !== (int) $n->ballot_id ) {
+				$group = (int) $n->ballot_id;
+				$label = isset( $items[ $group ] ) ? $items[ $group ] : __( 'General notes (not tied to an item)', 'formal-voting' );
+				echo '<h3 class="fv-mnote-group">' . ( isset( $items[ $group ] ) ? '<a href="' . esc_url( FV_Admin::url( array( 'view' => 'item', 'id' => $group ) ) ) . '">' . esc_html( $label ) . '</a>' : esc_html( $label ) ) . '</h3>';
+			}
 			echo '<div class="fv-mnote fv-mnote-' . esc_attr( $n->status ) . '" id="fv-mnote-' . (int) $n->id . '">';
 			echo '<p class="fv-mnote-meta"><span class="fv-badge fv-mnote-st-' . esc_attr( $n->status ) . '">' . esc_html( self::status_label( $n->status ) ) . '</span> ';
 			/* translators: 1 author 2 date */

@@ -137,3 +137,11 @@
 .fv .fv-suggest .fv-meta{margin:4px 0 8px}
 .fv .screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .fv .fv-test-banner{background:#fdecec;border:2px dashed #c62828;color:#7a1414;border-radius:8px;padding:10px 14px;margin:0 0 16px}
+.fv .fv-suggest summary{list-style:none}
+.fv .fv-suggest summary::-webkit-details-marker{display:none}
+.fv .fv-suggest-btn{display:inline-block;border:1px solid #1d4f91;color:#1d4f91;border-radius:6px;padding:5px 12px;font-size:14px;font-weight:600}
+.fv .fv-suggest[open] .fv-suggest-btn{background:#eef3fa}
+.fv .fv-suggest-pick{display:inline-block;margin-top:10px;font-weight:600;font-size:14px}
+.fv .fv-suggest select{margin-top:6px;max-width:100%;font:inherit;padding:4px}
+.fv .fv-add-min{font-size:13px;color:#1d4f91;border:1px solid #1d4f91;border-radius:5px;padding:2px 8px;white-space:nowrap;cursor:pointer}
+.fv .fv-add-min:hover,.fv .fv-add-min:focus{background:#eef3fa}
