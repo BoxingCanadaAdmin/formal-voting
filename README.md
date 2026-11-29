@@ -97,6 +97,10 @@ Everyone on a meeting's attendance list — voting and non-voting members and in
 
 On the meeting page the saved minutes (item notes and approved contributions) are shown under each item, marked "Draft" until approved: to the public for open committees once the agenda is published, to the meeting's members and guests for closed committees, and to everyone once approved.
 
+## Calendar invitations (.ics)
+
+In a meeting's **Attendance** section, **Send calendar invitation** emails everyone on the attendance list (one email each, English and French) with an `.ics` invitation attached, which Outlook, Gmail, Apple Calendar and others offer to add. Afterwards you can send it to **people not yet invited** (e.g. guests added later) or to everyone again. If the date, time, place or title changes after invitations were sent, the meeting screen says so and offers **Send updated invitation**, which moves the existing event in people's calendars (same calendar ID, higher sequence number) rather than adding a second one. Deleting a meeting whose invitations were sent offers to **email a cancellation** that removes it from their calendars. **Download .ics** (admin) and **Add to my calendar (.ics)** on the meeting page give the file to anyone who can see the agenda.
+
 ## Events Calendar
 
 **Committees › Events Calendar** (administrators) puts scheduled meetings on The Events Calendar:

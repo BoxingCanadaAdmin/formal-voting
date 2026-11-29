@@ -410,6 +410,9 @@ class FV_Frontend {
 		<div id="fv-pending" class="fv-notice fv-info" role="status" hidden><?php echo esc_html( FV_I18n::t( 'updates_wait' ) ); ?></div>
 		<?php
 		}
+		if ( $meeting->starts_at && 'adjourned' !== $meeting->status && ( ! $embedded || FV_Perm::can_view_agenda( $meeting ) ) ) {
+			echo '<p class="fv-ics-link"><a href="' . esc_url( FV_Ics::download_url( $meeting ) ) . '">&#128197; ' . esc_html( FV_I18n::t( 'ics_add' ) ) . '</a></p>';
+		}
 		if ( FV_Test_Mode::is_on( $meeting ) ) {
 			echo '<div class="fv-test-banner" role="note"><strong>' . esc_html( FV_I18n::t( 'test_title' ) ) . '</strong> ' . esc_html( FV_I18n::t( 'test_text' ) ) . '</div>';
 		}

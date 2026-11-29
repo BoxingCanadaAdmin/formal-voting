@@ -192,6 +192,7 @@ class FV_I18n {
 			'msg_rate'       => array( 'en' => 'Too many requests. Please wait a few minutes and try again.', 'fr' => 'Trop de demandes. Veuillez patienter quelques minutes avant de réessayer.' ),
 			'msg_expired'    => array( 'en' => 'Your form expired. Please try again.', 'fr' => 'Votre formulaire a expiré. Veuillez réessayer.' ),
 			'msg_session'    => array( 'en' => 'Your voting session has expired. Please verify your email again.', 'fr' => 'Votre session de vote a expiré. Veuillez confirmer votre courriel de nouveau.' ),
+			'ics_add'        => array( 'en' => 'Add to my calendar (.ics)', 'fr' => 'Ajouter à mon calendrier (.ics)' ),
 			'sg_h'           => array( 'en' => 'Suggest an agenda item', 'fr' => 'Suggérer un point à l’ordre du jour' ),
 			'sg_btn_open'    => array( 'en' => 'Suggest an agenda item', 'fr' => 'Suggérer un point à l’ordre du jour' ),
 			'sg_title'       => array( 'en' => 'Title of the item', 'fr' => 'Titre du point' ),

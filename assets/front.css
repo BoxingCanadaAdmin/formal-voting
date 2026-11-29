@@ -150,3 +150,4 @@
 .fv .fv-sugg-form input[type=text],.fv .fv-sugg-form input[type=url],.fv .fv-sugg-form textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:400;padding:7px;border:1px solid #c3c8d0;border-radius:6px}
 .fv .fv-sugg-form select{font:inherit;font-weight:400}
 .fv .fv-sugg-form label[hidden]{display:none}
+.fv .fv-ics-link{margin:0 0 12px;font-size:14px}

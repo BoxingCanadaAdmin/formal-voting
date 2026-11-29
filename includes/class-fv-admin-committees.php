@@ -284,6 +284,8 @@ class FV_Admin_Committees {
 			FV_Admin::form_open( 'email_agenda', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
 			echo '<button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list the public agenda link (no sign-in needed to read it)?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email agenda link', 'formal-voting' ) . '</button></form>';
 		}
+		echo ' ';
+		FV_Ics::admin_controls( $m );
 		echo '</p>';
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Present', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Last link sent', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $voters as $v ) {
@@ -315,6 +317,9 @@ class FV_Admin_Committees {
 		echo '<h2>' . esc_html__( 'Meeting settings', 'formal-voting' ) . '</h2>';
 		self::meeting_form( $m, $c );
 		FV_Admin::form_open( 'delete_meeting', array( 'id' => $m->id ), 'onsubmit="return confirm(\'' . esc_js( __( 'Permanently delete this meeting, its agenda and all stored votes? Saved PDF records are kept on disk.', 'formal-voting' ) ) . '\');"' );
+		if ( $m->ics_sent_at && $m->starts_at ) {
+			echo '<p><label><input type="checkbox" name="ics_cancel" value="1" checked> ' . esc_html__( 'Email a cancellation to the people who were sent the calendar invitation (removes it from their calendars)', 'formal-voting' ) . '</label></p>';
+		}
 		submit_button( __( 'Delete meeting', 'formal-voting' ), 'delete', 'submit', false, $locked ? array( 'disabled' => 'disabled' ) : array() );
 		echo '</form>';
 	}
@@ -554,6 +559,9 @@ class FV_Admin_Committees {
 			}
 		}
 		$saved = FV_DB::meeting( $id );
+		if ( FV_Ics::outdated( $saved ) ) {
+			$carry_msg = ( isset( $carry_msg ) ? $carry_msg . ' ' : '' ) . __( 'Calendar invitations were sent before this change: use "Send updated invitation" in the Attendance section.', 'formal-voting' );
+		}
 		if ( (int) $saved->calendar || $saved->calendar_event_id ) {
 			$r = FV_Calendar::sync( $saved );
 			if ( is_wp_error( $r ) ) {
@@ -578,6 +586,10 @@ class FV_Admin_Committees {
 		}
 		if ( $m->calendar_event_id ) {
 			FV_Calendar::remove( $m ); // Best effort: the meeting is deleted either way.
+		}
+		if ( ! empty( $_POST['ics_cancel'] ) && $m->ics_sent_at && $m->starts_at ) {
+			$wpdb->update( FV_DB::t( 'meetings' ), array( 'ics_sequence' => (int) $m->ics_sequence + 1 ), array( 'id' => $m->id ) );
+			FV_Ics::send( FV_DB::meeting( $m->id ), 'invited', 'CANCEL' );
 		}
 		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'ballots' ) . ' WHERE meeting_id = %d', $id ) ) as $bid ) {
 			FV_Attachments::delete_for_item( $bid );

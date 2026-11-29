@@ -195,6 +195,9 @@ class FV_Install {
   calendar_event_id bigint(20) unsigned NULL,
   calendar_url varchar(255) NOT NULL DEFAULT '',
   calendar_status varchar(255) NOT NULL DEFAULT '',
+  ics_sequence int(10) unsigned NOT NULL DEFAULT 0,
+  ics_sent_at datetime NULL,
+  ics_sent_key varchar(32) NOT NULL DEFAULT '',
   test_mode tinyint(1) NOT NULL DEFAULT 0,
   test_started_at datetime NULL,
   test_snapshot longtext NULL,
@@ -223,6 +226,7 @@ class FV_Install {
   role varchar(20) NOT NULL DEFAULT 'member',
   present tinyint(1) NOT NULL DEFAULT 0,
   present_at datetime NULL,
+  ics_sent tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   UNIQUE KEY meeting_email (meeting_id,email),
   KEY meeting_id (meeting_id)
