@@ -77,6 +77,7 @@ class FV_Admin_Committees {
 		printf( '<label><input type="radio" name="visibility" value="open" %s> <strong>%s</strong> — %s</label><br>', checked( $c && 'open' === $c->visibility, true, false ), esc_html__( 'Open', 'formal-voting' ), esc_html__( 'members list, published agendas, documents, results and minutes are public.', 'formal-voting' ) );
 		printf( '<label><input type="radio" name="visibility" value="closed" %s> <strong>%s</strong> — %s</label>', checked( ! $c || 'closed' === $c->visibility, true, false ), esc_html__( 'Closed', 'formal-voting' ), esc_html__( 'the public sees only the terms of reference and minutes approved at a later meeting.', 'formal-voting' ) );
 		echo '</td></tr>';
+		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="suggestions" value="1" %s> %s</label></td></tr>', esc_html__( 'Agenda suggestions', 'formal-voting' ), checked( ! $c || ! empty( $c->suggestions ), true, false ), esc_html__( 'Members can suggest agenda items from the meeting page (reviewed by the chair or secretary before they are added)', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td class="fv-bi"><textarea name="description" rows="3">%s</textarea><textarea name="description_fr" lang="fr" rows="3">%s</textarea></td></tr>', esc_html__( 'Description', 'formal-voting' ), esc_textarea( $c ? $c->description : '' ), esc_textarea( $c ? $c->description_fr : '' ) );
 		printf( '<tr><th>%s<p class="description">%s</p></th><td class="fv-bi"><textarea name="tor_text" rows="8">%s</textarea><textarea name="tor_text_fr" lang="fr" rows="8">%s</textarea></td></tr>', esc_html__( 'Terms of reference', 'formal-voting' ), esc_html__( 'Always public. You can also attach the document below.', 'formal-voting' ), esc_textarea( $c ? $c->tor_text : '' ), esc_textarea( $c ? $c->tor_text_fr : '' ) );
 		echo '<tr><th>' . esc_html__( 'Committee page', 'formal-voting' ) . '</th><td>';
@@ -121,7 +122,7 @@ class FV_Admin_Committees {
 				esc_html( self::status_label( $m->status ) ),
 				esc_html( sprintf( _n( '%d item', '%d items', count( FV_DB::agenda( $m->id ) ), 'formal-voting' ), count( FV_DB::agenda( $m->id ) ) ) . ( (int) $m->agenda_published ? '' : ' · ' . __( 'not published', 'formal-voting' ) ) ),
 				esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Approved %s', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Draft', 'formal-voting' ) ),
-				( $pc = FV_Minute_Notes::pending_count( $m->id ) ) ? ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::murl( $m->id ) . '#fv-mnotes' ) . '">' . esc_html( sprintf( _n( '%d contribution to review', '%d contributions to review', $pc, 'formal-voting' ), $pc ) ) . '</a>' : ''
+				( ( $pc = FV_Minute_Notes::pending_count( $m->id ) ) ? ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::murl( $m->id ) . '#fv-mnotes' ) . '">' . esc_html( sprintf( _n( '%d contribution to review', '%d contributions to review', $pc, 'formal-voting' ), $pc ) ) . '</a>' : '' ) . ( ( $sc = FV_Suggestions::pending_count( $m->id ) ) ? ' <a class="fv-badge fv-badge-pending" href="' . esc_url( self::murl( $m->id ) . '#fv-sugg' ) . '">' . esc_html( sprintf( _n( '%d agenda suggestion', '%d agenda suggestions', $sc, 'formal-voting' ), $sc ) ) . '</a>' : '' )
 			);
 		}
 		echo '</tbody></table>';
@@ -264,6 +265,9 @@ class FV_Admin_Committees {
 
 		FV_Admin_Agenda::render_agenda( $m, $voters );
 
+		/* ---------- Suggested agenda items ---------- */
+		FV_Suggestions::admin_panel( $m );
+
 		/* ---------- Contributions to the minutes ---------- */
 		FV_Minute_Notes::admin_panel( $m );
 
@@ -384,6 +388,7 @@ class FV_Admin_Committees {
 			'tor_text'       => wp_kses_post( wp_unslash( $_POST['tor_text'] ?? '' ) ),
 			'tor_text_fr'    => wp_kses_post( wp_unslash( $_POST['tor_text_fr'] ?? '' ) ),
 			'page_id'        => absint( $_POST['page_id'] ?? 0 ) ? absint( $_POST['page_id'] ) : null,
+			'suggestions'    => empty( $_POST['suggestions'] ) ? 0 : 1,
 		);
 		if ( '' === $data['name'] ) {
 			FV_Admin::back( $id ? array( 'view' => 'committee', 'id' => $id ) : array(), __( 'A committee needs a name.', 'formal-voting' ), 'error' );
@@ -583,7 +588,7 @@ class FV_Admin_Committees {
 		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . FV_DB::t( 'voters' ) . ' WHERE meeting_id = %d', $id ) ) as $vid ) {
 			FV_Auth::revoke_voter( $vid );
 		}
-		foreach ( array( 'ballots', 'voters', 'provinces', 'minute_notes' ) as $t ) {
+		foreach ( array( 'ballots', 'voters', 'provinces', 'minute_notes', 'item_suggestions' ) as $t ) {
 			$wpdb->delete( FV_DB::t( $t ), array( 'meeting_id' => $id ) );
 		}
 		$wpdb->delete( FV_DB::t( 'meetings' ), array( 'id' => $id ) );

@@ -61,6 +61,7 @@ class FV_Test_Mode {
 			'attachments'  => self::rows( 'attachments', 'ballot_id', $bids ),
 			'voters'       => self::rows( 'voters', 'meeting_id', array( $m->id ) ),
 			'minute_notes' => self::rows( 'minute_notes', 'meeting_id', array( $m->id ) ),
+			'item_suggestions' => self::rows( 'item_suggestions', 'meeting_id', array( $m->id ) ),
 		);
 		foreach ( self::VOTE_TABLES as $t ) {
 			$snap[ $t ] = self::rows( $t, 'ballot_id', $bids );
@@ -179,6 +180,12 @@ class FV_Test_Mode {
 		$wpdb->delete( FV_DB::t( 'minute_notes' ), array( 'meeting_id' => $m->id ) );
 		foreach ( (array) $snap['minute_notes'] as $row ) {
 			$wpdb->replace( FV_DB::t( 'minute_notes' ), $row );
+		}
+
+		// Agenda suggestions.
+		$wpdb->delete( FV_DB::t( 'item_suggestions' ), array( 'meeting_id' => $m->id ) );
+		foreach ( (array) ( $snap['item_suggestions'] ?? array() ) as $row ) {
+			$wpdb->replace( FV_DB::t( 'item_suggestions' ), $row );
 		}
 
 		// The meeting itself.

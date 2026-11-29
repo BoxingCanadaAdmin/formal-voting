@@ -255,6 +255,18 @@ class FV_Frontend {
 				self::redirect( $url, 'voted' );
 				break;
 
+			case 'suggest_item':
+				$voter = FV_Auth::current_voter( $meeting_id );
+				if ( ! $voter ) {
+					self::redirect( $url, 'session' );
+				}
+				$res = FV_Suggestions::add( $meeting, $voter, wp_unslash( $_POST ), FV_I18n::lang() );
+				if ( is_wp_error( $res ) ) {
+					self::redirect( $url, 'fv_empty' === $res->get_error_code() ? 'sg_empty' : 'sg_closed' );
+				}
+				self::redirect( $url, 'sg_done' );
+				break;
+
 			case 'suggest':
 				$voter = FV_Auth::current_voter( $meeting_id );
 				if ( ! $voter ) {
@@ -289,6 +301,9 @@ class FV_Frontend {
 			'suggest_empty'  => 'error',
 			'suggest_closed' => 'error',
 			'suggest_noitem' => 'error',
+			'sg_done'        => 'success',
+			'sg_empty'       => 'error',
+			'sg_closed'      => 'error',
 		);
 		if ( 'error' === $code && $voter ) {
 			$e = get_transient( 'fv_err_' . $voter->id );
@@ -456,6 +471,7 @@ class FV_Frontend {
 			echo FV_Minute_Notes::render_front( $meeting, $b, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 			echo $done ? '</div></details>' : '</div>';
 		}
+		echo FV_Suggestions::render_front( $meeting, $voter ); // phpcs:ignore -- escaped inside.
 		echo FV_Minute_Notes::render_front( $meeting, null, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
 		// "Add to minutes" on a collapsed item: open it and its minutes box, and focus the text box.

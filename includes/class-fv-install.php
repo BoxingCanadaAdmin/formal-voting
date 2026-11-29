@@ -157,6 +157,7 @@ class FV_Install {
   tor_text longtext NULL,
   tor_text_fr longtext NULL,
   page_id bigint(20) unsigned NULL,
+  suggestions tinyint(1) NOT NULL DEFAULT 1,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   KEY slug (slug)
@@ -350,6 +351,28 @@ class FV_Install {
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   KEY ballot_id (ballot_id)
+) $c;";
+
+		$sql[] = "CREATE TABLE {$p}item_suggestions (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  meeting_id bigint(20) unsigned NOT NULL,
+  voter_id bigint(20) unsigned NULL,
+  author_name varchar(190) NOT NULL DEFAULT '',
+  author_email varchar(190) NOT NULL DEFAULT '',
+  lang varchar(5) NOT NULL DEFAULT 'en',
+  kind varchar(20) NOT NULL DEFAULT 'discussion',
+  title varchar(255) NOT NULL DEFAULT '',
+  body text NULL,
+  motion_text text NULL,
+  url varchar(500) NOT NULL DEFAULT '',
+  status varchar(20) NOT NULL DEFAULT 'pending',
+  reply varchar(500) NOT NULL DEFAULT '',
+  ballot_id bigint(20) unsigned NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  reviewed_by bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  KEY meeting_id (meeting_id)
 ) $c;";
 
 		$sql[] = "CREATE TABLE {$p}minute_notes (

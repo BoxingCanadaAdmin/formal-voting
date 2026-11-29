@@ -52,6 +52,10 @@ A meeting's minutes (English or French PDF) list attendance, every item with mov
 
 The new/edit item form has an **Attachments** section above **Save item**: add up to five links or documents (each with English/French titles, the language of the content and, for items with a motion, whether it goes with the item or the motion); **+ Add another attachment** shows more rows. They are attached when the item is saved. When editing, existing attachments are listed with a **Remove** tickbox; their order is changed on the item's screen.
 
+### Agenda suggestions from members
+
+With **Agenda suggestions** ticked in the committee's settings (on by default), every committee member — voting or non-voting — signed in on a meeting's page can **Suggest an agenda item** until the meeting is adjourned: a title, what it is about, the kind of item (discussion, motion with proposed wording, report) and an optional link. Chairs and secretaries are emailed. The suggestions appear under **Suggested agenda items** on the meeting screen (with a count on the committee's meeting list), where they can be edited in English and French and **added to the agenda** as a draft item (above the standing items, with the link attached and "Suggested by …" in its notes), or **declined** with an optional reply. Members see whether their suggestion is awaiting review, added, or not added (with the reply). Guests cannot suggest items.
+
 ### Recurring items and items for the next meeting
 
 Every item has a **Next meeting** setting (in the item form, and as a drop-down under the title on the item's screen):

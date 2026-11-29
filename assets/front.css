@@ -145,3 +145,8 @@
 .fv .fv-suggest select{margin-top:6px;max-width:100%;font:inherit;padding:4px}
 .fv .fv-add-min{font-size:13px;color:#1d4f91;border:1px solid #1d4f91;border-radius:5px;padding:2px 8px;white-space:nowrap;cursor:pointer}
 .fv .fv-add-min:hover,.fv .fv-add-min:focus{background:#eef3fa}
+.fv .fv-sugg h3{margin:0 0 8px;font-size:16px}
+.fv .fv-sugg-form label{display:block;margin:10px 0 0;font-size:14px;font-weight:600}
+.fv .fv-sugg-form input[type=text],.fv .fv-sugg-form input[type=url],.fv .fv-sugg-form textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;font-weight:400;padding:7px;border:1px solid #c3c8d0;border-radius:6px}
+.fv .fv-sugg-form select{font:inherit;font-weight:400}
+.fv .fv-sugg-form label[hidden]{display:none}

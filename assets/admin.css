@@ -143,3 +143,4 @@
 .fv-admin .fv-att-row[hidden]{display:none}
 .fv-admin .fv-editor-att .fv-bi input{width:100%}
 .fv-admin .fv-badge-carry{background:#e7f3ec;color:#1e6b3a;font-weight:500}.fv-admin .fv-carry-recurring{background:#e8eef9;color:#1d4f91}.fv-admin .fv-carry-form{margin:4px 0 10px}
+.fv-admin .fv-sugg-admin .fv-bi{margin:6px 0}.fv-admin .fv-sugg-admin .fv-bi input,.fv-admin .fv-sugg-admin .fv-bi textarea{width:100%}.fv-admin .fv-sugg-decline{margin:4px 0 8px}
