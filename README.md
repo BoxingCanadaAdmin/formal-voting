@@ -48,6 +48,10 @@ If a save fails (for example a question with only one option), the editor comes 
 
 A meeting's minutes (English or French PDF) list attendance, every item with mover, seconder, amendments, outcome and vote totals, and the secretary's notes. Add an **Approval of minutes** item to a later meeting; when it carries — by vote or by unanimous consent — the earlier minutes are frozen and published.
 
+### Attachments while creating an item
+
+The new/edit item form has an **Attachments** section above **Save item**: add up to five links or documents (each with English/French titles, the language of the content and, for items with a motion, whether it goes with the item or the motion); **+ Add another attachment** shows more rows. They are attached when the item is saved. When editing, existing attachments are listed with a **Remove** tickbox; their order is changed on the item's screen.
+
 ### Standing items: next meeting and adjournment
 
 Every meeting ends with two standing items, added automatically (also to existing meetings that have not been adjourned). They always stay last, cannot be deleted or duplicated, and other items are added above them.

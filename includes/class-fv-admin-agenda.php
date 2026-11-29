@@ -269,7 +269,7 @@ class FV_Admin_Agenda {
 			echo '<h1>' . esc_html( $b ? __( 'Edit agenda item', 'formal-voting' ) : __( 'New agenda item', 'formal-voting' ) ) . '</h1>';
 		}
 
-		FV_Admin::form_open( 'save_item', array( 'meeting_id' => $m->id, 'id' => $b ? $b->id : 0, 'parent_id' => $parent ? $parent->id : 0 ), 'id="fv-item-form"' );
+		FV_Admin::form_open( 'save_item', array( 'meeting_id' => $m->id, 'id' => $b ? $b->id : 0, 'parent_id' => $parent ? $parent->id : 0 ), 'id="fv-item-form" enctype="multipart/form-data"' );
 		echo '<table class="form-table fv-ballot-form"><tbody>';
 
 		if ( $is_amd ) {
@@ -373,6 +373,7 @@ class FV_Admin_Agenda {
 			echo '<tr><th>' . esc_html__( 'Vote', 'formal-voting' ) . '</th><td class="description">' . esc_html( sprintf( __( 'Majority of the votes cast. Weighting and record keeping follow the main motion (%s).', 'formal-voting' ), self::type_summary( $parent ) ) ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
+		self::editor_attachments( $b, $is_amd, $r );
 		submit_button( $is_amd ? __( 'Save amendment', 'formal-voting' ) : __( 'Save item', 'formal-voting' ) );
 		echo '</form>';
 		self::person_script();
@@ -571,11 +572,115 @@ class FV_Admin_Agenda {
 			$id = (int) $wpdb->insert_id;
 		}
 		FV_DB::audit( $parent ? 'amendment_saved' : 'item_saved', $data['title'], $mid, $id );
+		$att_errors = self::save_editor_attachments( FV_DB::ballot( $id ) );
 		$msg = __( 'Saved.', 'formal-voting' );
 		if ( '' === $data['title_fr'] ) {
 			$msg .= ' ' . __( 'Note: the French title is missing; French-language voters will see the English.', 'formal-voting' );
 		}
+		if ( $att_errors ) {
+			/* translators: %s errors */
+			FV_Admin::back( array( 'view' => 'item', 'id' => $id ), $msg . ' ' . sprintf( __( 'Some attachments were not added: %s', 'formal-voting' ), implode( ' · ', $att_errors ) ), 'error' );
+		}
 		FV_Admin::back( array( 'view' => 'item', 'id' => $id ), $msg );
+	}
+
+	const EDITOR_ATT_ROWS = 5;
+
+	/** "Attachments" section inside the item form: existing ones (with Remove) and up to 5 new ones. */
+	private static function editor_attachments( $b, $is_amd, $r ) {
+		echo '<h2 class="fv-editor-att-h">' . esc_html__( 'Attachments', 'formal-voting' ) . '</h2><div class="fv-editor-att">';
+		$list = $b ? FV_Attachments::for_item( $b->id ) : array();
+		if ( $list ) {
+			echo '<table class="widefat striped fv-att-existing"><tbody>';
+			foreach ( $list as $a ) {
+				$what = 'file' === $a->kind ? __( 'Document', 'formal-voting' ) . ' · ' . $a->original_name : __( 'Link', 'formal-voting' ) . ' · ' . $a->url;
+				$where = 'motion' === $a->scope ? ' · ' . __( 'with the motion', 'formal-voting' ) : '';
+				echo '<tr><td><strong>' . esc_html( FV_Attachments::title( $a, 'en' ) ) . '</strong><br><span class="description">' . esc_html( $what . $where ) . '</span></td><td style="width:110px"><label><input type="checkbox" name="att_remove[]" value="' . (int) $a->id . '"> ' . esc_html__( 'Remove', 'formal-voting' ) . '</label></td></tr>';
+			}
+			echo '</tbody></table><p class="description">' . esc_html__( 'Change the order of attachments on the item\'s screen.', 'formal-voting' ) . '</p>';
+		}
+		$restored = 0;
+		for ( $i = 0; $i < self::EDITOR_ATT_ROWS; $i++ ) {
+			$val = function ( $f, $d = '' ) use ( $r, $i ) {
+				return $r ? (string) ( $r[ 'att_' . $f . '_' . $i ] ?? $d ) : $d;
+			};
+			$has = '' !== trim( $val( 'url' ) ) || '' !== trim( $val( 'title' ) );
+			$restored += $has ? 1 : 0;
+			$hidden = $i > 0 && ! $has;
+			$kind   = $val( 'kind', 'url' );
+			echo '<div class="fv-att-row" data-i="' . (int) $i . '"' . ( $hidden ? ' hidden' : '' ) . '>';
+			echo '<p class="fv-att-kind"><label><input type="radio" name="att_kind_' . (int) $i . '" value="url" ' . checked( 'file' !== $kind, true, false ) . '> ' . esc_html__( 'Link (web address)', 'formal-voting' ) . '</label> &nbsp; <label><input type="radio" name="att_kind_' . (int) $i . '" value="file" ' . checked( 'file', $kind, false ) . '> ' . esc_html__( 'Document (upload)', 'formal-voting' ) . '</label></p>';
+			echo '<p class="fv-att-url"><input type="url" name="att_url_' . (int) $i . '" class="large-text" placeholder="https://" value="' . esc_attr( $val( 'url' ) ) . '"></p>';
+			echo '<p class="fv-att-file" hidden><input type="file" name="att_file_' . (int) $i . '" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png"></p>';
+			echo '<div class="fv-bi"><input type="text" name="att_title_' . (int) $i . '" placeholder="' . esc_attr__( 'Title (English) — optional', 'formal-voting' ) . '" value="' . esc_attr( $val( 'title' ) ) . '"><input type="text" name="att_title_' . (int) $i . '_fr" lang="fr" placeholder="' . esc_attr( 'Titre (français) — facultatif' ) . '" value="' . esc_attr( $val( 'title_fr' ) ) . '"></div>';
+			echo '<p class="fv-att-opts"><label>' . esc_html__( 'Language of the content:', 'formal-voting' ) . ' <select name="att_lang_' . (int) $i . '">';
+			foreach ( array( '' => __( 'Both / not language-specific', 'formal-voting' ), 'en' => __( 'English', 'formal-voting' ), 'fr' => __( 'French', 'formal-voting' ) ) as $k => $label ) {
+				echo '<option value="' . esc_attr( $k ) . '"' . selected( $val( 'lang' ), $k, false ) . '>' . esc_html( $label ) . '</option>';
+			}
+			echo '</select></label>';
+			if ( ! $is_amd ) {
+				echo ' <label class="fv-if-motion">' . esc_html__( 'Attach to:', 'formal-voting' ) . ' <select name="att_scope_' . (int) $i . '"><option value="item">' . esc_html__( 'the item', 'formal-voting' ) . '</option><option value="motion"' . selected( $val( 'scope' ), 'motion', false ) . '>' . esc_html__( 'the motion', 'formal-voting' ) . '</option></select></label>';
+			}
+			echo '</p></div>';
+		}
+		echo '<p><button type="button" class="button fv-att-more">' . esc_html__( '+ Add another attachment', 'formal-voting' ) . '</button></p>';
+		/* translators: %s size */
+		echo '<p class="description">' . esc_html( sprintf( __( 'Documents: PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, JPG or PNG, up to %s each. They are attached when you save. For a closed committee, only its members, this meeting\'s guests and administrators can open them.', 'formal-voting' ), size_format( wp_max_upload_size() ) ) );
+		if ( $r && $restored ) {
+			echo ' <strong>' . esc_html__( 'Choose any documents again: files cannot be kept after an error.', 'formal-voting' ) . '</strong>';
+		}
+		echo '</p></div>';
+		?>
+		<script>
+		(function(){
+			var box=document.querySelector('.fv-editor-att'); if(!box){return;}
+			function sync(row){ var file=(row.querySelector('input[type=radio]:checked')||{}).value==='file'; row.querySelector('.fv-att-file').hidden=!file; row.querySelector('.fv-att-url').hidden=file; }
+			box.querySelectorAll('.fv-att-row').forEach(function(row){ row.addEventListener('change',function(){ sync(row); }); sync(row); });
+			var more=box.querySelector('.fv-att-more');
+			function upd(){ more.hidden=!box.querySelector('.fv-att-row[hidden]'); }
+			more.addEventListener('click',function(){ var n=box.querySelector('.fv-att-row[hidden]'); if(n){ n.hidden=false; var u=n.querySelector('input[type=url]'); if(u){u.focus();} } upd(); });
+			upd();
+		})();
+		</script>
+		<?php
+	}
+
+	/** Attach the links/documents entered in the item form; remove the ticked ones. Returns error messages. */
+	private static function save_editor_attachments( $b ) {
+		$errors = array();
+		if ( ! $b ) {
+			return $errors;
+		}
+		foreach ( array_map( 'absint', (array) ( $_POST['att_remove'] ?? array() ) ) as $aid ) {
+			$a = FV_Attachments::get( $aid );
+			if ( $a && (int) $a->ballot_id === (int) $b->id ) {
+				FV_Attachments::delete( $a );
+			}
+		}
+		for ( $i = 0; $i < self::EDITOR_ATT_ROWS; $i++ ) {
+			$kind  = 'file' === ( $_POST[ 'att_kind_' . $i ] ?? '' ) ? 'file' : 'url';
+			$file  = $_FILES[ 'att_file_' . $i ] ?? array();
+			$url   = trim( (string) wp_unslash( $_POST[ 'att_url_' . $i ] ?? '' ) );
+			$title = wp_unslash( $_POST[ 'att_title_' . $i ] ?? '' );
+			$tfr   = wp_unslash( $_POST[ 'att_title_' . $i . '_fr' ] ?? '' );
+			$lang  = sanitize_key( $_POST[ 'att_lang_' . $i ] ?? '' );
+			$scope = 'motion' === ( $_POST[ 'att_scope_' . $i ] ?? '' ) && FV_Items::has_motion( $b ) && 'amendment' !== $b->ballot_type ? 'motion' : 'item';
+			if ( 'file' === $kind ) {
+				if ( empty( $file['name'] ) ) {
+					continue; // Nothing chosen in this row.
+				}
+				$res = FV_Attachments::add_file( $b, $file, $title, $tfr, $lang, false, $scope );
+			} else {
+				if ( '' === $url ) {
+					continue;
+				}
+				$res = FV_Attachments::add_link( $b, $url, $title, $tfr, $lang, false, $scope );
+			}
+			if ( is_wp_error( $res ) ) {
+				$errors[] = ( '' !== trim( $title ) ? $title : ( 'file' === $kind ? (string) $file['name'] : $url ) ) . ': ' . $res->get_error_message();
+			}
+		}
+		return $errors;
 	}
 
 	/* ================================================================== */
