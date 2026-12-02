@@ -295,7 +295,8 @@ class FV_Committee_Page {
 		FV_Voting::apply_schedule( $m->id );
 		$m = FV_DB::meeting( $m->id );
 		echo '<p><a class="fv-link" href="' . esc_url( remove_query_arg( array( 'fv_meeting', 'fv_msg', 'fv_lang' ) ) ) . '#fv">&larr; ' . esc_html( FV_I18n::t( 'all_meetings' ) ) . '</a></p>';
-		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . '</div>'; // phpcs:ignore
+		$manage_btn = FV_Perm::can_edit( $c->id ) ? '<a class="fv-btn fv-btn-small fv-manage-meeting" href="' . esc_url( add_query_arg( array( 'fv_manage' => 1, 'view' => 'meeting', 'id' => $m->id ), self::page_url() ) ) . '">&#9881; ' . esc_html( FV_I18n::t( 'manage_meeting' ) ) . '</a>' : '';
+		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . $manage_btn . '</div>'; // phpcs:ignore
 		echo '<p class="fv-meta">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . '</p>'; // phpcs:ignore -- escaped by FV_Text::links.
 		$links = self::minutes_links( $m );
 		if ( $links ) {

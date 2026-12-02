@@ -289,6 +289,7 @@ class FV_I18n {
 			'now_current'    => array( 'en' => 'Now under consideration', 'fr' => 'Point en cours' ),
 			'motion_lbl'     => array( 'en' => 'Motion', 'fr' => 'Proposition' ),
 			'moved_by'       => array( 'en' => 'Moved by %s', 'fr' => 'Proposée par %s' ),
+			'manage_meeting' => array( 'en' => 'Manage this meeting', 'fr' => 'Gérer cette réunion' ),
 			'mv_move'        => array( 'en' => 'I move this motion', 'fr' => 'Je propose cette motion' ),
 			'mv_second'      => array( 'en' => 'I second this motion', 'fr' => 'J’appuie cette motion' ),
 			'mv_withdraw'    => array( 'en' => 'Withdraw', 'fr' => 'Retirer' ),
