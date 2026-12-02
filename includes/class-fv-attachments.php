@@ -126,6 +126,22 @@ class FV_Attachments {
 
 	public static function add_file( $b, $file, $title, $title_fr, $lang, $is_committee = false, $scope = 'item' ) {
 		global $wpdb;
+		$stored = self::store_upload( $file );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+		$name = $stored['original_name'];
+		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee, $scope ), array(
+			'kind'          => 'file',
+			'sort_order'    => self::next_order( $b, $is_committee, $scope ),
+			'created_at'    => FV_DB::now(),
+		), $stored ) );
+		FV_DB::audit( 'attachment_added', $name, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
+		return (int) $wpdb->insert_id;
+	}
+
+	/** Check and store an uploaded document. Returns the file columns, or WP_Error. */
+	private static function store_upload( $file ) {
 		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 			$err = isset( $file['error'] ) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
 			return new WP_Error( 'fv_upload', in_array( $err, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true )
@@ -151,17 +167,48 @@ class FV_Attachments {
 			return new WP_Error( 'fv_store', __( 'The file could not be saved on the server.', 'formal-voting' ) );
 		}
 		@chmod( self::dir() . '/' . $stored, 0640 ); // phpcs:ignore
-		$wpdb->insert( FV_DB::t( 'attachments' ), array_merge( self::clean_meta( $title, $title_fr, $lang ), self::owner_cols( $b, $is_committee, $scope ), array(
-			'kind'          => 'file',
+		return array(
 			'file'          => $stored,
 			'original_name' => $name,
 			'mime'          => $check['type'],
 			'size'          => (int) $file['size'],
-			'sort_order'    => self::next_order( $b, $is_committee, $scope ),
-			'created_at'    => FV_DB::now(),
-		) ) );
-		FV_DB::audit( 'attachment_added', $name, $is_committee ? null : $b->meeting_id, $is_committee ? null : $b->id );
-		return (int) $wpdb->insert_id;
+		);
+	}
+
+	/**
+	 * Edit a saved attachment: titles, language, where it shows (item or motion), the web address of a link,
+	 * or a new version of a document (the old file is replaced).
+	 */
+	public static function update( $a, $title, $title_fr, $lang, $url = '', $file = array(), $scope = null ) {
+		global $wpdb;
+		$data = self::clean_meta( $title, $title_fr, $lang );
+		if ( null !== $scope && ! $a->committee_id ) {
+			$data['scope'] = 'motion' === $scope ? 'motion' : 'item';
+		}
+		if ( 'url' === $a->kind ) {
+			$url = esc_url_raw( trim( (string) $url ), array( 'http', 'https' ) );
+			if ( '' === $url || ! preg_match( '#^https?://[^\s/]+\.[^\s]+#i', $url ) ) {
+				return new WP_Error( 'fv_url', __( 'Enter a full web address starting with https://', 'formal-voting' ) );
+			}
+			$data['url'] = $url;
+		} elseif ( ! empty( $file['name'] ) ) {
+			$stored = self::store_upload( $file );
+			if ( is_wp_error( $stored ) ) {
+				return $stored;
+			}
+			// In test mode the old document stays on disk so a reset can bring it back.
+			if ( $a->file && ! FV_Test_Mode::item_in_test( (int) $a->ballot_id ) ) {
+				$old = self::dir() . '/' . basename( $a->file );
+				if ( file_exists( $old ) ) {
+					wp_delete_file( $old );
+				}
+			}
+			$data = array_merge( $data, $stored );
+		}
+		$wpdb->update( FV_DB::t( 'attachments' ), $data, array( 'id' => $a->id ) );
+		$b = $a->ballot_id ? FV_DB::ballot( $a->ballot_id ) : null;
+		FV_DB::audit( 'attachment_edited', ( $data['title'] ? $data['title'] : ( $data['original_name'] ?? ( $data['url'] ?? $a->original_name ) ) ), $b ? $b->meeting_id : null, $a->ballot_id ? $a->ballot_id : null );
+		return true;
 	}
 
 	/** Copy an attachment to another item (documents are copied on disk under a new name). */

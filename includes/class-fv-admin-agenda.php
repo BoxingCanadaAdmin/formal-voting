@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Agenda {
 
 	public static function init() {
-		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'duplicate_item', 'election_declare', 'step_item', 'item_carry' ) as $a ) {
+		foreach ( array( 'save_item', 'item_people', 'item_dispose', 'item_reinstate', 'set_current', 'next_item', 'item_complete', 'item_notes', 'download_minutes', 'attach_add', 'attach_delete', 'attach_move', 'attach_edit', 'duplicate_item', 'election_declare', 'step_item', 'item_carry' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -641,7 +641,7 @@ class FV_Admin_Agenda {
 				$where = 'motion' === $a->scope ? ' · ' . __( 'with the motion', 'formal-voting' ) : '';
 				echo '<tr><td><strong>' . esc_html( FV_Attachments::title( $a, 'en' ) ) . '</strong><br><span class="description">' . esc_html( $what . $where ) . '</span></td><td style="width:110px"><label><input type="checkbox" name="att_remove[]" value="' . (int) $a->id . '"> ' . esc_html__( 'Remove', 'formal-voting' ) . '</label></td></tr>';
 			}
-			echo '</tbody></table><p class="description">' . esc_html__( 'Change the order of attachments on the item\'s screen.', 'formal-voting' ) . '</p>';
+			echo '</tbody></table><p class="description">' . esc_html__( 'To rename, re-link or replace an attachment, or change its order, use the Attachments panel on the item\'s screen.', 'formal-voting' ) . '</p>';
 		}
 		$restored = 0;
 		for ( $i = 0; $i < self::EDITOR_ATT_ROWS; $i++ ) {
@@ -1066,7 +1066,9 @@ class FV_Admin_Agenda {
 				if ( $a->title_fr ) {
 					echo '<br><span lang="fr">' . esc_html( $a->title_fr ) . '</span>';
 				}
-				echo '<br><span class="description">' . esc_html( $what . ' · ' . $lang ) . '</span></td><td style="width:70px">';
+				echo '<br><span class="description">' . esc_html( $what . ' · ' . $lang ) . '</span>';
+				self::attachment_edit_form( $a, $b, $scope );
+				echo '</td><td style="width:70px">';
 				FV_Admin::form_open( 'attach_delete', array( 'attachment_id' => $a->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Remove this attachment?', 'formal-voting' ) ) . '\');"' );
 				echo '<button class="button-link fv-danger">' . esc_html__( 'Remove', 'formal-voting' ) . '</button></form></td></tr>';
 			}
@@ -1093,6 +1095,29 @@ class FV_Admin_Agenda {
 		</script>
 		<?php
 		echo '</div>';
+	}
+
+	/** "Edit" under a saved attachment: titles, language, item/motion, the link's address or a new version of the document. */
+	private static function attachment_edit_form( $a, $b, $scope ) {
+		$open = isset( $_GET['fv_att_edit'] ) && absint( $_GET['fv_att_edit'] ) === (int) $a->id; // phpcs:ignore
+		echo '<details class="fv-att-edit"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html__( 'Edit', 'formal-voting' ) . '</summary>';
+		FV_Admin::form_open( 'attach_edit', array( 'attachment_id' => $a->id ), 'enctype="multipart/form-data" class="fv-att-edit-form"' );
+		if ( 'url' === $a->kind ) {
+			echo '<p><label>' . esc_html__( 'Web address', 'formal-voting' ) . '<br><input type="url" name="url" class="large-text" required value="' . esc_attr( $a->url ) . '"></label></p>';
+		} else {
+			/* translators: %s: file name */
+			echo '<p><label>' . esc_html( sprintf( __( 'Replace the document (now: %s) — optional', 'formal-voting' ), $a->original_name ) ) . '<br><input type="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png"></label></p>';
+		}
+		echo '<div class="fv-bi"><input type="text" name="title" value="' . esc_attr( $a->title ) . '" placeholder="' . esc_attr__( 'Title (English) — optional', 'formal-voting' ) . '"><input type="text" name="title_fr" lang="fr" value="' . esc_attr( $a->title_fr ) . '" placeholder="' . esc_attr( 'Titre (français) — facultatif' ) . '"></div>';
+		echo '<p><label>' . esc_html__( 'Language of the content:', 'formal-voting' ) . ' <select name="lang">';
+		foreach ( array( '' => __( 'Both / not language-specific', 'formal-voting' ), 'en' => __( 'English', 'formal-voting' ), 'fr' => __( 'French', 'formal-voting' ) ) as $k => $label ) {
+			echo '<option value="' . esc_attr( $k ) . '"' . selected( (string) $a->lang, $k, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select></label>';
+		if ( $b && FV_Items::has_motion( $b ) && 'amendment' !== $b->ballot_type ) {
+			echo ' <label>' . esc_html__( 'Attach to:', 'formal-voting' ) . ' <select name="scope"><option value="item">' . esc_html__( 'the item', 'formal-voting' ) . '</option><option value="motion"' . selected( $a->scope, 'motion', false ) . '>' . esc_html__( 'the motion', 'formal-voting' ) . '</option></select></label>';
+		}
+		echo '</p><p><button class="button button-primary">' . esc_html__( 'Save changes', 'formal-voting' ) . '</button></p></form></details>';
 	}
 
 	/* ================================================================== */
@@ -1172,6 +1197,25 @@ class FV_Admin_Agenda {
 		FV_Attachments::delete( $a );
 		FV_DB::audit( 'attachment_removed', FV_Attachments::title( $a, 'en' ), $b ? $b->meeting_id : null, $a->ballot_id );
 		FV_Admin::back( $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id ), __( 'Attachment removed.', 'formal-voting' ) );
+	}
+
+	public static function do_attach_edit() {
+		$a     = self::load_attachment( 'attach_edit' );
+		$scope = isset( $_POST['scope'] ) ? sanitize_key( $_POST['scope'] ) : null;
+		$r     = FV_Attachments::update(
+			$a,
+			wp_unslash( $_POST['title'] ?? '' ),
+			wp_unslash( $_POST['title_fr'] ?? '' ),
+			sanitize_key( $_POST['lang'] ?? '' ),
+			wp_unslash( $_POST['url'] ?? '' ),
+			$_FILES['file'] ?? array(), // phpcs:ignore -- checked in FV_Attachments::store_upload.
+			$scope
+		);
+		$to = $a->committee_id ? array( 'view' => 'committee', 'id' => $a->committee_id ) : array( 'view' => 'item', 'id' => $a->ballot_id );
+		if ( is_wp_error( $r ) ) {
+			FV_Admin::back( array_merge( $to, array( 'fv_att_edit' => $a->id ) ), $r->get_error_message(), 'error' );
+		}
+		FV_Admin::back( $to, __( 'Attachment updated.', 'formal-voting' ) );
 	}
 
 	public static function do_attach_move() {
