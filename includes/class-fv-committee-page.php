@@ -307,7 +307,12 @@ class FV_Committee_Page {
 			return;
 		}
 		$voter = FV_Auth::current_voter( $m->id );
-		if ( $voter ) {
+		if ( FV_Preview::is_preview_voter( $voter ) ) {
+			FV_Preview::banner();
+			if ( 'scheduled' !== $m->status || FV_DB::ballots( $m->id, 'open' ) ) {
+				echo '<p class="fv-meta fv-eligibility">' . esc_html( self::eligibility_text( $voter, $m ) ) . '</p>';
+			}
+		} elseif ( $voter ) {
 			FV_Committees::auto_present( $m, $voter );
 			$voter = FV_DB::voter( $voter->id );
 			if ( 'scheduled' !== $m->status || FV_DB::ballots( $m->id, 'open' ) ) {

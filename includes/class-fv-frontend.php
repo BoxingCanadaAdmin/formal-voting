@@ -148,6 +148,9 @@ class FV_Frontend {
 	/** Inline script: poll every 2 s, reload when something changed (unless a vote is being filled in). */
 	public static function poll_script( $meeting_id, $sig, $detail = false ) {
 		$url = add_query_arg( array( 'action' => 'fv_status', 'meeting' => (int) $meeting_id, 'detail' => $detail ? 1 : 0 ), admin_url( 'admin-ajax.php' ) );
+		if ( ! $detail && FV_Preview::active( $meeting_id ) ) {
+			$url = add_query_arg( 'fv_preview', 1, $url );
+		}
 		ob_start();
 		?>
 		<script>
@@ -216,6 +219,10 @@ class FV_Frontend {
 			return;
 		}
 
+		// A member preview is look-only.
+		if ( FV_Preview::active( $meeting_id ) ) {
+			self::redirect( add_query_arg( 'fv_preview', 1, $url ), 'preview' );
+		}
 		if ( ! isset( $_POST['_fv_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_fv_nonce'] ) ), 'fv_' . $action . '_' . $meeting_id ) ) {
 			self::redirect( $url, 'expired' );
 		}
@@ -313,6 +320,7 @@ class FV_Frontend {
 			'sg_done'        => 'success',
 			'sg_empty'       => 'error',
 			'sg_closed'      => 'error',
+			'preview'        => 'info',
 			'mv_moved'       => 'success',
 			'mv_seconded'    => 'success',
 			'mv_withdrawn'   => 'info',

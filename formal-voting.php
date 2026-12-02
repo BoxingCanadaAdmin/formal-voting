@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Committees
  * Description:       Committees with members, meetings and bilingual agendas; public committee pages (open or closed); motions under simplified Robert's Rules; secure online voting; PDF records; minutes published on approval. Includes motions under simplified Robert's Rules, secure online voting (equal or Member-class block votes, recorded or secret ballots), PDF records and minutes for AGMs, board and committee meetings.
- * Version:           4.28.0
+ * Version:           4.29.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FV_VERSION', '4.28.0' );
+define( 'FV_VERSION', '4.29.0' );
 define( 'FV_DB_VERSION', '16' );
 define( 'FV_FILE', __FILE__ );
 define( 'FV_DIR', plugin_dir_path( __FILE__ ) );
@@ -50,6 +50,7 @@ require_once FV_DIR . 'includes/class-fv-ics.php';
 require_once FV_DIR . 'includes/class-fv-text.php';
 require_once FV_DIR . 'includes/class-fv-account.php';
 require_once FV_DIR . 'includes/class-fv-governance.php';
+require_once FV_DIR . 'includes/class-fv-preview.php';
 require_once FV_DIR . 'includes/class-fv-updater.php';
 
 register_activation_hook( __FILE__, array( 'FV_Install', 'activate' ) );

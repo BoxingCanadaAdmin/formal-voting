@@ -146,6 +146,9 @@ class FV_Auth {
 	 * account or committee email link.
 	 */
 	public static function current_voter( $meeting_id ) {
+		if ( FV_Preview::active( $meeting_id ) ) {
+			return FV_Preview::voter( $meeting_id );
+		}
 		$name = self::cookie_name( $meeting_id );
 		if ( ! empty( $_COOKIE[ $name ] ) ) {
 			$row = self::lookup( sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ), 'session' );

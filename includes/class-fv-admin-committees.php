@@ -273,6 +273,9 @@ class FV_Admin_Committees {
 		$status_btn( (int) $m->agenda_published ? 'unpublish' : 'publish', (int) $m->agenda_published ? __( 'Unpublish agenda', 'formal-voting' ) : __( 'Publish agenda', 'formal-voting' ) );
 		if ( $c && $c->page_id ) {
 			printf( '<a class="button" href="%s" target="_blank">%s</a> ', esc_url( FV_Committees::meeting_url( $m ) ), esc_html__( 'View on committee page', 'formal-voting' ) );
+			if ( '' !== ( $pv = FV_Preview::url( $m ) ) ) {
+				printf( '<a class="button fv-preview-btn" href="%s" target="_blank" rel="noopener" title="%s">&#128065; %s</a> ', esc_url( $pv ), esc_attr__( 'Opens a new tab showing this meeting as a voting member who is present sees it. Nothing can be clicked there.', 'formal-voting' ), esc_html__( 'View as a voting member', 'formal-voting' ) );
+			}
 		}
 		if ( ! FV_Test_Mode::is_on( $m ) ) {
 			FV_Test_Mode::admin_meeting_box( $m );
