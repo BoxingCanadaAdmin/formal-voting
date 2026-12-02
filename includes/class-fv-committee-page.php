@@ -283,7 +283,7 @@ class FV_Committee_Page {
 				$title      = esc_html( FV_I18n::meeting_title( $m ) );
 				echo '<li class="fv-meeting-row' . ( 'in_progress' === $m->status ? ' fv-meeting-live' : '' ) . '"><div class="fv-meeting-main">';
 				echo $can_agenda ? '<a class="fv-meeting-title" href="' . esc_url( add_query_arg( 'fv_meeting', (int) $m->id, remove_query_arg( array( 'fv_msg', 'fv_lang' ) ) ) ) . '#fv">' . $title . '</a>' : '<span class="fv-meeting-title">' . $title . '</span>'; // phpcs:ignore -- escaped.
-				echo '<span class="fv-meta">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . '</span></div>';
+				echo '<span class="fv-meta">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . '</span></div>'; // phpcs:ignore -- escaped by FV_Text::links.
 				echo '<div class="fv-meeting-side">' . self::status_badge( $m ) . self::minutes_links( $m ) . '</div></li>'; // phpcs:ignore
 			}
 			echo '</ul>';
@@ -295,7 +295,7 @@ class FV_Committee_Page {
 		$m = FV_DB::meeting( $m->id );
 		echo '<p><a class="fv-link" href="' . esc_url( remove_query_arg( array( 'fv_meeting', 'fv_msg', 'fv_lang' ) ) ) . '#fv">&larr; ' . esc_html( FV_I18n::t( 'all_meetings' ) ) . '</a></p>';
 		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . '</div>'; // phpcs:ignore
-		echo '<p class="fv-meta">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . '</p>';
+		echo '<p class="fv-meta">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . '</p>'; // phpcs:ignore -- escaped by FV_Text::links.
 		$links = self::minutes_links( $m );
 		if ( $links ) {
 			echo '<p>' . $links . '</p>'; // phpcs:ignore

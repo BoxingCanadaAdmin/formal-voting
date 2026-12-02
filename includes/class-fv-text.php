@@ -56,6 +56,26 @@ class FV_Text {
 		}, $s );
 	}
 
+	/**
+	 * One line of plain text (a meeting location, say) as HTML: escaped, with web addresses made into links that open
+	 * in a new tab. Also catches addresses typed without https:// (www.…, zoom.us/…, meet.google.com/…, teams.…).
+	 */
+	public static function links( $text ) {
+		$text = (string) $text;
+		$re   = '~(?<![@\w.])((?:https?://|www\.|(?:[a-z0-9-]+\.)*(?:zoom\.us|zoomgov\.com|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|gotomeeting\.com|whereby\.com|meet\.jit\.si)(?=[/\s]|$))[^\s<>"]*[^\s<>".,;:!?)\]])~i';
+		$out  = '';
+		$pos  = 0;
+		if ( preg_match_all( $re, $text, $mm, PREG_OFFSET_CAPTURE ) ) {
+			foreach ( $mm[1] as $m ) {
+				$out .= esc_html( substr( $text, $pos, $m[1] - $pos ) );
+				$url  = preg_match( '~^https?://~i', $m[0] ) ? $m[0] : 'https://' . $m[0];
+				$out .= '<a class="fv-loc-link" href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $m[0] ) . '</a>';
+				$pos  = $m[1] + strlen( $m[0] );
+			}
+		}
+		return $out . esc_html( substr( $text, $pos ) );
+	}
+
 	/** Formatted HTML for a web page. */
 	public static function html( $text ) {
 		$text = str_replace( array( "\r\n", "\r" ), "\n", trim( (string) $text ) );

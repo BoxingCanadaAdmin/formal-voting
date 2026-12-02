@@ -80,7 +80,7 @@ class FV_Calendar {
 		}
 		$html .= '<p>' . esc_html( $m->title ) . ( $m->title_fr ? '<br><span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
 		if ( $m->location ) {
-			$html .= '<p>' . esc_html__( 'Location / Lieu :', 'formal-voting' ) . ' ' . esc_html( $m->location ) . '</p>';
+			$html .= '<p>' . esc_html__( 'Location / Lieu :', 'formal-voting' ) . ' ' . FV_Text::links( $m->location ) . '</p>';
 		}
 		$url   = FV_Committees::meeting_url( $m );
 		$html .= '<p><a href="' . esc_url( $url ) . '">' . esc_html( $c && 'closed' === $c->visibility ? 'Meeting page (agenda for members) / Page de la réunion (ordre du jour réservé aux membres)' : 'Meeting page and agenda / Page de la réunion et ordre du jour' ) . '</a></p>';

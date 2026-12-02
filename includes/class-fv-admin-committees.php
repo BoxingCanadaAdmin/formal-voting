@@ -255,7 +255,7 @@ class FV_Admin_Committees {
 
 		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( $c ? self::curl( $c->id ) : FV_Admin::url() ), esc_html( $c ? $c->name : __( 'All committees', 'formal-voting' ) ) );
 		echo '<h1>' . esc_html( $m->title ) . ' <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( self::status_label( $m->status ) ) . '</span></h1>';
-		echo '<p class="description">' . esc_html( self::when( $m ) . ( $m->location ? ' · ' . $m->location : '' ) ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
+		echo '<p class="description">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
 
 		FV_Calendar::meeting_line( $m );
 		echo '<p class="fv-toolbar">';
