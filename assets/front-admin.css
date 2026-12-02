@@ -2,9 +2,6 @@
    The screens are the same as in the WordPress backend; these rules supply the backend's basic
    component styles (buttons, tables, forms, notices) inside the site's theme. */
 
-.fv-tabs { display: flex; gap: 4px; border-bottom: 2px solid #d0d5dd; margin: 12px 0 16px; }
-.fv-tabs a { padding: 8px 16px; text-decoration: none; color: #1d4f91; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; font-weight: 600; margin-bottom: -2px; }
-.fv-tabs a.is-active { background: #fff; border-color: #d0d5dd; border-bottom: 2px solid #fff; color: #1d2327; }
 .fv-tail:empty { display: none; }
 
 .fv-manage { margin: 0 0 24px; }

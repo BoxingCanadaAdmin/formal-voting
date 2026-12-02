@@ -164,3 +164,7 @@
 .fv .fv-fmtpop input{flex:1 1 140px;min-width:0;font:inherit;padding:4px 6px}
 .fv .fv-fmttip{font-size:12px;color:#50575e;background:#f6f7f9;padding:6px 8px;margin:0 0 4px;border-radius:4px}
 .fv-loc-link{overflow-wrap:anywhere;word-break:break-word}
+.fv-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px}
+.fv-tabs a{display:inline-block;padding:9px 18px;border:1px solid #1d4f91;border-radius:999px;background:#fff;color:#1d4f91;font-weight:600;font-size:15px;line-height:1.3;text-decoration:none}
+.fv-tabs a:hover,.fv-tabs a:focus-visible{background:#eef3fa;color:#1d4f91}
+.fv-tabs a.is-active{background:#1d4f91;border-color:#1d4f91;color:#fff;cursor:default}
