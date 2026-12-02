@@ -258,6 +258,8 @@ class FV_I18n {
 			'lost_meeting_hint' => array( 'en' => 'Just need to get into your committee’s meeting? You don’t need a new password: ask for a private sign-in link by email instead.', 'fr' => 'Vous voulez seulement accéder à la réunion de votre comité? Inutile de changer votre mot de passe : demandez plutôt un lien de connexion privé par courriel.' ),
 			'lost_meeting_link' => array( 'en' => 'Get a sign-in link', 'fr' => 'Recevoir un lien de connexion' ),
 			'tor'            => array( 'en' => 'Terms of reference', 'fr' => 'Mandat' ),
+			'doc_count'      => array( 'en' => '%d documents', 'fr' => '%d documents' ),
+			'doc_count_1'    => array( 'en' => '1 document', 'fr' => '1 document' ),
 			'members'        => array( 'en' => 'Members', 'fr' => 'Membres' ),
 			'meetings_upcoming' => array( 'en' => 'Upcoming meetings', 'fr' => 'Réunions à venir' ),
 			'meetings_past'  => array( 'en' => 'Past meetings', 'fr' => 'Réunions passées' ),

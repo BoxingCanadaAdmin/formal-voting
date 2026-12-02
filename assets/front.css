@@ -105,7 +105,9 @@
 .fv-signin .fv-btn{text-decoration:none;display:inline-block}
 .fv-tor summary{cursor:pointer;list-style:none}
 .fv-tor summary h3{display:inline;margin:0}
-.fv-tor summary::after{content:" ▾";color:#646970}
+.fv-tor summary::after{content:" ▸";color:#646970}
+.fv-tor[open] summary::after{content:" ▾"}
+.fv-tor[open] summary{margin-bottom:10px}
 .fv-memberlist{list-style:none;margin:0;padding:0;columns:2;column-gap:24px}
 .fv-memberlist li{padding:3px 0;break-inside:avoid}
 @media (max-width:520px){.fv-memberlist{columns:1}}

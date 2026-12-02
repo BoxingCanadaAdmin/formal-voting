@@ -226,7 +226,8 @@ class FV_Committee_Page {
 		$tor  = FV_I18n::pick( (string) $c->tor_text, (string) $c->tor_text_fr );
 		$docs = FV_Attachments::for_committee( $c->id );
 		if ( '' !== trim( wp_strip_all_tags( $tor ) ) || $docs ) {
-			echo '<details class="fv-card fv-tor"><summary><h3>' . esc_html( FV_I18n::t( 'tor' ) ) . '</h3></summary>';
+			$count = $docs ? ' <span class="fv-meta">(' . esc_html( sprintf( 1 === count( $docs ) ? FV_I18n::t( 'doc_count_1' ) : FV_I18n::t( 'doc_count' ), count( $docs ) ) ) . ')</span>' : '';
+			echo '<details class="fv-card fv-tor" open><summary><h3>' . esc_html( FV_I18n::t( 'tor' ) ) . '</h3>' . $count . '</summary>'; // phpcs:ignore -- escaped above.
 			if ( '' !== trim( wp_strip_all_tags( $tor ) ) ) {
 				echo '<div class="fv-desc">' . wp_kses_post( wpautop( $tor ) ) . '</div>';
 			}
