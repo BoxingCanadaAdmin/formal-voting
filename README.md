@@ -86,6 +86,8 @@ Every meeting ends with two standing items, added automatically (also to existin
 
 ### Running the agenda
 
+Each agenda item has one page: the agenda in a column on the left; on the right the item's details and meeting controls (votes, outcomes without a vote, amendments, elections, minutes notes, attachments, duplicate, delete). **Edit item** opens the full editing form in place at the top of the page (title, text, motion, mover and seconder, vote settings, attachments, next-meeting setting); **Save** or **Cancel** closes it. New items and new amendments open in the same layout. Older "edit" links open the item's page with the form already open.
+
 During a meeting, work from an item's screen (**Run meeting** on the meeting screen opens the current item). The whole agenda is listed in a column on the left — the current item, the item you are viewing, items done (✓) and votes in progress are marked — and the selected item's details and controls are on the right. Click any item in the list to open it.
 
 **‹ Previous item** and **Next item ›** (on the meeting screen and on every item's screen) move the item under consideration one step back or forward in agenda order; the meeting page follows within a couple of seconds. On an item's screen the step is from that item, and you land on the new item's screen. Pressing **Mark as done** on an item takes the chair straight to the next agenda item still to be dealt with. If the item was the one under consideration, the next item becomes current, and the meeting page updates within a couple of seconds. On the meeting page, completed items collapse; **Show details** / **Hide details** opens and closes them, and an opened item stays open through the automatic refresh.

@@ -292,7 +292,12 @@ class FV_Admin {
 				FV_Admin_Committees::view_meeting( absint( $_GET['id'] ?? 0 ) );
 				break;
 			case 'ballot':
-				FV_Admin_Agenda::view_editor( absint( $_GET['meeting'] ?? 0 ), absint( $_GET['id'] ?? 0 ), absint( $_GET['parent'] ?? 0 ) );
+				if ( absint( $_GET['id'] ?? 0 ) ) {
+					// Editing an existing item happens on its page (the form opens in place).
+					FV_Admin_Agenda::view_item( absint( $_GET['id'] ), true );
+				} else {
+					FV_Admin_Agenda::view_editor( absint( $_GET['meeting'] ?? 0 ), 0, absint( $_GET['parent'] ?? 0 ) );
+				}
 				break;
 			case 'item':
 				FV_Admin_Agenda::view_item( absint( $_GET['id'] ?? 0 ) );

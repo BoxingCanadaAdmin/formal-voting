@@ -231,7 +231,27 @@ class FV_Admin_Agenda {
 	/* Item editor                                                         */
 	/* ================================================================== */
 
-	public static function view_editor( $meeting_id, $id, $parent_id = 0 ) {
+	/**
+	 * Item form. $embedded: shown inside the item page (no heading); otherwise a page of its own
+	 * (new item, new amendment) with the agenda column on the left.
+	 */
+	public static function view_editor( $meeting_id, $id, $parent_id = 0, $embedded = false ) {
+		if ( ! $embedded ) {
+			$m = FV_DB::meeting( $meeting_id );
+			if ( $m ) {
+				$agenda = FV_DB::agenda( $m->id );
+				echo '<div class="fv-run">';
+				self::agenda_sidebar( $m, $agenda, FV_Items::numbers( $agenda ), (int) ( $parent_id ? $parent_id : $id ) );
+				echo '<div class="fv-run-main">';
+				self::editor_body( $meeting_id, $id, $parent_id, false );
+				echo '</div></div>';
+				return;
+			}
+		}
+		self::editor_body( $meeting_id, $id, $parent_id, $embedded );
+	}
+
+	private static function editor_body( $meeting_id, $id, $parent_id, $embedded ) {
 		$m      = FV_DB::meeting( $meeting_id );
 		$b      = $id ? FV_DB::ballot( $id ) : null;
 		$parent = $parent_id ? FV_DB::ballot( $parent_id ) : ( $b && $b->parent_id ? FV_DB::ballot( $b->parent_id ) : null );
@@ -264,12 +284,16 @@ class FV_Admin_Agenda {
 		$is_amd = (bool) $parent;
 		$back   = $b ? self::item_url( $b->id ) : ( $parent ? self::item_url( $parent->id ) : FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) );
 
+		if ( $embedded ) {
+			// Inside the item page: no heading.
+		} else {
 		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( $back ), esc_html( $parent ? $parent->title : $m->title ) );
 		if ( $is_amd ) {
 			echo '<h1>' . esc_html( $b ? __( 'Edit amendment', 'formal-voting' ) : __( 'New amendment', 'formal-voting' ) ) . '</h1>';
 			echo '<div class="fv-quote"><strong>' . esc_html__( 'Motion now before the meeting:', 'formal-voting' ) . '</strong>' . FV_Text::html( $parent->motion_text ) . '</div>';
 		} else {
 			echo '<h1>' . esc_html( $b ? __( 'Edit agenda item', 'formal-voting' ) : __( 'New agenda item', 'formal-voting' ) ) . '</h1>';
+		}
 		}
 
 		FV_Admin::form_open( 'save_item', array( 'meeting_id' => $m->id, 'id' => $b ? $b->id : 0, 'parent_id' => $parent ? $parent->id : 0 ), 'id="fv-item-form" enctype="multipart/form-data"' );
@@ -353,7 +377,7 @@ class FV_Admin_Agenda {
 			);
 		}
 
-		echo '<tr class="fv-if-motion"><th>' . esc_html__( 'Mover and seconder', 'formal-voting' ) . '<p class="description">' . esc_html__( 'Can also be recorded live from the item screen.', 'formal-voting' ) . '</p></th><td>';
+		echo '<tr class="fv-if-motion"><th>' . esc_html__( 'Mover and seconder', 'formal-voting' ) . '<p class="description">' . esc_html__( 'Can also be recorded live in the Motion section of this page.', 'formal-voting' ) . '</p></th><td>';
 		self::person_picker( 'mover', __( 'Moved by', 'formal-voting' ), $pb, $voters );
 		self::person_picker( 'seconder', __( 'Seconded by', 'formal-voting' ), $pb, $voters );
 		echo '</td></tr>';
@@ -389,7 +413,11 @@ class FV_Admin_Agenda {
 		}
 		echo '</tbody></table>';
 		self::editor_attachments( $b, $is_amd, $r );
-		submit_button( $is_amd ? __( 'Save amendment', 'formal-voting' ) : __( 'Save item', 'formal-voting' ) );
+		if ( $embedded ) {
+			echo '<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="' . esc_attr( $is_amd ? __( 'Save amendment', 'formal-voting' ) : __( 'Save item', 'formal-voting' ) ) . '"> <button type="button" class="button fv-edit-cancel" onclick="var d=document.getElementById(\'fv-edit\');if(d){d.open=false;d.scrollIntoView({block:\'start\'});}">' . esc_html__( 'Cancel', 'formal-voting' ) . '</button></p>';
+		} else {
+			submit_button( $is_amd ? __( 'Save amendment', 'formal-voting' ) : __( 'Save item', 'formal-voting' ) );
+		}
 		echo '</form>';
 		self::person_script();
 		if ( ! $is_amd ) {
@@ -703,7 +731,7 @@ class FV_Admin_Agenda {
 	/* Chair's item screen                                                 */
 	/* ================================================================== */
 
-	public static function view_item( $id ) {
+	public static function view_item( $id, $edit = false ) {
 		$b = FV_DB::ballot( $id );
 		if ( ! $b ) {
 			echo '<p>' . esc_html__( 'Item not found.', 'formal-voting' ) . '</p>';
@@ -759,8 +787,9 @@ class FV_Admin_Agenda {
 			}
 			echo '</select></form> ';
 		}
-		if ( 'draft' === $b->status && 'next' !== $b->special ) {
-			printf( '<a class="button" href="%s">%s</a> ', esc_url( FV_Admin::url( array( 'view' => 'ballot', 'meeting' => $m->id, 'id' => $b->id ) ) ), esc_html__( 'Edit item', 'formal-voting' ) );
+		$editable = 'draft' === $b->status && 'next' !== $b->special;
+		if ( $editable ) {
+			echo '<a class="button button-primary" href="#fv-edit" onclick="var d=document.getElementById(\'fv-edit\');if(d){d.open=true;setTimeout(function(){d.scrollIntoView({block:\'start\'});},0);}return false;">' . esc_html__( 'Edit item', 'formal-voting' ) . '</a> ';
 		}
 		if ( FV_Specials::is_special( $b ) ) {
 			echo '<span class="description">' . esc_html__( 'Standing item: always at the end of the agenda; it cannot be deleted.', 'formal-voting' ) . '</span>';
@@ -769,6 +798,13 @@ class FV_Admin_Agenda {
 			echo '<button class="button-link fv-danger">' . esc_html__( 'Delete', 'formal-voting' ) . '</button></form>';
 		}
 		echo '</p>';
+
+		if ( $editable ) {
+			$open = $edit || ! empty( $_GET['edit'] ) || ! empty( $_GET['fv_restore'] );
+			echo '<details class="fv-panel fv-edit-panel" id="fv-edit"' . ( $open ? ' open' : '' ) . '><summary><span class="fv-edit-title">' . esc_html( 'amendment' === $b->ballot_type ? __( 'Edit amendment', 'formal-voting' ) : __( 'Edit item', 'formal-voting' ) ) . '</span> <span class="description">' . esc_html__( 'title, text, motion, mover and seconder, vote settings, attachments, next meeting', 'formal-voting' ) . '</span></summary>';
+			self::view_editor( $m->id, $b->id, 0, true );
+			echo '</details>';
+		}
 
 		echo '<div class="fv-item-grid"><div>';
 
