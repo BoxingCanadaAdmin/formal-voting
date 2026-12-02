@@ -267,6 +267,15 @@ class FV_Frontend {
 				self::redirect( $url, 'sg_done' );
 				break;
 
+			case 'motion_person':
+				$voter = FV_Auth::current_voter( $meeting_id );
+				if ( ! $voter ) {
+					self::redirect( $url, 'session' );
+				}
+				$code = self::motion_person( $meeting, $voter, FV_DB::ballot( absint( $_POST['fv_item'] ?? 0 ) ), sanitize_key( $_POST['fv_do'] ?? '' ) );
+				self::redirect( $url, $code );
+				break;
+
 			case 'suggest':
 				$voter = FV_Auth::current_voter( $meeting_id );
 				if ( ! $voter ) {
@@ -304,6 +313,13 @@ class FV_Frontend {
 			'sg_done'        => 'success',
 			'sg_empty'       => 'error',
 			'sg_closed'      => 'error',
+			'mv_moved'       => 'success',
+			'mv_seconded'    => 'success',
+			'mv_withdrawn'   => 'info',
+			'mv_taken'       => 'error',
+			'mv_self'        => 'error',
+			'mv_notnow'      => 'error',
+			'mv_novote'      => 'error',
 		);
 		if ( 'error' === $code && $voter ) {
 			$e = get_transient( 'fv_err_' . $voter->id );
@@ -446,7 +462,7 @@ class FV_Frontend {
 			$item_att = $attach[ (int) $b->id ] ?? array();
 			echo FV_Attachments::render_list( FV_Attachments::scoped( $item_att, 'item' ) ); // phpcs:ignore -- escaped in render_list().
 			if ( FV_Items::has_motion( $b ) ) {
-				self::render_motion( $b, FV_Attachments::scoped( $item_att, 'motion' ) );
+				self::render_motion( $b, FV_Attachments::scoped( $item_att, 'motion' ), $meeting, $voter, $is_cur );
 			}
 			if ( $kids ) {
 				echo '<div class="fv-amends"><h4>' . esc_html( FV_I18n::t( 'amendments' ) ) . '</h4>';
@@ -454,7 +470,7 @@ class FV_Frontend {
 					$c_open = FV_Voting::is_accepting( $c );
 					echo '<div class="fv-amend' . ( $c_open ? ' fv-ballot-open' : '' ) . ( self::needs_vote( $c, $meeting, $voter ) ? ' fv-ballot-todo' : '' ) . '">';
 					echo '<div class="fv-ballot-head"><h4><span class="fv-num">' . esc_html( $numbers[ $c->id ] ) . '</span> ' . esc_html( FV_Items::type_label( $c, FV_I18n::lang() ) ) . '</h4><span class="fv-head-badges">' . self::badges( $c, $meeting, $voter, false, $c_open, self::needs_vote( $c, $meeting, $voter ) ) . '</span></div>'; // phpcs:ignore
-					self::render_motion( $c, $attach[ (int) $c->id ] ?? array() );
+					self::render_motion( $c, $attach[ (int) $c->id ] ?? array(), $meeting, $voter, $is_cur );
 					self::render_vote_area( $c, $meeting, $voter, $show_results );
 					echo '</div>';
 				}
@@ -542,7 +558,7 @@ class FV_Frontend {
 		return array( FV_I18n::t( 'item_done' ), 'neutral' );
 	}
 
-	private static function render_motion( $b, $attachments = array() ) {
+	private static function render_motion( $b, $attachments = array(), $meeting = null, $voter = null, $is_cur = false ) {
 		$lang = FV_I18n::lang();
 		$is_a = 'amendment' === $b->ballot_type;
 		echo '<div class="fv-motion">';
@@ -566,10 +582,105 @@ class FV_Frontend {
 		if ( $who ) {
 			echo '<div class="fv-motion-who">' . esc_html( implode( ', ', $who ) ) . '</div>';
 		}
+		if ( $meeting ) {
+			echo self::motion_people_buttons( $b, $meeting, $voter, $is_cur ); // phpcs:ignore -- escaped inside.
+		}
 		if ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
 			echo '<div class="fv-motion-who"><strong>' . esc_html( FV_Items::state_label( $b->motion_state, $lang ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( $b->disposition_note ) : '' ) . '</div>';
 		}
 		echo '</div>';
+	}
+
+	/** Can this voter move or second motions at this meeting? (voting members only) */
+	private static function can_move( $meeting, $voter ) {
+		return $voter && ( ! $meeting->committee_id || FV_Committees::can_vote( $voter, $meeting ) );
+	}
+
+	/** Is the motion still open to a mover / seconder? (not yet put to a vote, not disposed of) */
+	private static function motion_open( $b, $meeting ) {
+		return 'draft' === $b->status && ! FV_Items::is_disposed( $b ) && ! in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) && 'adjourned' !== $meeting->status && ! $b->completed;
+	}
+
+	/**
+	 * "I move this motion" / "I second this motion" for voting members. Live only while the item is the
+	 * current item; before that they show greyed out. The chair can still set or change them on the meeting screen.
+	 */
+	private static function motion_people_buttons( $b, $meeting, $voter, $is_cur ) {
+		if ( ! self::can_move( $meeting, $voter ) || ! self::motion_open( $b, $meeting ) ) {
+			return '';
+		}
+		$mover  = FV_Items::has_person( $b, 'mover' );
+		$second = FV_Items::has_person( $b, 'seconder' );
+		$me_m   = (int) $b->mover_voter_id === (int) $voter->id;
+		$me_s   = (int) $b->seconder_voter_id === (int) $voter->id;
+		if ( $mover && $second && ! $me_m && ! $me_s ) {
+			return '';
+		}
+		$live = $is_cur && 'adjourned' !== $meeting->status;
+		$btn  = function ( $do, $label, $enabled, $cls = '' ) use ( $b, $meeting, $live ) {
+			$on = $enabled && $live;
+			return '<form method="post" class="fv-mover-form"><input type="hidden" name="fv_action" value="motion_person"><input type="hidden" name="fv_meeting" value="' . (int) $meeting->id . '"><input type="hidden" name="fv_item" value="' . (int) $b->id . '"><input type="hidden" name="fv_do" value="' . esc_attr( $do ) . '">'
+				. wp_nonce_field( 'fv_motion_person_' . $meeting->id, '_fv_nonce', false, false )
+				. '<button type="submit" class="fv-btn fv-btn-small fv-mover-btn ' . esc_attr( $cls ) . '"' . ( $on ? '' : ' disabled aria-disabled="true"' ) . '>' . esc_html( $label ) . '</button></form>';
+		};
+		$out = '<div class="fv-movers' . ( $live ? '' : ' is-waiting' ) . '">';
+		if ( $me_m ) {
+			$out .= '<span class="fv-mover-me">' . esc_html( FV_I18n::t( 'mv_you_moved' ) ) . '</span>' . $btn( 'withdraw', FV_I18n::t( 'mv_withdraw' ), true, 'fv-btn-ghost' );
+		} elseif ( $me_s ) {
+			$out .= '<span class="fv-mover-me">' . esc_html( FV_I18n::t( 'mv_you_seconded' ) ) . '</span>' . $btn( 'withdraw', FV_I18n::t( 'mv_withdraw' ), true, 'fv-btn-ghost' );
+		} else {
+			if ( ! $mover ) {
+				$out .= $btn( 'move', '✋ ' . FV_I18n::t( 'mv_move' ), true );
+			}
+			$out .= $btn( 'second', '✋ ' . FV_I18n::t( 'mv_second' ), $mover );
+		}
+		if ( ! $live ) {
+			$out .= '<span class="fv-meta fv-mover-hint">' . esc_html( FV_I18n::t( 'mv_wait' ) ) . '</span>';
+		} elseif ( ! $mover && ! $me_m ) {
+			$out .= '<span class="fv-meta fv-mover-hint">' . esc_html( FV_I18n::t( 'mv_need_mover' ) ) . '</span>';
+		}
+		return $out . '</div>';
+	}
+
+	/** Handle "I move" / "I second" / "Withdraw" from the meeting page. Returns a message code. */
+	private static function motion_person( $meeting, $voter, $b, $do ) {
+		global $wpdb;
+		if ( ! $b || (int) $b->meeting_id !== (int) $meeting->id || ! FV_Items::has_motion( $b ) ) {
+			return 'mv_notnow';
+		}
+		$top = $b->parent_id ? FV_DB::ballot( $b->parent_id ) : $b;
+		if ( ! self::can_move( $meeting, $voter ) ) {
+			return 'mv_novote';
+		}
+		if ( ! $top || (int) $meeting->current_item_id !== (int) $top->id || ! self::motion_open( $b, $meeting ) ) {
+			return 'mv_notnow';
+		}
+		$t   = FV_DB::t( 'ballots' );
+		$vid = (int) $voter->id;
+		if ( 'move' === $do ) {
+			$n = $wpdb->query( $wpdb->prepare( "UPDATE $t SET mover_voter_id = %d, mover_name = '' WHERE id = %d AND status = 'draft' AND ( mover_voter_id IS NULL OR mover_voter_id = 0 ) AND mover_name = ''", $vid, $b->id ) ); // phpcs:ignore
+			$code = $n ? 'mv_moved' : 'mv_taken';
+		} elseif ( 'second' === $do ) {
+			$n = $wpdb->query( $wpdb->prepare( "UPDATE $t SET seconder_voter_id = %d, seconder_name = '' WHERE id = %d AND status = 'draft' AND ( ( mover_voter_id IS NOT NULL AND mover_voter_id > 0 ) OR mover_name <> '' ) AND ( mover_voter_id IS NULL OR mover_voter_id <> %d ) AND ( seconder_voter_id IS NULL OR seconder_voter_id = 0 ) AND seconder_name = ''", $vid, $b->id, $vid ) ); // phpcs:ignore
+			$code = $n ? 'mv_seconded' : ( (int) $b->mover_voter_id === $vid ? 'mv_self' : 'mv_taken' );
+		} elseif ( 'withdraw' === $do ) {
+			if ( (int) $b->mover_voter_id === $vid ) {
+				// No mover, no motion: the seconder goes too.
+				$wpdb->query( $wpdb->prepare( "UPDATE $t SET mover_voter_id = NULL, mover_name = '', seconder_voter_id = NULL, seconder_name = '' WHERE id = %d AND status = 'draft'", $b->id ) ); // phpcs:ignore
+			} elseif ( (int) $b->seconder_voter_id === $vid ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE $t SET seconder_voter_id = NULL, seconder_name = '' WHERE id = %d AND status = 'draft'", $b->id ) ); // phpcs:ignore
+			} else {
+				return 'mv_notnow';
+			}
+			$code = 'mv_withdrawn';
+		} else {
+			return 'mv_notnow';
+		}
+		if ( in_array( $code, array( 'mv_moved', 'mv_seconded', 'mv_withdrawn' ), true ) ) {
+			$who = $voter->name ? $voter->name : $voter->email;
+			FV_DB::audit( 'motion_people', $who . ': ' . $do . ' (' . __( 'from the meeting page', 'formal-voting' ) . ')', $meeting->id, $b->id );
+		}
+		return $code;
 	}
 
 	private static function render_vote_area( $b, $meeting, $voter, $show_results ) {
