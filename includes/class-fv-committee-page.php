@@ -126,7 +126,7 @@ class FV_Committee_Page {
 		echo '<div class="fv-top"><span class="fv-access fv-access-' . esc_attr( $c->visibility ) . '">' . esc_html( FV_I18n::t( 'open' === $c->visibility ? 'c_open' : 'c_closed' ) ) . '</span>' . self::lang_toggle() . '</div>'; // phpcs:ignore
 		$msg = isset( $_GET['fv_msg'] ) ? sanitize_key( $_GET['fv_msg'] ) : '';
 		if ( $msg ) {
-			$type = in_array( $msg, array( 'verified', 'voted' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout' ), true ) ? 'info' : 'error' );
+			$type = in_array( $msg, array( 'verified', 'voted', 'pwset' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout' ), true ) ? 'info' : 'error' );
 			$key = array( 'csent' => 'msg_csent', 'verified' => 'msg_cverified' )[ $msg ] ?? 'msg_' . $msg;
 			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $type ), esc_html( FV_I18n::t( $key ) ) );
 		}
@@ -187,7 +187,7 @@ class FV_Committee_Page {
 			}
 			echo '</span>';
 		} else {
-			echo '<details class="fv-signin"><summary>' . esc_html( FV_I18n::t( 'members_signin' ) ) . '</summary><div class="fv-signin-body">';
+			echo '<details class="fv-signin" id="fv-signin"' . ( empty( $_GET['fv_signin'] ) ? '' : ' open' ) . '><summary>' . esc_html( FV_I18n::t( 'members_signin' ) ) . '</summary><div class="fv-signin-body">';
 			echo '<p><a class="fv-btn" href="' . esc_url( wp_login_url( self::page_url() ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'signin_or_link' ) ) . '</p>';
 			echo '<form method="post" class="fv-login"><input type="hidden" name="fv_caction" value="request"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '">';

@@ -40,6 +40,9 @@ class FV_Install {
 			if ( $from && $from < 11 ) {
 				FV_Specials::migrate();
 			}
+			if ( $from && $from < 16 ) {
+				FV_Account::link_all();
+			}
 			self::create_records_dir();
 		}
 	}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Committees
  * Description:       Committees with members, meetings and bilingual agendas; public committee pages (open or closed); motions under simplified Robert's Rules; secure online voting; PDF records; minutes published on approval. Includes motions under simplified Robert's Rules, secure online voting (equal or Member-class block votes, recorded or secret ballots), PDF records and minutes for AGMs, board and committee meetings.
- * Version:           4.22.0
+ * Version:           4.23.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FV_VERSION', '4.22.0' );
-define( 'FV_DB_VERSION', '15' );
+define( 'FV_VERSION', '4.23.0' );
+define( 'FV_DB_VERSION', '16' );
 define( 'FV_FILE', __FILE__ );
 define( 'FV_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FV_URL', plugin_dir_url( __FILE__ ) );
@@ -48,6 +48,7 @@ require_once FV_DIR . 'includes/class-fv-specials.php';
 require_once FV_DIR . 'includes/class-fv-suggestions.php';
 require_once FV_DIR . 'includes/class-fv-ics.php';
 require_once FV_DIR . 'includes/class-fv-text.php';
+require_once FV_DIR . 'includes/class-fv-account.php';
 require_once FV_DIR . 'includes/class-fv-updater.php';
 
 register_activation_hook( __FILE__, array( 'FV_Install', 'activate' ) );
@@ -57,6 +58,7 @@ add_action( 'plugins_loaded', function () {
 	FV_Frontend::init();
 	FV_Attachments::init();
 	FV_Committee_Page::init();
+	FV_Account::init();
 	add_action( 'template_redirect', array( 'FV_Ics', 'maybe_serve' ), 0 );
 	add_action( 'admin_init', array( 'FV_Admin', 'keep_out_of_backend' ), 0 );
 	add_action( 'wp_login', array( 'FV_Committees', 'record_login' ), 10, 2 );
