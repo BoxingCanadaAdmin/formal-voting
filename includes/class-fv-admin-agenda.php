@@ -95,10 +95,12 @@ class FV_Admin_Agenda {
 					esc_html( FV_Items::type_label( $c ) ),
 					esc_html( self::motion_summary( $c ) . ( 'draft' !== $c->status ? ' · ' . self::vote_word( $c ) : '' ) )
 				);
+				if ( FV_Items::is_votable( $c ) ) {
+					echo '<div class="fv-child-vote">' . self::vote_cell( $c, $m ) . '</div>'; // phpcs:ignore -- escaped inside.
+				}
 			}
 			echo '</td><td>' . esc_html( self::motion_summary( $b ) ) . '</td>';
-			$no_vote_taken = 'draft' === $b->status && ( FV_Items::is_disposed( $b ) || in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) );
-			echo '<td>' . ( FV_Items::is_votable( $b ) && $no_vote_taken ? '<span class="description">' . esc_html( 'acclaimed' === $b->motion_state ? __( 'Acclaimed', 'formal-voting' ) : ( 'unfilled' === $b->motion_state ? __( 'Unfilled', 'formal-voting' ) : __( 'No vote taken', 'formal-voting' ) ) ) . '</span>' : ( FV_Items::is_votable( $b ) ? FV_Admin::status_badge( $b->status ) . ( 'draft' !== $b->status ? ' <span class="description">' . (int) FV_Voting::participation_count( $b->id ) . ' / ' . (int) FV_Weights::eligible_units( $b, $m ) . '</span>' : '' ) : '<span class="description">' . esc_html__( 'No vote', 'formal-voting' ) . '</span>' ) ) . '</td>'; // phpcs:ignore
+			echo '<td class="fv-vote-cell">' . self::vote_cell( $b, $m ) . '</td>'; // phpcs:ignore -- escaped inside.
 			echo '<td class="fv-actions">';
 			printf( '<a class="button button-primary" href="%s">%s</a> ', esc_url( self::item_url( $b->id ) ), esc_html__( 'Manage', 'formal-voting' ) );
 			if ( ! $pinned ) {
@@ -115,6 +117,56 @@ class FV_Admin_Agenda {
 		if ( $count > 1 ) {
 			FV_Admin::sort_script( $m->id );
 		}
+		// While a vote is open, refresh the counts as votes come in.
+		if ( FV_DB::ballots( $m->id, 'open' ) ) {
+			echo FV_Frontend::poll_script( $m->id, FV_Results::signature( $m, null, true ), true ); // phpcs:ignore
+		}
+	}
+
+	/**
+	 * The meeting screen's Vote column: status, the count so far (for / against / abstain, or each choice),
+	 * how many have voted and how many are still to vote, and the Open / Close / Finalize buttons.
+	 */
+	public static function vote_cell( $b, $m ) {
+		if ( ! FV_Items::is_votable( $b ) ) {
+			return '<span class="description">' . esc_html__( 'No vote', 'formal-voting' ) . '</span>';
+		}
+		if ( 'draft' === $b->status && ( FV_Items::is_disposed( $b ) || in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) ) {
+			return '<span class="description">' . esc_html( 'acclaimed' === $b->motion_state ? __( 'Acclaimed', 'formal-voting' ) : ( 'unfilled' === $b->motion_state ? __( 'Unfilled', 'formal-voting' ) : __( 'No vote taken', 'formal-voting' ) ) ) . '</span>';
+		}
+		$out = FV_Admin::status_badge( $b->status );
+		if ( 'draft' !== $b->status ) {
+			$a     = FV_Results::analyse( $b, $m );
+			$fmt   = function ( $v ) {
+				return esc_html( floor( $v ) == $v ? number_format_i18n( $v ) : number_format_i18n( $v, 2 ) );
+			};
+			$rows  = array();
+			if ( FV_Items::is_motion_vote( $b ) ) {
+				$rows[] = '<span class="fv-vc fv-vc-for">' . esc_html__( 'For', 'formal-voting' ) . ' <strong>' . $fmt( $a['for'] ) . '</strong></span>';
+				$rows[] = '<span class="fv-vc fv-vc-against">' . esc_html__( 'Against', 'formal-voting' ) . ' <strong>' . $fmt( $a['against'] ) . '</strong></span>';
+				$rows[] = '<span class="fv-vc">' . esc_html__( 'Abstain', 'formal-voting' ) . ' <strong>' . $fmt( $a['abstain'] ) . '</strong></span>';
+			} else {
+				foreach ( $a['tally']['options'] as $i => $o ) {
+					$rows[] = '<span class="fv-vc">' . esc_html( $o['label'] ) . ' <strong>' . $fmt( $a['weighted'] ? $o['weight'] : $o['count'] ) . '</strong></span>';
+				}
+				if ( $a['abstain'] > 0 ) {
+					$rows[] = '<span class="fv-vc">' . esc_html__( 'Abstain', 'formal-voting' ) . ' <strong>' . $fmt( $a['abstain'] ) . '</strong></span>';
+				}
+			}
+			$cast   = (int) FV_Voting::participation_count( $b->id );
+			$units  = (int) $a['units'];
+			$left   = max( 0, $units - $cast );
+			$out   .= '<div class="fv-vote-counts">' . implode( ' ', $rows ) . '</div>';
+			/* translators: 1: number who have voted, 2: number eligible, 3: number still to vote */
+			$out   .= '<div class="fv-vote-turnout">' . esc_html( sprintf( __( 'Voted %1$d of %2$d · Outstanding %3$d', 'formal-voting' ), $cast, $units, $left ) ) . '</div>';
+			if ( $a['weighted'] ) {
+				$out .= '<div class="description">' . esc_html__( 'Weighted votes', 'formal-voting' ) . '</div>';
+			}
+		}
+		ob_start();
+		FV_Admin::ballot_buttons( $b, 'meeting' );
+		$btns = trim( ob_get_clean() );
+		return $out . ( $btns ? '<div class="fv-vote-btns">' . $btns . '</div>' : '' );
 	}
 
 	public static function type_summary( $b ) {

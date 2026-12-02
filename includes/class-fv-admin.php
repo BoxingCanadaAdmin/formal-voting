@@ -866,8 +866,9 @@ class FV_Admin {
 		if ( ! $b ) {
 			self::back( array(), __( 'Item not found.', 'formal-voting' ), 'error' );
 		}
-		$to_item = 'item' === ( $_POST['back'] ?? '' );
-		$back    = $to_item ? array( 'view' => 'item', 'id' => $b->id ) : array( 'view' => 'meeting', 'id' => $b->meeting_id );
+		$to_item = in_array( $_POST['back'] ?? '', array( 'item', 'meeting' ), true );
+		$to_meet = 'meeting' === ( $_POST['back'] ?? '' );
+		$back    = $to_meet ? array( 'view' => 'meeting', 'id' => $b->meeting_id ) : ( $to_item ? array( 'view' => 'item', 'id' => $b->id ) : array( 'view' => 'meeting', 'id' => $b->meeting_id ) );
 		$do      = sanitize_key( $_POST['do'] ?? '' );
 		switch ( $do ) {
 			case 'open':
