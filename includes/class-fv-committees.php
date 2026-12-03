@@ -256,7 +256,7 @@ class FV_Committees {
 			}
 		}
 		foreach ( $rows as $r ) {
-			if ( 'member' === $r->kind && ! in_array( (int) $r->id, $keep, true ) ) {
+			if ( 'member' === $r->kind && ! in_array( (int) $r->id, $keep, true ) && FV_Preview::TEST_EMAIL !== $r->email ) {
 				$voted = $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . FV_DB::t( 'participation' ) . ' WHERE voter_id = %d LIMIT 1', $r->id ) );
 				if ( ! $voted ) {
 					FV_Auth::revoke_voter( $r->id );

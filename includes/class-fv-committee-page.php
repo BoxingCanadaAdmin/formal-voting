@@ -312,6 +312,9 @@ class FV_Committee_Page {
 			if ( 'scheduled' !== $m->status || FV_DB::ballots( $m->id, 'open' ) ) {
 				echo '<p class="fv-meta fv-eligibility">' . esc_html( self::eligibility_text( $voter, $m ) ) . '</p>';
 			}
+		} elseif ( FV_Preview::is_test_voter( $voter ) ) {
+			FV_Preview::test_banner();
+			echo '<p class="fv-meta fv-eligibility">' . esc_html( self::eligibility_text( $voter, $m ) ) . '</p>';
 		} elseif ( $voter ) {
 			FV_Committees::auto_present( $m, $voter );
 			$voter = FV_DB::voter( $voter->id );

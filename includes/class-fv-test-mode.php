@@ -205,11 +205,15 @@ class FV_Test_Mode {
 		if ( ! self::is_on( $m ) ) {
 			return new WP_Error( 'fv_off', __( 'This meeting is not in test mode.', 'formal-voting' ) );
 		}
+		if ( ! $reset && ! FV_Preview::remove_test_voter( $m->id, true ) ) {
+			return new WP_Error( 'fv_testvoter', __( 'The test voter has voted in this meeting, so what happened cannot be kept as the real record. Use "Reset and end test mode", or cancel the test voter\'s votes first.', 'formal-voting' ) );
+		}
 		if ( $reset ) {
 			$r = self::reset( $m );
 			if ( is_wp_error( $r ) ) {
 				return $r;
 			}
+			FV_Preview::remove_test_voter( $m->id, false );
 		} else {
 			// Keeping the results: documents removed during the test can now really go.
 			$snap = json_decode( (string) $m->test_snapshot, true );
@@ -239,6 +243,9 @@ class FV_Test_Mode {
 		echo esc_html( sprintf( __( 'snapshot taken %s. Everything done in this meeting since then — votes, outcomes, amendments and items added, edits to the agenda, notes, contributions to the minutes, attendance and guests — can be erased.', 'formal-voting' ), FV_DB::local( $m->test_started_at ) ) ) . '</p><p>';
 		FV_Admin::form_open( 'test_reset', array( 'meeting_id' => $m->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Reset the meeting to the snapshot? Every vote, outcome, note and change made since test mode was turned on will be permanently erased. Test mode stays on.', 'formal-voting' ) ) . '\');"' );
 		echo '<button class="button button-primary">' . esc_html__( 'Reset meeting to before the test', 'formal-voting' ) . '</button></form> ';
+		if ( '' !== ( $tv = FV_Preview::test_url( $m ) ) ) {
+			printf( '<a class="button fv-testvoter-btn" href="%s" target="_blank" rel="noopener" title="%s">&#128499; %s</a> ', esc_url( $tv ), esc_attr__( 'Opens the meeting page in a new tab as a test voting member who is present. Votes, movers and notes made there really count in the test, and Reset erases them.', 'formal-voting' ), esc_html__( 'Vote as the test voter', 'formal-voting' ) );
+		}
 		FV_Admin::form_open( 'test_off', array( 'meeting_id' => $m->id, 'reset' => 1 ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Reset the meeting to the snapshot AND turn test mode off? The meeting will be ready to run for real, as if the test never happened.', 'formal-voting' ) ) . '\');"' );
 		echo '<button class="button">' . esc_html__( 'Reset and end test mode', 'formal-voting' ) . '</button></form> ';
 		FV_Admin::form_open( 'test_off', array( 'meeting_id' => $m->id, 'reset' => 0 ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'End test mode and KEEP everything that happened as the real record of the meeting? It can no longer be reset.', 'formal-voting' ) ) . '\');"' );

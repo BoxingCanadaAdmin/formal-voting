@@ -151,6 +151,9 @@ class FV_Frontend {
 		if ( ! $detail && FV_Preview::active( $meeting_id ) ) {
 			$url = add_query_arg( 'fv_preview', 1, $url );
 		}
+		if ( ! $detail && FV_Preview::test_active( $meeting_id ) ) {
+			$url = add_query_arg( 'fv_test', 1, $url );
+		}
 		ob_start();
 		?>
 		<script>
@@ -222,6 +225,10 @@ class FV_Frontend {
 		// A member preview is look-only.
 		if ( FV_Preview::active( $meeting_id ) ) {
 			self::redirect( add_query_arg( 'fv_preview', 1, $url ), 'preview' );
+		}
+		// Acting as the test voter: stay in that view after each action.
+		if ( FV_Preview::test_active( $meeting_id ) ) {
+			$url = add_query_arg( 'fv_test', 1, $url );
 		}
 		if ( ! isset( $_POST['_fv_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_fv_nonce'] ) ), 'fv_' . $action . '_' . $meeting_id ) ) {
 			self::redirect( $url, 'expired' );

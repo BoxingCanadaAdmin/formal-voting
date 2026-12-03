@@ -37,6 +37,76 @@ class FV_Preview {
 		);
 	}
 
+	/* ------------------------------------------------------------------ test voter */
+
+	const TEST_EMAIL = 'test-voter@fv-test.invalid';
+
+	/** Acting as the test voter (?fv_test=1) in a meeting that is in test mode, by someone who manages it. */
+	public static function test_active( $meeting_id ) {
+		if ( empty( $_GET['fv_test'] ) || ! is_user_logged_in() ) { // phpcs:ignore
+			return false;
+		}
+		$m = FV_DB::meeting( (int) $meeting_id );
+		return $m && $m->committee_id && FV_Test_Mode::is_on( $m ) && FV_Perm::can_edit( (int) $m->committee_id );
+	}
+
+	/** The meeting's test voter: a real voting member row, present, that exists only while test mode is on. */
+	public static function test_voter( $meeting_id ) {
+		global $wpdb;
+		$t   = FV_DB::t( 'voters' );
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t} WHERE meeting_id = %d AND email = %s", $meeting_id, self::TEST_EMAIL ) ); // phpcs:ignore
+		if ( ! $row ) {
+			$wpdb->insert( $t, array(
+				'meeting_id' => (int) $meeting_id,
+				'email'      => self::TEST_EMAIL,
+				'name'       => FV_I18n::t( 'tv_name' ),
+				'province'   => '',
+				'kind'       => 'member',
+				'role'       => 'member',
+				'present'    => 1,
+				'present_at' => current_time( 'mysql' ),
+			) );
+			$row = FV_DB::voter( (int) $wpdb->insert_id );
+		} elseif ( ! (int) $row->present ) {
+			$wpdb->update( $t, array( 'present' => 1, 'present_at' => current_time( 'mysql' ) ), array( 'id' => $row->id ) );
+			$row = FV_DB::voter( (int) $row->id );
+		}
+		return $row;
+	}
+
+	public static function is_test_voter( $voter ) {
+		return $voter && self::TEST_EMAIL === $voter->email;
+	}
+
+	/** Remove the test voter when test mode ends. Refuses (returns false) if it voted and the results are being kept. */
+	public static function remove_test_voter( $meeting_id, $keeping ) {
+		global $wpdb;
+		$t   = FV_DB::t( 'voters' );
+		$vid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t} WHERE meeting_id = %d AND email = %s", $meeting_id, self::TEST_EMAIL ) ); // phpcs:ignore
+		if ( ! $vid ) {
+			return true;
+		}
+		$voted = $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . FV_DB::t( 'participation' ) . ' WHERE voter_id = %d LIMIT 1', $vid ) );
+		if ( $voted && $keeping ) {
+			return false;
+		}
+		FV_Auth::revoke_voter( $vid );
+		$wpdb->delete( $t, array( 'id' => $vid ) );
+		return true;
+	}
+
+	/** Link that opens the meeting page as the test voter, or ''. */
+	public static function test_url( $m ) {
+		$u = self::url( $m );
+		return '' === $u ? '' : str_replace( 'fv_preview=1', 'fv_test=1', $u );
+	}
+
+	/** Banner on the meeting page while acting as the test voter. */
+	public static function test_banner() {
+		$close = remove_query_arg( array( 'fv_test', 'fv_msg' ) );
+		echo '<div class="fv-preview-banner fv-testvoter-banner" role="note"><strong>' . esc_html( FV_I18n::t( 'tv_title' ) ) . '</strong> ' . esc_html( FV_I18n::t( 'tv_text' ) ) . ' <a href="' . esc_url( $close ) . '">' . esc_html( FV_I18n::t( 'tv_close' ) ) . '</a></div>';
+	}
+
 	public static function is_preview_voter( $voter ) {
 		return $voter && ! empty( $voter->fv_preview );
 	}
