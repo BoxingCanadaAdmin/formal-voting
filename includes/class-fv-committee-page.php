@@ -37,6 +37,7 @@ class FV_Committee_Page {
 		wp_enqueue_script( 'jquery-ui-sortable' );
 		FV_Translate::enqueue();
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
+		FV_Cards::enqueue();
 	}
 
 	public static function handle() {

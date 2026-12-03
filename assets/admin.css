@@ -185,3 +185,6 @@
 .fv-vote-btns{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}
 .fv-vote-btns .button{margin:0}
 .fv-child-vote{margin:4px 0 8px 22px}
+.fv-card-log{margin:6px 0 14px;padding-left:18px;max-height:200px;overflow:auto}
+.fv-card-log li{margin:2px 0}
+.fv-card-note{display:inline-block;margin-left:6px}

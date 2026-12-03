@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.30.0
+Stable tag: 4.31.0
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.
@@ -24,6 +24,12 @@ progress are marked present automatically.
 Approval of minutes: add an "Approval of minutes" item to a later meeting. When it carries (by
 vote, or by unanimous consent recorded by the chair) the earlier meeting's minutes are frozen as
 PDFs in English and French and published on the committee page.
+
+Membership cards: chairs and secretaries can scan a Boxing Canada membership card (Boxing
+Canada Portal 0.5 or later) to fill in a new member's name, email and Branch, and to check people
+in at a meeting ("Check in by membership card" marks them present and keeps scanning, one person
+after another). Works with no setting when the portal plugin is on the same website; otherwise
+enter the portal address and a connected-app key under Boxing Canada Committees › Membership cards.
 
 Upgrading: meetings created before committees were introduced are placed in a closed committee
 called "Members' Meetings", with their voters as its members.

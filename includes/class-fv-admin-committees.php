@@ -42,6 +42,7 @@ class FV_Admin_Committees {
 		if ( FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
+			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'cards' ) ) ) . '">' . esc_html__( 'Membership cards', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'translation' ) ) ) . '">' . esc_html( FV_Translate::enabled() ? __( 'Translation settings', 'formal-voting' ) : __( 'Set up automatic translation', 'formal-voting' ) ) . '</a>';
 		}
 		echo '<hr class="wp-header-end">';
@@ -182,7 +183,9 @@ class FV_Admin_Committees {
 		echo '<h3>' . esc_html__( 'Add a member', 'formal-voting' ) . '</h3>';
 		FV_Admin::form_open( 'save_member', array( 'committee_id' => $c->id, 'member_id' => 0 ) );
 		echo '<p><input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input type="email" name="email" required placeholder="email"> <input name="province" size="4" placeholder="' . esc_attr__( 'Branch', 'formal-voting' ) . '"> ' . self::role_select( 'member' ) . ' '; // phpcs:ignore
-		echo '<button class="button button-primary">' . esc_html__( 'Add', 'formal-voting' ) . '</button></p></form>';
+		echo '<button class="button button-primary">' . esc_html__( 'Add', 'formal-voting' ) . '</button></p>';
+		echo FV_Cards::available() ? '<p>' . FV_Cards::fill_button( $c->id ) . '</p>' : ''; // phpcs:ignore -- escaped in fill_button().
+		echo '</form>';
 		echo '</div><div><h3>' . esc_html__( 'Import members (CSV)', 'formal-voting' ) . '</h3>';
 		FV_Admin::form_open( 'import_members', array( 'committee_id' => $c->id ), 'enctype="multipart/form-data"' );
 		echo '<p class="description">' . esc_html__( 'Columns: email, name, Branch code, role (chair, secretary, member or nonvoting). Existing members are updated.', 'formal-voting' ) . '</p>';
@@ -312,7 +315,9 @@ class FV_Admin_Committees {
 		}
 		echo ' ';
 		FV_Ics::admin_controls( $m );
+		echo ' ' . FV_Cards::checkin_button( $m ); // phpcs:ignore -- escaped in checkin_button().
 		echo '</p>';
+		echo FV_Cards::checkin_log(); // phpcs:ignore
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Present', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Last link sent', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $voters as $v ) {
 			echo '<tr><td>';

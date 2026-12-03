@@ -143,6 +143,9 @@ class FV_Admin {
 			if ( isset( $_GET['view'] ) && 'meeting' === $_GET['view'] ) {
 				wp_enqueue_script( 'jquery-ui-sortable' );
 			}
+			if ( isset( $_GET['view'] ) && in_array( $_GET['view'], array( 'meeting', 'committee' ), true ) ) {
+				FV_Cards::enqueue();
+			}
 		}
 	}
 
@@ -316,6 +319,9 @@ class FV_Admin {
 				break;
 			case 'calendar':
 				FV_Calendar::view_settings();
+				break;
+			case 'cards':
+				FV_Cards::view_settings();
 				break;
 			default:
 				FV_Admin_Committees::view_list();
