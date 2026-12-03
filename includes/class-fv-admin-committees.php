@@ -277,6 +277,7 @@ class FV_Admin_Committees {
 				printf( '<a class="button fv-preview-btn" href="%s" target="_blank" rel="noopener" title="%s">&#128065; %s</a> ', esc_url( $pv ), esc_attr__( 'Opens a new tab showing this meeting as a voting member who is present sees it. Nothing can be clicked there.', 'formal-voting' ), esc_html__( 'View as a voting member', 'formal-voting' ) );
 			}
 		}
+		// Right after "View as a voting member".
 		if ( ! FV_Test_Mode::is_on( $m ) ) {
 			FV_Test_Mode::admin_meeting_box( $m );
 		}
