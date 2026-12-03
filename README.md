@@ -28,6 +28,18 @@ Put `[bc_committee id="3"]` (or `slug="audit-committee"`) on the committee's pag
 - **Guests** receive a private link to one meeting: they can see its agenda and documents but cannot vote.
 - For open committees, **Email agenda link** sends the public agenda link to everyone on a meeting's list.
 
+## Membership cards
+
+Chairs and secretaries can scan **Boxing Canada membership cards** (from the Boxing Canada Portal, version 0.5 or later).
+
+- **Add a member:** **Scan membership card** fills in the name, email and Branch. The membership status is shown: current, expired or pending.
+- **Attendance:** **Check in by membership card** marks each person present and keeps the camera open for the next person. People who aren't on the meeting's list are reported, so they can be added as guests.
+- **Without a camera:** paste the card link, or use a USB QR scanner.
+
+**Setting up:**
+- If the portal plugin is on the same website, nothing is needed.
+- Otherwise, in the portal go to **Tools › Boxing Canada Portal › Membership cards › Connected apps**. Create a key with the identity and contact details. Then enter the portal address and the key under **Boxing Canada Committees › Membership cards**.
+
 ## Voting
 
 Only voting members can vote; when a meeting requires presence (the default), only those marked present. Members who sign in while the meeting is in progress are marked present automatically; the secretary can mark attendance by hand. Votes can be equal (one per member) or weighted by Member class (Branch block votes).
