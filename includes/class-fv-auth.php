@@ -87,6 +87,105 @@ class FV_Auth {
 		return true;
 	}
 
+	/* ------------------------------------------------------------------ one link per meeting + emailed code */
+
+	const CODE_TTL = 900; // 15 minutes.
+
+	private static function code_hash( $meeting_id, $email, $code ) {
+		return hash( 'sha256', 'fv-code|' . (int) $meeting_id . '|' . strtolower( $email ) . '|' . $code . '|' . wp_salt( 'auth' ) );
+	}
+
+	/** Cookie holding the email between the two steps (never put in the address bar). */
+	public static function join_cookie( $meeting_id ) {
+		return 'fv_join_' . (int) $meeting_id;
+	}
+
+	/**
+	 * Step 1 of joining from the meeting's shared link: email a 6-digit code to the address if it is on the
+	 * meeting's list (members, non-voting members, guests). Behaves the same whether or not it is, so the
+	 * form can't be used to find out who is on the list.
+	 */
+	public static function request_code( $meeting, $email ) {
+		global $wpdb;
+		$email = strtolower( sanitize_email( $email ) );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'fv_email', 'email' );
+		}
+		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$k_mail = 'fv_rl_e_' . md5( $meeting->id . '|' . $email );
+		$k_ip   = 'fv_rl_i_' . md5( $ip );
+		if ( (int) get_transient( $k_mail ) >= 3 || (int) get_transient( $k_ip ) >= 20 ) {
+			return new WP_Error( 'fv_rate', 'rate' );
+		}
+		set_transient( $k_mail, (int) get_transient( $k_mail ) + 1, 15 * MINUTE_IN_SECONDS );
+		set_transient( $k_ip, (int) get_transient( $k_ip ) + 1, 15 * MINUTE_IN_SECONDS );
+		self::set_cookie( self::join_cookie( $meeting->id ), $email, time() + self::CODE_TTL );
+
+		FV_Committees::sync_roster( $meeting );
+		$voter = FV_DB::voter_by_email( $meeting->id, $email );
+		if ( ! $voter ) {
+			return true;
+		}
+		$code = str_pad( (string) random_int( 0, 999999 ), 6, '0', STR_PAD_LEFT );
+		// One live code per person: a new request replaces the previous one.
+		$wpdb->delete( FV_DB::t( 'auth' ), array( 'voter_id' => $voter->id, 'kind' => 'code' ) );
+		$wpdb->insert( FV_DB::t( 'auth' ), array(
+			'token_hash' => self::code_hash( $meeting->id, $email, $code ),
+			'voter_id'   => $voter->id,
+			'kind'       => 'code',
+			'expires_at' => gmdate( 'Y-m-d H:i:s', time() + self::CODE_TTL ),
+			'created_at' => FV_DB::now(),
+		) );
+		delete_transient( 'fv_code_try_' . md5( $meeting->id . '|' . $email ) );
+		$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$first = FV_I18n::lang();
+		$order = 'fr' === $first ? array( 'fr', 'en' ) : array( 'en', 'fr' );
+		$body  = '';
+		foreach ( $order as $k => $l ) {
+			$body .= ( $k ? "\n----------------------------------------\n\n" : '' )
+				. ( $voter->name ? FV_I18n::in( $l, 'mail_hello', $voter->name ) : FV_I18n::in( $l, 'mail_hello0' ) ) . "\n\n"
+				. FV_I18n::in( $l, 'code_mail_use', FV_I18n::meeting_title( $meeting, $l ) ) . "\n\n"
+				. '    ' . substr( $code, 0, 3 ) . ' ' . substr( $code, 3 ) . "\n\n"
+				. FV_I18n::in( $l, 'code_mail_expires' ) . "\n\n"
+				. FV_I18n::in( $l, 'mail_ignore' ) . "\n";
+		}
+		wp_mail( $voter->email, sprintf( '[%s] %s %s / %s', $site, $code, FV_I18n::in( $order[0], 'code_mail_subject' ), FV_I18n::in( $order[1], 'code_mail_subject' ) ), $body );
+		return true;
+	}
+
+	/** Step 2: the code. On success the person is signed in to the meeting (4-hour session). */
+	public static function verify_code( $meeting, $email, $code ) {
+		global $wpdb;
+		$email = strtolower( sanitize_email( $email ) );
+		$code  = preg_replace( '/\D/', '', (string) $code );
+		$k_try = 'fv_code_try_' . md5( $meeting->id . '|' . $email );
+		$tries = (int) get_transient( $k_try );
+		if ( $tries >= 5 ) {
+			return new WP_Error( 'fv_rate', 'rate' );
+		}
+		set_transient( $k_try, $tries + 1, 15 * MINUTE_IN_SECONDS );
+		$voter = is_email( $email ) && 6 === strlen( $code ) ? FV_DB::voter_by_email( $meeting->id, $email ) : null;
+		$row   = $voter ? $wpdb->get_row( $wpdb->prepare(
+			'SELECT * FROM ' . FV_DB::t( 'auth' ) . ' WHERE token_hash = %s AND kind = %s AND voter_id = %d AND expires_at > %s',
+			self::code_hash( $meeting->id, $email, $code ),
+			'code',
+			$voter->id,
+			FV_DB::now()
+		) ) : null;
+		if ( ! $row ) {
+			return new WP_Error( 'fv_code', 'code' );
+		}
+		$wpdb->delete( FV_DB::t( 'auth' ), array( 'id' => $row->id ) ); // One use.
+		delete_transient( $k_try );
+		$session = self::store( $voter->id, 'session', self::SESSION_TTL );
+		if ( ! empty( $voter->member_id ) ) {
+			FV_Committees::record_link_signin( (int) $voter->member_id );
+		}
+		self::set_cookie( self::cookie_name( $meeting->id ), $session, time() + self::SESSION_TTL );
+		self::set_cookie( self::join_cookie( $meeting->id ), '', time() - 3600 );
+		return $voter;
+	}
+
 	public static function send_link( $voter, $meeting, $return_url, $ttl, $is_invite ) {
 		$token = self::store( $voter->id, 'link', $ttl );
 		$url   = add_query_arg( array( 'fv_token' => $token, 'fv_m' => $meeting->id ), $return_url );

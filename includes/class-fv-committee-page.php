@@ -66,6 +66,24 @@ class FV_Committee_Page {
 		if ( ! isset( $_POST['_fv_cnonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_fv_cnonce'] ) ), 'fv_c' . $action . '_' . $c->id ) ) {
 			self::back( 'expired' );
 		}
+		if ( in_array( $action, array( 'join_request', 'join_verify', 'join_restart' ), true ) ) {
+			$m = FV_DB::meeting( absint( $_POST['fv_meeting'] ?? 0 ) );
+			if ( ! $m || (int) $m->committee_id !== (int) $c->id ) {
+				self::back( 'expired' );
+			}
+			$args = array( 'fv_meeting' => $m->id );
+			if ( 'join_restart' === $action ) {
+				setcookie( FV_Auth::join_cookie( $m->id ), '', time() - 3600, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+				self::back( 'join_restart', $args );
+			}
+			if ( 'join_request' === $action ) {
+				$r = FV_Auth::request_code( $m, wp_unslash( $_POST['fv_email'] ?? '' ) );
+				self::back( is_wp_error( $r ) ? ( 'fv_rate' === $r->get_error_code() ? 'rate' : 'bademail' ) : 'code_sent', $args );
+			}
+			$email = isset( $_COOKIE[ FV_Auth::join_cookie( $m->id ) ] ) ? sanitize_email( wp_unslash( $_COOKIE[ FV_Auth::join_cookie( $m->id ) ] ) ) : '';
+			$r     = FV_Auth::verify_code( $m, $email, wp_unslash( $_POST['fv_code'] ?? '' ) );
+			self::back( is_wp_error( $r ) ? ( 'fv_rate' === $r->get_error_code() ? 'code_rate' : 'code_bad' ) : 'verified', $args );
+		}
 		if ( 'request' === $action ) {
 			$r = FV_Auth::request_committee_link( $c, sanitize_email( wp_unslash( $_POST['fv_email'] ?? '' ) ), self::page_url() );
 			self::back( is_wp_error( $r ) ? ( 'fv_rate' === $r->get_error_code() ? 'rate' : 'bademail' ) : 'csent' );
@@ -127,7 +145,7 @@ class FV_Committee_Page {
 		echo '<div class="fv-top"><span class="fv-access fv-access-' . esc_attr( $c->visibility ) . '">' . esc_html( FV_I18n::t( 'open' === $c->visibility ? 'c_open' : 'c_closed' ) ) . '</span>' . self::lang_toggle() . '</div>'; // phpcs:ignore
 		$msg = isset( $_GET['fv_msg'] ) ? sanitize_key( $_GET['fv_msg'] ) : '';
 		if ( $msg ) {
-			$type = in_array( $msg, array( 'verified', 'voted', 'pwset' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout' ), true ) ? 'info' : 'error' );
+			$type = in_array( $msg, array( 'verified', 'voted', 'pwset' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout', 'code_sent', 'join_restart' ), true ) ? 'info' : 'error' );
 			$key = array( 'csent' => 'msg_csent', 'verified' => 'msg_cverified' )[ $msg ] ?? 'msg_' . $msg;
 			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $type ), esc_html( FV_I18n::t( $key ) ) );
 		}
@@ -292,12 +310,44 @@ class FV_Committee_Page {
 		}
 	}
 
+	/**
+	 * "Join this meeting": the box shown on a meeting's page (its one shared link) to anyone not yet signed in to it.
+	 * Step 1 asks for an email; step 2 for the 6-digit code emailed to it. Password holders can sign in instead.
+	 */
+	private static function join_box( $c, $m ) {
+		if ( 'adjourned' === $m->status || FV_Auth::current_voter( $m->id ) || FV_Perm::can_edit( $c->id ) ) {
+			return;
+		}
+		$email = isset( $_COOKIE[ FV_Auth::join_cookie( $m->id ) ] ) ? sanitize_email( wp_unslash( $_COOKIE[ FV_Auth::join_cookie( $m->id ) ] ) ) : '';
+		$hid   = '<input type="hidden" name="fv_committee" value="' . (int) $c->id . '"><input type="hidden" name="fv_meeting" value="' . (int) $m->id . '">';
+		echo '<div class="fv-card fv-join" id="fv-join"><h4>' . esc_html( FV_I18n::t( 'join_title' ) ) . '</h4>';
+		if ( $email ) {
+			echo '<p>' . esc_html( FV_I18n::t( 'join_code_help', $email ) ) . '</p>';
+			echo '<form method="post" class="fv-join-form">' . $hid . '<input type="hidden" name="fv_caction" value="join_verify">'; // phpcs:ignore -- built above.
+			wp_nonce_field( 'fv_cjoin_verify_' . $c->id, '_fv_cnonce' );
+			echo '<label for="fv_code">' . esc_html( FV_I18n::t( 'join_code_label' ) ) . '</label><input type="text" id="fv_code" name="fv_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required class="fv-code-input"><button class="fv-btn">' . esc_html( FV_I18n::t( 'join_enter' ) ) . '</button></form>';
+			echo '<form method="post" class="fv-inline-form fv-join-again">' . $hid . '<input type="hidden" name="fv_caction" value="join_restart">'; // phpcs:ignore
+			wp_nonce_field( 'fv_cjoin_restart_' . $c->id, '_fv_cnonce' );
+			echo '<button class="fv-link">' . esc_html( FV_I18n::t( 'join_other_email' ) ) . '</button></form>';
+		} else {
+			echo '<p>' . esc_html( FV_I18n::t( 'join_help' ) ) . '</p>';
+			echo '<form method="post" class="fv-join-form">' . $hid . '<input type="hidden" name="fv_caction" value="join_request">'; // phpcs:ignore
+			wp_nonce_field( 'fv_cjoin_request_' . $c->id, '_fv_cnonce' );
+			echo '<label for="fv_jemail">' . esc_html( FV_I18n::t( 'email_label' ) ) . '</label><input type="email" id="fv_jemail" name="fv_email" required autocomplete="email"><button class="fv-btn">' . esc_html( FV_I18n::t( 'join_send_code' ) ) . '</button></form>';
+		}
+		if ( ! is_user_logged_in() ) {
+			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'join_password' ) ) . ' <a href="' . esc_url( wp_login_url( add_query_arg( 'fv_meeting', (int) $m->id, self::page_url() ) ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
+		}
+		echo '</div>';
+	}
+
 	private static function render_meeting( $c, $m, $insider ) {
 		FV_Voting::apply_schedule( $m->id );
 		$m = FV_DB::meeting( $m->id );
 		echo '<p><a class="fv-link" href="' . esc_url( remove_query_arg( array( 'fv_meeting', 'fv_msg', 'fv_lang' ) ) ) . '#fv">&larr; ' . esc_html( FV_I18n::t( 'all_meetings' ) ) . '</a></p>';
 		$manage_btn = FV_Perm::can_edit( $c->id ) ? '<a class="fv-btn fv-btn-small fv-manage-meeting" href="' . esc_url( add_query_arg( array( 'fv_manage' => 1, 'view' => 'meeting', 'id' => $m->id ), self::page_url() ) ) . '">&#9881; ' . esc_html( FV_I18n::t( 'manage_meeting' ) ) . '</a>' : '';
 		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . $manage_btn . '</div>'; // phpcs:ignore
+		self::join_box( $c, $m );
 		echo '<p class="fv-meta">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . '</p>'; // phpcs:ignore -- escaped by FV_Text::links.
 		$links = self::minutes_links( $m );
 		if ( $links ) {

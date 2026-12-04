@@ -359,14 +359,21 @@ class FV_Admin_Committees {
 		$present = count( array_filter( $voters, function ( $v ) { return (int) $v->present; } ) );
 		echo '<h2 id="fv-attendance">' . esc_html__( 'Attendance', 'formal-voting' ) . ' <span class="count">(' . esc_html( sprintf( __( '%1$d of %2$d present', 'formal-voting' ), $present, count( $voters ) ) ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html( (int) $m->presence_required ? __( 'Only voting members marked present can vote. Guests and non-voting members never vote.', 'formal-voting' ) : __( 'All voting members can vote, present or not. Guests and non-voting members never vote.', 'formal-voting' ) ) . '</p>';
+		if ( $c && $c->page_id ) {
+			$mlink = FV_Committees::meeting_url( $m );
+			echo '<div class="fv-meeting-link"><strong>' . esc_html__( 'Meeting link — the same for everyone:', 'formal-voting' ) . '</strong> <input type="text" readonly class="regular-text code" id="fv-mlink" value="' . esc_attr( $mlink ) . '" onclick="this.select()"> <button type="button" class="button" onclick="var t=document.getElementById(\'fv-mlink\');t.select();if(navigator.clipboard){navigator.clipboard.writeText(t.value);}this.textContent=\'' . esc_js( __( 'Copied', 'formal-voting' ) ) . '\';">' . esc_html__( 'Copy', 'formal-voting' ) . '</button>';
+			echo '<p class="description">' . esc_html( 'open' === $c->visibility
+				? __( 'Anyone can read the agenda at this link. People on the list enter their email there and get a 6-digit code to sign in (to vote, move motions, add to the minutes). Put it in the Zoom invitation or an email.', 'formal-voting' )
+				: __( 'Safe to share with everyone on the list: it shows nothing until a person enters their email and the 6-digit code emailed to them (or signs in with their password). Anyone not on the list cannot get in. Put it in the Zoom invitation or an email.', 'formal-voting' ) ) . '</p></div>';
+		}
 		echo '<p class="fv-toolbar">';
 		FV_Admin::form_open( 'all_present', array( 'meeting_id' => $m->id, 'on' => 1 ), 'class="fv-inline"' );
 		echo '<button class="button">' . esc_html__( 'Mark all members present', 'formal-voting' ) . '</button></form> ';
 		FV_Admin::form_open( 'send_invites', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
 		echo '<input type="hidden" name="who" value="all"><button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list their private sign-in link for this meeting?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email sign-in links', 'formal-voting' ) . '</button></form> ';
-		if ( $c && 'open' === $c->visibility ) {
+		if ( $c && $c->page_id ) {
 			FV_Admin::form_open( 'email_agenda', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
-			echo '<button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list the public agenda link (no sign-in needed to read it)?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email agenda link', 'formal-voting' ) . '</button></form>';
+			echo '<button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list the meeting link (the same link for everyone, with how to get in)?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email the meeting link', 'formal-voting' ) . '</button></form>';
 		}
 		echo ' ';
 		FV_Ics::admin_controls( $m );
@@ -784,8 +791,8 @@ class FV_Admin_Committees {
 		FV_Admin::guard( 'email_agenda' );
 		$m = FV_DB::meeting( absint( $_POST['meeting_id'] ?? 0 ) );
 		$c = FV_Committees::for_meeting( $m );
-		if ( ! $m || ! $c || 'open' !== $c->visibility ) {
-			FV_Admin::back( array(), __( 'Only open committees have a public agenda link.', 'formal-voting' ), 'error' );
+		if ( ! $m || ! $c || ! $c->page_id ) {
+			FV_Admin::back( array(), __( 'This committee has no page on the website yet.', 'formal-voting' ), 'error' );
 		}
 		if ( ! (int) $m->agenda_published ) {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Publish the agenda first.', 'formal-voting' ), 'error' );
@@ -796,12 +803,18 @@ class FV_Admin_Committees {
 		$sent = 0;
 		foreach ( FV_DB::voters( $m->id ) as $v ) {
 			$body = FV_I18n::meeting_title( $m, 'en' ) . "\n" . FV_I18n::meeting_title( $m, 'fr' ) . "\n" . $when . ( $m->location ? "\n" . $m->location : '' ) . "\n\n"
-				. "Agenda / Ordre du jour:\n" . add_query_arg( 'fv_lang', 'en', $url ) . "\n" . add_query_arg( 'fv_lang', 'fr', $url ) . "\n";
-			if ( wp_mail( $v->email, sprintf( '[%s] %s — Agenda / Ordre du jour', $site, FV_I18n::meeting_title( $m, 'en' ) ), $body ) ) {
+				. "Meeting page (agenda, documents, votes):\n" . add_query_arg( 'fv_lang', 'en', $url ) . "\n"
+				. "To get in, open the link, enter this email address ({$v->email}) and type the 6-digit code we email you. Members with a password can sign in with it instead.\n\n"
+				. "Page de la réunion (ordre du jour, documents, votes) :\n" . add_query_arg( 'fv_lang', 'fr', $url ) . "\n"
+				. "Pour entrer, ouvrez le lien, saisissez cette adresse courriel ({$v->email}) et le code à 6 chiffres que nous vous enverrons. Les membres qui ont un mot de passe peuvent l’utiliser.\n";
+			if ( FV_Preview::TEST_EMAIL === $v->email ) {
+				continue;
+			}
+			if ( wp_mail( $v->email, sprintf( '[%s] %s — Meeting link / Lien de la réunion', $site, FV_I18n::meeting_title( $m, 'en' ) ), $body ) ) {
 				$sent++;
 			}
 		}
 		FV_DB::audit( 'agenda_emailed', (string) $sent, $m->id );
-		FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Agenda link emailed to %d people.', 'formal-voting' ), $sent ) );
+		FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Meeting link emailed to %d people.', 'formal-voting' ), $sent ) );
 	}
 }

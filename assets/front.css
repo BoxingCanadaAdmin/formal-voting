@@ -179,3 +179,11 @@
 .fv-meeting-head .fv-manage-meeting{margin-left:auto;color:#fff}
 .fv-preview-banner{background:#fcf0e3;border:1px solid #e6a23c;border-left:5px solid #d97706;border-radius:6px;padding:10px 14px;margin:0 0 14px;font-size:15px}
 .fv-previewing [disabled]{opacity:.5;cursor:not-allowed}
+.fv-join{border-left:5px solid #1d4f91}
+.fv-join h4{margin:0 0 6px;font-size:18px}
+.fv-join-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0}
+.fv-join-form label{flex-basis:100%;font-weight:600;font-size:14px}
+.fv-join-form input[type=email]{flex:1 1 240px;font-size:16px;padding:9px 10px}
+.fv-code-input{width:9em;font-size:22px!important;letter-spacing:.2em;text-align:center;padding:8px 10px}
+.fv-join-again{margin:0 0 6px}
+.fv-join-again .fv-link{text-align:left;padding:0}

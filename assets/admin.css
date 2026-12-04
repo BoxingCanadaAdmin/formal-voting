@@ -189,3 +189,4 @@
 .fv-card-log li{margin:2px 0}
 .fv-card-note{display:inline-block;margin-left:6px}
 .fv-email-export{margin:8px 0 12px}.fv-email-export>summary{cursor:pointer}
+.fv-meeting-link{background:#f0f6fc;border:1px solid #c5d9ed;border-radius:4px;padding:10px 12px;margin:8px 0 10px}.fv-meeting-link .description{margin:6px 0 0}

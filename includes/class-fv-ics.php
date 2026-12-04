@@ -96,7 +96,9 @@ class FV_Ics {
 		$title = trim( $m->title ) . ( $m->title_fr && trim( $m->title_fr ) !== trim( $m->title ) ? ' / ' . trim( $m->title_fr ) : '' );
 		$url   = FV_Committees::meeting_url( $m );
 		$desc  = ( $c ? $c->name . ( ! empty( $c->name_fr ) && $c->name_fr !== $c->name ? ' / ' . $c->name_fr : '' ) . "\n\n" : '' )
-			. "Meeting page and agenda / Page de la réunion et ordre du jour :\n" . $url;
+			. "Meeting page and agenda / Page de la réunion et ordre du jour :\n" . $url . "\n\n"
+			. "To get in: open the link, enter your email address and type the 6-digit code we email you.\n"
+			. "Pour entrer : ouvrez le lien, saisissez votre adresse courriel et le code à 6 chiffres que nous vous enverrons.";
 		list( $org_name, $org_email ) = self::organizer();
 		$lines = array(
 			'BEGIN:VCALENDAR',
