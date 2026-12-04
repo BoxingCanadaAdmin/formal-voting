@@ -190,3 +190,7 @@
 .fv-card-note{display:inline-block;margin-left:6px}
 .fv-email-export{margin:8px 0 12px}.fv-email-export>summary{cursor:pointer}
 .fv-meeting-link{background:#f0f6fc;border:1px solid #c5d9ed;border-radius:4px;padding:10px 12px;margin:8px 0 10px}.fv-meeting-link .description{margin:6px 0 0}
+.fv-members .fv-sort{background:none;border:0;padding:0;font:inherit;font-weight:600;color:#2271b1;cursor:pointer;text-align:left}
+.fv-members .fv-sort:hover{color:#135e96;text-decoration:underline}
+.fv-members th[aria-sort=ascending] .fv-sort,.fv-members th[aria-sort=descending] .fv-sort{color:#1d2327}
+.fv-sort-ind{font-size:10px}

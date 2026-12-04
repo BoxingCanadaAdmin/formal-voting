@@ -21,6 +21,47 @@ class FV_Admin_Committees {
 		return ! FV_Admin::$front && current_user_can( 'manage_options' );
 	}
 
+	/**
+	 * Click Name, Branch or Role to sort the members table (again to reverse); ties fall back to name.
+	 * The choice is remembered in this browser. (No "&&" in here: the website's text filter would mangle it.)
+	 */
+	private static function members_sort_script( $cid ) {
+		?>
+<script>
+(function(){
+	var t=document.getElementById('fv-members-<?php echo (int) $cid; ?>'); if(!t){return;}
+	var tb=t.tBodies[0], key='fv_msort_<?php echo (int) $cid; ?>';
+	function val(r,k){ return k==='role' ? ('0'+r.getAttribute('data-role')) : (r.getAttribute('data-'+k)||''); }
+	function apply(k,dir){
+		var rows=Array.prototype.slice.call(tb.rows);
+		rows.sort(function(a,b){
+			var x=val(a,k), y=val(b,k);
+			if(k==='branch'){ if(!x){ if(y){return 1;} } else if(!y){ return -1; } }
+			var c=x.localeCompare(y);
+			if(c===0){ c=val(a,'name').localeCompare(val(b,'name')); }
+			return dir*c;
+		});
+		rows.forEach(function(r){ tb.appendChild(r); });
+		t.querySelectorAll('th[aria-sort]').forEach(function(th){
+			var b=th.querySelector('.fv-sort'), on=(b.getAttribute('data-sort')===k);
+			th.setAttribute('aria-sort', on ? (dir>0?'ascending':'descending') : 'none');
+			th.querySelector('.fv-sort-ind').textContent = on ? (dir>0?' ▲':' ▼') : '';
+		});
+		try{ localStorage.setItem(key, k+':'+dir); }catch(e){}
+	}
+	t.querySelectorAll('.fv-sort').forEach(function(b){
+		b.addEventListener('click',function(){
+			var th=b.parentNode, k=b.getAttribute('data-sort');
+			apply(k, th.getAttribute('aria-sort')==='ascending' ? -1 : 1);
+		});
+	});
+	var saved=null; try{ saved=localStorage.getItem(key); }catch(e){}
+	if(saved){ var p=saved.split(':'); apply(p[0], parseInt(p[1],10)||1); }
+})();
+</script>
+		<?php
+	}
+
 	/** "Email list" box on the committee screen: copy-paste addresses and a CSV download. */
 	private static function email_export_box( $c, $members ) {
 		if ( ! self::can_export() || ! $members ) {
@@ -189,12 +230,16 @@ class FV_Admin_Committees {
 		echo '<h2>' . esc_html__( 'Members', 'formal-voting' ) . ' <span class="count">(' . count( $members ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html__( 'Chairs and secretaries can manage meetings and agenda items; they sign in with their email and a password (an account is created for them and they receive an email to set the password). Other members can sign in with a private email link, or be given a password account too.', 'formal-voting' ) . '</p>';
 		self::email_export_box( $c, $members );
-		echo '<table class="widefat striped fv-members"><thead><tr><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
+		$sort_th = function ( $key, $label ) {
+			return '<th aria-sort="none"><button type="button" class="fv-sort" data-sort="' . esc_attr( $key ) . '" title="' . esc_attr__( 'Sort by this column (click again to reverse)', 'formal-voting' ) . '">' . esc_html( $label ) . '<span class="fv-sort-ind" aria-hidden="true"></span></button></th>';
+		};
+		echo '<table class="widefat striped fv-members" id="fv-members-' . (int) $c->id . '"><thead><tr>' . $sort_th( 'name', __( 'Name', 'formal-voting' ) ) . '<th>' . esc_html__( 'Email', 'formal-voting' ) . '</th>' . $sort_th( 'branch', __( 'Branch', 'formal-voting' ) ) . $sort_th( 'role', __( 'Role', 'formal-voting' ) ) . '<th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		if ( ! $members ) {
 			echo '<tr><td colspan="6">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';
 		}
+		$role_rank = array( 'chair' => 1, 'secretary' => 2, 'member' => 3, 'nonvoting' => 4 );
 		foreach ( $members as $mem ) {
-			echo '<tr>';
+			echo '<tr data-name="' . esc_attr( strtolower( remove_accents( (string) $mem->name ) ) ) . '" data-branch="' . esc_attr( strtoupper( (string) $mem->province ) ) . '" data-role="' . (int) ( $role_rank[ $mem->role ] ?? 9 ) . '">';
 			FV_Admin::form_open( 'save_member', array( 'committee_id' => $c->id, 'member_id' => $mem->id ), 'id="fv-mem-' . (int) $mem->id . '"' );
 			echo '</form>';
 			$f = 'form="fv-mem-' . (int) $mem->id . '"';
@@ -233,6 +278,9 @@ class FV_Admin_Committees {
 			echo '<button class="button-link fv-danger">' . esc_html__( 'Remove', 'formal-voting' ) . '</button></form></td></tr>';
 		}
 		echo '</tbody></table>';
+		if ( count( $members ) > 1 ) {
+			self::members_sort_script( (int) $c->id );
+		}
 
 		echo '<div class="fv-cols"><div>';
 		echo '<h3>' . esc_html__( 'Add a member', 'formal-voting' ) . '</h3>';
