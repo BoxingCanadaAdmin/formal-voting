@@ -13,6 +13,60 @@ class FV_Admin_Committees {
 		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'delete_member', 'import_members', 'member_account', 'member_reset', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
+		add_action( 'admin_post_fv_export_emails', array( __CLASS__, 'do_export_emails' ) );
+	}
+
+	/** Site administrators, in the WordPress dashboard only (never on the website's committee pages). */
+	private static function can_export() {
+		return ! FV_Admin::$front && current_user_can( 'manage_options' );
+	}
+
+	/** "Email list" box on the committee screen: copy-paste addresses and a CSV download. */
+	private static function email_export_box( $c, $members ) {
+		if ( ! self::can_export() || ! $members ) {
+			return;
+		}
+		$list = array();
+		foreach ( $members as $mem ) {
+			if ( is_email( $mem->email ) ) {
+				$name   = trim( str_replace( array( '"', '<', '>', ',', ';' ), ' ', (string) $mem->name ) );
+				$list[] = $name ? '"' . $name . '" <' . $mem->email . '>' : $mem->email;
+			}
+		}
+		echo '<details class="fv-panel fv-email-export"><summary><strong>' . esc_html__( 'Email list', 'formal-voting' ) . '</strong> <span class="description">(' . esc_html__( 'administrators only', 'formal-voting' ) . ')</span></summary>';
+		echo '<p class="description">' . esc_html__( 'All members of this committee, ready to paste into the To or Bcc field of an email. Use Bcc to keep addresses private.', 'formal-voting' ) . '</p>';
+		echo '<textarea readonly rows="4" class="large-text code" id="fv-email-list" onclick="this.select()">' . esc_textarea( implode( '; ', $list ) ) . '</textarea>';
+		echo '<p><button type="button" class="button" onclick="var t=document.getElementById(\'fv-email-list\');t.select();if(navigator.clipboard){navigator.clipboard.writeText(t.value);}this.textContent=\'' . esc_js( __( 'Copied', 'formal-voting' ) ) . '\';">' . esc_html__( 'Copy addresses', 'formal-voting' ) . '</button> ';
+		echo '<a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_export_emails&committee_id=' . (int) $c->id ), 'fv_export_emails_' . (int) $c->id ) ) . '">' . esc_html__( 'Download CSV (name, email, role, branch)', 'formal-voting' ) . '</a></p></details>';
+	}
+
+	public static function do_export_emails() {
+		$cid = absint( $_GET['committee_id'] ?? 0 );
+		if ( ! current_user_can( 'manage_options' ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) ), 'fv_export_emails_' . $cid ) ) {
+			wp_die( esc_html__( 'Only site administrators can export the email list.', 'formal-voting' ), 403 );
+		}
+		$c = FV_Committees::get( $cid );
+		if ( ! $c ) {
+			wp_die( esc_html__( 'Committee not found.', 'formal-voting' ), 404 );
+		}
+		FV_DB::audit( 'members_exported', $c->name );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $c->name . ' - members ' . wp_date( 'Y-m-d' ) ) . '.csv"' );
+		$out = fopen( 'php://output', 'w' );
+		fwrite( $out, "\xEF\xBB\xBF" ); // Excel reads UTF-8 (accents) correctly with a BOM.
+		fputcsv( $out, array( 'Name', 'Email', 'Role', 'Branch' ) );
+		foreach ( FV_Committees::members( $cid ) as $mem ) {
+			$row = array( $mem->name, $mem->email, FV_Committees::role_label( $mem->role ), $mem->province );
+			// Keep spreadsheet formulas out of the file.
+			$row = array_map( function ( $v ) {
+				$v = (string) $v;
+				return preg_match( '/^[=+\-@\t\r]/', $v ) ? "'" . $v : $v;
+			}, $row );
+			fputcsv( $out, $row );
+		}
+		fclose( $out );
+		exit;
 	}
 
 	private static function curl( $id ) {
@@ -134,6 +188,7 @@ class FV_Admin_Committees {
 		/* ---------- Members ---------- */
 		echo '<h2>' . esc_html__( 'Members', 'formal-voting' ) . ' <span class="count">(' . count( $members ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html__( 'Chairs and secretaries can manage meetings and agenda items; they sign in with their email and a password (an account is created for them and they receive an email to set the password). Other members can sign in with a private email link, or be given a password account too.', 'formal-voting' ) . '</p>';
+		self::email_export_box( $c, $members );
 		echo '<table class="widefat striped fv-members"><thead><tr><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Email', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		if ( ! $members ) {
 			echo '<tr><td colspan="6">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';

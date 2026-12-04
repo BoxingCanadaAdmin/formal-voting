@@ -188,3 +188,4 @@
 .fv-card-log{margin:6px 0 14px;padding-left:18px;max-height:200px;overflow:auto}
 .fv-card-log li{margin:2px 0}
 .fv-card-note{display:inline-block;margin-left:6px}
+.fv-email-export{margin:8px 0 12px}.fv-email-export>summary{cursor:pointer}
