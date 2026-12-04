@@ -424,7 +424,7 @@ class FV_Frontend {
 		$current = (int) $meeting->current_item_id;
 		$attach  = FV_Attachments::for_meeting( $meeting->id );
 		$mn_ok   = FV_Perm::can_view_minutes( $meeting );
-		$mn_app  = $mn_ok ? FV_Minute_Notes::approved_by_item( $meeting->id ) : array();
+		$mn_app  = $mn_ok ? FV_Minute_Notes::live_by_item( $meeting->id ) : array();
 		$mn_mine = FV_Minute_Notes::mine( $meeting->id, $voter );
 		if ( $embedded || ! $voter ) {
 			echo '<div id="fv-pending" class="fv-notice fv-info" role="status" hidden>' . esc_html( FV_I18n::t( 'updates_wait' ) ) . '</div>';

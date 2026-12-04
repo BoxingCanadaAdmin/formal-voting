@@ -187,3 +187,7 @@
 .fv-code-input{width:9em;font-size:22px!important;letter-spacing:.2em;text-align:center;padding:8px 10px}
 .fv-join-again{margin:0 0 6px}
 .fv-join-again .fv-link{text-align:left;padding:0}
+.fv-contrib{border-left:3px solid #1d6b2f;padding-left:10px;margin:8px 0}
+.fv-contrib.is-pending{border-left-color:#d97706;background:#fffbeb;padding:6px 10px}
+.fv-contrib-meta{margin:2px 0 0;font-size:13px;color:#50575e}
+.fv-badge-review{background:#fde68a;color:#78350f}

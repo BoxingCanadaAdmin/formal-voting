@@ -40,6 +40,12 @@ class FV_Install {
 			if ( $from && $from < 11 ) {
 				FV_Specials::migrate();
 			}
+			if ( $from && $from < 17 ) {
+				// Tag earlier contributions with the contributor's branch / province.
+				global $wpdb;
+				$p = $wpdb->prefix . 'fv_';
+				$wpdb->query( "UPDATE {$p}minute_notes n JOIN {$p}voters v ON v.id = n.voter_id SET n.author_province = v.province WHERE n.author_province = '' AND v.province <> ''" ); // phpcs:ignore
+			}
 			if ( $from && $from < 16 ) {
 				FV_Account::link_all();
 			}
@@ -390,6 +396,7 @@ class FV_Install {
   voter_id bigint(20) unsigned NULL,
   author_name varchar(190) NOT NULL DEFAULT '',
   author_email varchar(190) NOT NULL DEFAULT '',
+  author_province varchar(20) NOT NULL DEFAULT '',
   lang varchar(5) NOT NULL DEFAULT 'en',
   body text NULL,
   body_fr text NULL,

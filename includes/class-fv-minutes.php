@@ -275,7 +275,7 @@ class FV_Minutes {
 			foreach ( $contrib[ (int) $b->id ] ?? array() as $n ) {
 				$t = self::plain( FV_Minute_Notes::text( $n, $lang ) );
 				if ( '' !== trim( $t ) ) {
-					$paras[] = $t;
+					$paras[] = $t . ( FV_Minute_Notes::tag( $n ) ? ' — ' . FV_Minute_Notes::tag( $n ) : '' );
 				}
 			}
 			if ( $paras ) {
@@ -289,7 +289,7 @@ class FV_Minutes {
 			}
 		}
 
-		$general = array_filter( array_map( function ( $n ) use ( $lang ) { return self::plain( FV_Minute_Notes::text( $n, $lang ) ); }, $contrib[0] ?? array() ) );
+		$general = array_filter( array_map( function ( $n ) use ( $lang ) { $t = self::plain( FV_Minute_Notes::text( $n, $lang ) ); return '' === trim( $t ) ? '' : $t . ( FV_Minute_Notes::tag( $n ) ? ' — ' . FV_Minute_Notes::tag( $n ) : '' ); }, $contrib[0] ?? array() ) );
 		if ( $general ) {
 			$pdf->space( 10 );
 			$pdf->font( true, 11 );

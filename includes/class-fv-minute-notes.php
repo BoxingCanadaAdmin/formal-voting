@@ -46,6 +46,27 @@ class FV_Minute_Notes {
 		return $out;
 	}
 
+	/** What the live meeting page shows: approved and awaiting-review contributions, by item id (0 = general). */
+	public static function live_by_item( $meeting_id ) {
+		$out = array();
+		foreach ( self::for_meeting( $meeting_id ) as $n ) {
+			if ( 'declined' !== $n->status ) {
+				$out[ (int) $n->ballot_id ][] = $n;
+			}
+		}
+		return $out;
+	}
+
+	/** "Name (ON)": who made a contribution. '' for the chair's or secretary's own notes. */
+	public static function tag( $n ) {
+		$name = trim( (string) $n->author_name );
+		if ( '' === $name ) {
+			return '';
+		}
+		$prov = trim( (string) ( $n->author_province ?? '' ) );
+		return $prov ? $name . ' (' . $prov . ')' : $name;
+	}
+
 	/** Contributions awaiting review per item id (0 = general). */
 	public static function pending_by_item( $meeting_id ) {
 		global $wpdb;
@@ -103,6 +124,7 @@ class FV_Minute_Notes {
 			'voter_id'     => $voter->id,
 			'author_name'  => (string) ( $voter->name ? $voter->name : $voter->email ),
 			'author_email' => (string) $voter->email,
+			'author_province' => strtoupper( (string) $voter->province ),
 			'lang'         => 'fr' === $lang ? 'fr' : 'en',
 			'body'         => 'fr' === $lang ? '' : $text,
 			'body_fr'      => 'fr' === $lang ? $text : '',
@@ -120,7 +142,7 @@ class FV_Minute_Notes {
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, ballot_id, status, updated_at, voter_id FROM ' . FV_DB::t( 'minute_notes' ) . ' WHERE meeting_id = %d ORDER BY id', $meeting->id ) ); // phpcs:ignore
 		$keep = array();
 		foreach ( (array) $rows as $r ) {
-			if ( $detail || 'approved' === $r->status || ( $voter && (int) $r->voter_id === (int) $voter->id ) ) {
+			if ( $detail || 'declined' !== $r->status || ( $voter && (int) $r->voter_id === (int) $voter->id ) ) {
 				$keep[] = $r->id . ':' . $r->ballot_id . ':' . $r->status . ':' . $r->updated_at;
 			}
 		}
@@ -140,6 +162,7 @@ class FV_Minute_Notes {
 		$bid       = $b ? (int) $b->id : 0;
 		$can_see   = FV_Perm::can_view_minutes( $meeting );
 		$paras     = array();
+		$contribs  = array();
 		if ( $can_see ) {
 			if ( $b ) {
 				$t = trim( self::item_notes( $b, $lang ) );
@@ -147,24 +170,33 @@ class FV_Minute_Notes {
 					$paras[] = $t;
 				}
 			}
+			// Contributions go into the live meeting at once (marked while awaiting review), tagged with who made them.
 			foreach ( $approved[ $bid ] ?? array() as $n ) {
-				$t = trim( self::text( $n, $lang ) );
-				if ( '' !== $t ) {
-					$paras[] = $t;
+				if ( '' !== trim( self::text( $n, $lang ) ) ) {
+					$contribs[] = $n;
 				}
 			}
 		}
-		$own    = array_filter( $mine, function ( $n ) use ( $bid ) { return (int) $n->ballot_id === $bid && 'approved' !== $n->status; } );
+		$shown  = array_map( function ( $n ) { return (int) $n->id; }, $contribs );
+		$own    = array_filter( $mine, function ( $n ) use ( $bid, $shown ) { return (int) $n->ballot_id === $bid && 'approved' !== $n->status && ! in_array( (int) $n->id, $shown, true ); } );
 		$suggest = self::can_contribute( $meeting, $voter );
-		if ( ! $paras && ! $own && ! $suggest ) {
+		if ( ! $paras && ! $contribs && ! $own && ! $suggest ) {
 			return '';
 		}
 		$out = '<div class="fv-minutes' . ( $b ? '' : ' fv-card fv-minutes-general' ) . '">';
-		if ( $paras || ( ! $b && $own ) ) {
-			$out .= '<h4>' . esc_html( FV_I18n::t( $b ? 'min_h' : 'min_general' ) ) . ( $paras && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
+		if ( $paras || $contribs || ( ! $b && $own ) ) {
+			$out .= '<h4>' . esc_html( FV_I18n::t( $b ? 'min_h' : 'min_general' ) ) . ( ( $paras || $contribs ) && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
 		}
 		foreach ( $paras as $p ) {
 			$out .= '<div class="fv-minutes-text fv-fmt">' . FV_Text::html( $p ) . '</div>';
+		}
+		foreach ( $contribs as $n ) {
+			$pending = 'pending' === $n->status;
+			$mine_n  = $voter && (int) $n->voter_id === (int) $voter->id;
+			$tag     = self::tag( $n );
+			$out    .= '<div class="fv-minutes-text fv-fmt fv-contrib' . ( $pending ? ' is-pending' : '' ) . '">' . FV_Text::html( self::text( $n, $lang ) )
+				. '<p class="fv-contrib-meta">' . ( $tag ? '— ' . esc_html( $tag ) . ( $mine_n ? ' (' . esc_html( FV_I18n::t( 'min_you' ) ) . ')' : '' ) : '' )
+				. ( $pending ? ' <span class="fv-badge fv-badge-review">' . esc_html( FV_I18n::t( 'min_review' ) ) . '</span>' : '' ) . '</p></div>';
 		}
 		foreach ( $own as $n ) {
 			$out .= '<div class="fv-minutes-mine"><span class="fv-badge">' . esc_html( FV_I18n::t( 'declined' === $n->status ? 'min_declined' : 'min_awaiting' ) ) . '</span>' . FV_Text::html( self::text( $n, $lang ) ) . '</div>';
@@ -258,7 +290,7 @@ class FV_Minute_Notes {
 			echo '<div class="fv-mnote fv-mnote-' . esc_attr( $n->status ) . '" id="fv-mnote-' . (int) $n->id . '">';
 			echo '<p class="fv-mnote-meta"><span class="fv-badge fv-mnote-st-' . esc_attr( $n->status ) . '">' . esc_html( self::status_label( $n->status ) ) . '</span> ';
 			/* translators: 1 author 2 date */
-			echo esc_html( sprintf( __( 'From %1$s · %2$s', 'formal-voting' ), $n->author_name ? $n->author_name : __( 'administrator', 'formal-voting' ), FV_DB::local( $n->created_at ) ) );
+			echo esc_html( sprintf( __( 'From %1$s · %2$s', 'formal-voting' ), self::tag( $n ) ? self::tag( $n ) : __( 'administrator', 'formal-voting' ), FV_DB::local( $n->created_at ) ) );
 			if ( $n->updated_at !== $n->created_at && $n->reviewed_by ) {
 				$u = get_userdata( (int) $n->reviewed_by );
 				/* translators: 1 user 2 date */
