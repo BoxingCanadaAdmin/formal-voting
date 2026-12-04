@@ -698,19 +698,46 @@ class FV_Frontend {
 		return $code;
 	}
 
+	/**
+	 * The candidates (elections) or choices (multiple-choice questions) of an item, shown on the agenda before the
+	 * vote is called, and whenever the ballot itself or its results are not on the page.
+	 */
+	private static function candidates_list( $b ) {
+		if ( FV_Items::is_motion_vote( $b ) || empty( $b->options ) ) {
+			return '';
+		}
+		$elec = 'election' === $b->ballot_type;
+		$out  = '<div class="fv-candidates"><h4>' . esc_html( FV_I18n::t( $elec ? 'cand_h' : 'choices_h' ) )
+			. ( $b->max_choices > 1 ? ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( $elec ? 'cand_seats' : 'choices_up_to', (int) $b->max_choices ) ) . '</span>' : '' ) . '</h4><ul>';
+		foreach ( $b->options as $i => $unused ) {
+			$out .= '<li>' . esc_html( FV_I18n::option( $b, $i ) ) . '</li>';
+		}
+		return $out . '</ul></div>';
+	}
+
 	private static function render_vote_area( $b, $meeting, $voter, $show_results ) {
-		if ( ! FV_Items::is_votable( $b ) || 'draft' === $b->status ) {
+		if ( ! FV_Items::is_votable( $b ) && FV_Items::is_motion_vote( $b ) ) {
+			return;
+		}
+		if ( 'draft' === $b->status ) {
+			echo self::candidates_list( $b ); // phpcs:ignore -- escaped inside.
+			return;
+		}
+		if ( ! FV_Items::is_votable( $b ) ) {
 			return;
 		}
 		$accepting = FV_Voting::is_accepting( $b );
 		$eligible  = $voter && ( ! $meeting->committee_id || FV_Committees::can_vote( $voter, $meeting ) );
+		$results   = $show_results && FV_Results::available( $b, $meeting );
 		if ( ! $eligible ) {
 			// Public, guests, non-voting members and absent members see the item without a ballot.
 			if ( $accepting ) {
 				echo '<p class="fv-meta">' . esc_html( FV_I18n::t( $voter ? 'vote_open_not_you' : 'vote_open_public' ) ) . '</p>';
 			}
-			if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+			if ( $results ) {
 				echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
+			} else {
+				echo self::candidates_list( $b ); // phpcs:ignore -- escaped inside.
 			}
 			return;
 		}
@@ -730,8 +757,11 @@ class FV_Frontend {
 		} elseif ( 'finalized' !== $b->status ) {
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'closed_wait' ) ) . '</p>';
 		}
-		if ( $show_results && FV_Results::available( $b, $meeting ) ) {
+		$form_shown = ! ( $is_block && ! $branch ) && ! $cast && $accepting;
+		if ( $results ) {
 			echo FV_Results::render( $b, $meeting ); // phpcs:ignore -- escaped in render().
+		} elseif ( ! $form_shown ) {
+			echo self::candidates_list( $b ); // phpcs:ignore -- escaped inside.
 		}
 	}
 
