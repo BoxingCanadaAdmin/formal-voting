@@ -187,7 +187,11 @@ class FV_Overview {
 		if ( 'open' === $b->status ) {
 			return __( 'Voting open', 'formal-voting' );
 		}
-		return 'adjourned' === $m->status ? __( 'Not reached', 'formal-voting' ) : __( 'Not yet dealt with', 'formal-voting' );
+		if ( ! FV_Items::has_motion( $b ) && ! FV_Items::is_votable( $b ) ) {
+			// Reports and discussions are often presented without being ticked off.
+			return 'adjourned' === $m->status ? __( 'No outcome recorded', 'formal-voting' ) : __( 'Not yet marked done', 'formal-voting' );
+		}
+		return 'adjourned' === $m->status ? __( 'Not decided', 'formal-voting' ) : __( 'Not yet dealt with', 'formal-voting' );
 	}
 
 	private static function recent( $last_n ) {
