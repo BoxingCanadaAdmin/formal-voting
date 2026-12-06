@@ -335,6 +335,8 @@ class FV_I18n {
 			'lb_seconded'    => array( 'en' => 'Most motions seconded', 'fr' => 'Le plus de motions appuyées' ),
 			'lb_votes'       => array( 'en' => 'Most votes cast', 'fr' => 'Le plus de votes exprimés' ),
 			'lb_of'          => array( 'en' => '%1$d of %2$d', 'fr' => '%1$d sur %2$d' ),
+			'lb_more'        => array( 'en' => '…and %d more', 'fr' => '…et %d autres' ),
+			'lb_more_1'      => array( 'en' => '…and 1 more', 'fr' => '…et 1 autre' ),
 			'lb_none'        => array( 'en' => 'Nobody yet.', 'fr' => 'Personne pour l’instant.' ),
 			'lb_note'        => array( 'en' => 'Counts members on the meeting lists (not guests). Votes count the ballots taken part in, never how anyone voted.', 'fr' => 'Compte les membres inscrits aux réunions (pas les invités). Les votes comptent les scrutins auxquels chacun a participé, jamais le sens du vote.' ),
 			'manage_meeting' => array( 'en' => 'Manage this meeting', 'fr' => 'Gérer cette réunion' ),

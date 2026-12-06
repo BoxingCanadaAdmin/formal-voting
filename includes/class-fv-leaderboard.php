@@ -10,7 +10,8 @@ defined( 'ABSPATH' ) || exit;
 
 class FV_Leaderboard {
 
-	const SHOW = 5; // Places shown per board (more when tied).
+	const SHOW     = 5; // Places shown per board (more when tied)…
+	const MAX_ROWS = 8; // …but never more than this many names.
 
 	/** @return array{meetings:int, attend:array, moved:array, seconded:array, votes:array} rows: key, n */
 	public static function data( $committee_id, $meeting_id = 0 ) {
@@ -72,6 +73,11 @@ class FV_Leaderboard {
 		if ( ! $r ) {
 			return $h . '<p class="fv-meta">' . esc_html( FV_I18n::t( 'lb_none' ) ) . '</p></div>';
 		}
+		$more = 0;
+		if ( count( $r ) > self::MAX_ROWS ) {
+			$more = count( $r ) - self::MAX_ROWS;
+			$r    = array_slice( $r, 0, self::MAX_ROWS );
+		}
 		$h .= '<ol class="fv-lb-list">';
 		foreach ( $r as $row ) {
 			list( $rank, $k, $n ) = $row;
@@ -80,7 +86,7 @@ class FV_Leaderboard {
 			$medal = array( 1 => '🥇', 2 => '🥈', 3 => '🥉' );
 			$h    .= '<li class="fv-lb-rank-' . (int) $rank . '"><span class="fv-lb-pos">' . ( isset( $medal[ $rank ] ) ? $medal[ $rank ] : (int) $rank . '.' ) . '</span><span class="fv-lb-name">' . esc_html( $name ) . ( $nm[1] ? ' <span class="fv-meta">(' . esc_html( $nm[1] ) . ')</span>' : '' ) . '</span><span class="fv-lb-n">' . esc_html( call_user_func( $unit, $n ) ) . '</span></li>';
 		}
-		return $h . '</ol></div>';
+		return $h . '</ol>' . ( $more ? '<p class="fv-meta fv-lb-more">' . esc_html( FV_I18n::t( 1 === $more ? 'lb_more_1' : 'lb_more', $more ) ) . '</p>' : '' ) . '</div>';
 	}
 
 	/** The leaderboard card for a committee (all meetings held) or, with $m, for one meeting. */
