@@ -19,6 +19,7 @@ class FV_PDF {
 	private $y       = 0;
 	private $bold    = false;
 	private $italic  = false;
+	private $force_i = false; // While on, all text is set in italics (outcome lines in the minutes).
 	private $lead    = 1.35;  // Default line height (× font size).
 	private $gap     = 0;     // Extra space after each paragraph.
 	private $size    = 10;
@@ -227,7 +228,13 @@ class FV_PDF {
 	public function font( $bold, $size, $italic = false ) {
 		$this->bold   = (bool) $bold;
 		$this->size   = (float) $size;
-		$this->italic = (bool) $italic;
+		$this->italic = (bool) $italic || $this->force_i;
+	}
+
+	/** Turn italics on for everything until turned off again. */
+	public function italics( $on ) {
+		$this->force_i = (bool) $on;
+		$this->italic  = $this->force_i;
 	}
 
 	/** Default line height and the space added after every paragraph. */

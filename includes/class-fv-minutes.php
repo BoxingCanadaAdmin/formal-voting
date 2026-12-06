@@ -89,7 +89,9 @@ class FV_Minutes {
 			return false;
 		}
 		if ( 'open' === $b->status && ! FV_Results::available( $b, $m ) ) {
+			$pdf->italics( true );
 			$pdf->paragraph( self::l( $lang, 'voting_open' ), 14 );
+			$pdf->italics( false );
 			return true;
 		}
 		if ( ! FV_Results::available( $b, $m ) ) {
@@ -103,6 +105,7 @@ class FV_Minutes {
 		if ( $a['abstain'] > 0 ) {
 			$parts[] = 1 == $a['abstain'] ? self::l( $lang, 'abst1' ) : self::l( $lang, 'abst', FV_I18n::num( $a['abstain'], $lang ) );
 		}
+		$pdf->italics( true );
 		$meta = array( self::l( $lang, 'secret' === $b->secrecy ? 'secret' : 'recorded' ) );
 		if ( $a['weighted'] ) {
 			$meta[] = self::l( $lang, 'weighted' );
@@ -116,6 +119,7 @@ class FV_Minutes {
 		foreach ( $d['lines'] as $line ) {
 			$pdf->paragraph( $line, 14 );
 		}
+		$pdf->italics( false );
 		return true;
 	}
 
@@ -141,7 +145,9 @@ class FV_Minutes {
 			self::attachment_lines( $pdf, FV_Attachments::for_item( $c->id ), $lang, 28 );
 			if ( ! self::vote_block( $pdf, $c, $m, $lang ) ) {
 				$line = FV_Items::outcome_line( $c, $m, $lang );
+				$pdf->italics( true );
 				$pdf->paragraph( '' !== $line ? $line : FV_Items::state_label( FV_Items::motion_state( $c ), $lang ), 28 );
+				$pdf->italics( false );
 			}
 		}
 		if ( $amended ) {
@@ -153,8 +159,10 @@ class FV_Minutes {
 		if ( ! self::vote_block( $pdf, $b, $m, $lang ) ) {
 			$state = FV_Items::motion_state( $b );
 			$line  = FV_Items::outcome_line( $b, $m, $lang );
+			$pdf->italics( true );
 			$pdf->font( true, 10 );
 			$pdf->paragraph( '' !== $line ? $line : FV_Items::state_label( $state, $lang ), 14 );
+			$pdf->italics( false );
 			$pdf->font( false, 10 );
 		}
 	}
@@ -282,6 +290,7 @@ class FV_Minutes {
 				}
 			} elseif ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
 				$d = FV_Items::election_declaration( $b, $lang );
+				$pdf->italics( true );
 				$pdf->font( true, 10 );
 				$pdf->paragraph( $d['headline'], 14 );
 				$pdf->font( false, 10 );
@@ -291,10 +300,12 @@ class FV_Minutes {
 				foreach ( $d['lines'] as $line ) {
 					$pdf->paragraph( $line, 14 );
 				}
+				$pdf->italics( false );
 				$said = true;
 			} elseif ( FV_Items::is_votable( $b ) ) {
 				$said = self::vote_block( $pdf, $b, $m, $lang );
 			}
+			$pdf->italics( true ); // Outcome lines from here on are in italics.
 			if ( '' !== ( $el = FV_Specials::ended_line( $b, $lang ) ) ) {
 				$pdf->font( true, 10 );
 				$pdf->paragraph( $el );
@@ -314,6 +325,7 @@ class FV_Minutes {
 					$pdf->paragraph( self::l( $lang, (int) $m->current_item_id === (int) $b->id ? 'in_progress' : 'not_reached' ) );
 				}
 			}
+			$pdf->italics( false );
 			$paras = array();
 			$notes = self::plain( FV_Minute_Notes::item_notes( $b, $lang ) );
 			if ( '' !== trim( $notes ) ) {
