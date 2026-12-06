@@ -12,7 +12,7 @@ class FV_Projects {
 	const STATUSES = array( 'planned', 'active', 'on_hold', 'done' );
 
 	public static function init() {
-		foreach ( array( 'project_save', 'project_delete' ) as $a ) {
+		foreach ( array( 'project_save', 'project_delete', 'project_update_add', 'project_update_delete' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -39,6 +39,195 @@ class FV_Projects {
   PRIMARY KEY  (id),
   KEY committee_id (committee_id)
 ) $c;";
+	}
+
+	public static function updates_sql( $p, $c ) {
+		return "CREATE TABLE {$p}project_updates (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  project_id bigint(20) unsigned NOT NULL,
+  update_date date NOT NULL,
+  body text NULL,
+  author_name varchar(190) NOT NULL DEFAULT '',
+  author_email varchar(190) NOT NULL DEFAULT '',
+  author_province varchar(20) NOT NULL DEFAULT '',
+  user_id bigint(20) unsigned NULL,
+  created_at datetime NULL,
+  PRIMARY KEY  (id),
+  KEY project_id (project_id)
+) $c;";
+	}
+
+	/* ------------------------------------------------------------------ updates */
+
+	/** project id => updates, newest first. */
+	public static function updates_by_project( $cid ) {
+		global $wpdb;
+		$out = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT u.* FROM ' . FV_DB::t( 'project_updates' ) . ' u JOIN ' . FV_DB::t( 'projects' ) . ' p ON p.id = u.project_id WHERE p.committee_id = %d ORDER BY u.update_date DESC, u.id DESC', $cid ) ) as $u ) {
+			$out[ (int) $u->project_id ][] = $u;
+		}
+		return $out;
+	}
+
+	public static function get_update( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'project_updates' ) . ' WHERE id = %d', $id ) );
+	}
+
+	/** Who is adding: the committee member signed in (password or email link), else the WordPress user. */
+	public static function author( $cid ) {
+		$mem = FV_Perm::viewer_member( $cid );
+		if ( $mem ) {
+			return array( $mem->name ? $mem->name : $mem->email, strtolower( $mem->email ), strtoupper( (string) $mem->province ) );
+		}
+		$u = wp_get_current_user();
+		return $u && $u->ID ? array( $u->display_name, strtolower( $u->user_email ), '' ) : null;
+	}
+
+	/** Can the viewer add updates? Committee members (any role) and the people who manage the committee. */
+	public static function can_update( $cid ) {
+		return FV_Perm::can_edit( $cid ) || (bool) FV_Perm::viewer_member( $cid );
+	}
+
+	/** Can the viewer remove this update? Managers always; members their own. */
+	public static function can_remove( $u, $cid ) {
+		if ( FV_Perm::can_edit( $cid ) ) {
+			return true;
+		}
+		$a = self::author( $cid );
+		return $a && $a[1] === strtolower( $u->author_email );
+	}
+
+	/** Add an update. Returns true or an error code. */
+	public static function add_update( $p, $date, $body ) {
+		global $wpdb;
+		$body = trim( sanitize_textarea_field( (string) $body ) );
+		if ( '' === $body ) {
+			return 'pu_empty';
+		}
+		$date = preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $date ) ? $date : wp_date( 'Y-m-d' );
+		$a    = self::author( (int) $p->committee_id );
+		if ( ! $a ) {
+			return 'pu_denied';
+		}
+		$wpdb->insert( FV_DB::t( 'project_updates' ), array(
+			'project_id'      => $p->id,
+			'update_date'     => $date,
+			'body'            => $body,
+			'author_name'     => $a[0],
+			'author_email'    => $a[1],
+			'author_province' => $a[2],
+			'user_id'         => get_current_user_id() ? get_current_user_id() : null,
+			'created_at'      => FV_DB::now(),
+		) );
+		$wpdb->update( FV_DB::t( 'projects' ), array( 'updated_at' => FV_DB::now() ), array( 'id' => $p->id ) );
+		FV_DB::audit( 'project_update', $p->title . ' — ' . $a[0] );
+		return true;
+	}
+
+	public static function delete_update( $u ) {
+		global $wpdb;
+		$wpdb->delete( FV_DB::t( 'project_updates' ), array( 'id' => $u->id ) );
+	}
+
+	/** The updates list (newest first; the three latest shown, the rest folded) and, if allowed, the add form. */
+	public static function updates_block( $c, $p, $updates, $lang, $admin = false ) {
+		$fr  = 'fr' === $lang;
+		$h   = '<div class="fv-project-updates"><h5>' . esc_html( $fr ? 'Mises à jour' : 'Updates' ) . ( $updates ? ' <span class="fv-meta">(' . count( $updates ) . ')</span>' : '' ) . '</h5>';
+		if ( ! $updates ) {
+			$h .= '<p class="fv-meta">' . esc_html( $fr ? 'Aucune mise à jour pour l’instant.' : 'No updates yet.' ) . '</p>';
+		}
+		$row = function ( $u ) use ( $c, $p, $lang, $admin ) {
+			$tag = $u->author_name . ( $u->author_province ? ' (' . $u->author_province . ')' : '' );
+			$r   = '<li class="fv-pu"><div class="fv-pu-date">' . esc_html( self::fmt_date( $u->update_date, $lang ) ) . '</div><div class="fv-pu-body"><div class="fv-fmt">' . FV_Text::html( $u->body ) . '</div><p class="fv-pu-by">— ' . esc_html( $tag ) . '</p>';
+			if ( self::can_remove( $u, (int) $c->id ) ) {
+				$confirm = 'fr' === $lang ? 'Supprimer cette mise à jour?' : 'Delete this update?';
+				if ( $admin ) {
+					ob_start();
+					FV_Admin::form_open( 'project_update_delete', array( 'committee_id' => $c->id, 'update_id' => $u->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( $confirm ) . '\');"' );
+					echo '<button class="button-link button-link-delete">' . esc_html__( 'Delete', 'formal-voting' ) . '</button></form>';
+					$r .= ob_get_clean();
+				} else {
+					$r .= '<form method="post" class="fv-inline-form" onsubmit="return confirm(' . esc_attr( wp_json_encode( $confirm ) ) . ');"><input type="hidden" name="fv_caction" value="project_update_delete"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '"><input type="hidden" name="fv_update" value="' . (int) $u->id . '">' . wp_nonce_field( 'fv_cproject_update_delete_' . $c->id, '_fv_cnonce', false, false ) . '<button class="fv-link fv-pu-del">' . esc_html( 'fr' === $lang ? 'Supprimer' : 'Delete' ) . '</button></form>';
+				}
+			}
+			return $r . '</div></li>';
+		};
+		if ( $updates ) {
+			$h .= '<ol class="fv-pu-list">' . implode( '', array_map( $row, array_slice( $updates, 0, 3 ) ) ) . '</ol>';
+			if ( count( $updates ) > 3 ) {
+				$h .= '<details class="fv-pu-more"><summary>' . esc_html( $fr ? 'Voir les mises à jour plus anciennes (' . ( count( $updates ) - 3 ) . ')' : 'Show older updates (' . ( count( $updates ) - 3 ) . ')' ) . '</summary><ol class="fv-pu-list">' . implode( '', array_map( $row, array_slice( $updates, 3 ) ) ) . '</ol></details>';
+			}
+		}
+		if ( self::can_update( (int) $c->id ) ) {
+			$open = isset( $_GET['fv_pu'] ) && absint( $_GET['fv_pu'] ) === (int) $p->id; // phpcs:ignore
+			$h   .= '<details class="fv-pu-add"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html( $fr ? '+ Ajouter une mise à jour' : '+ Add an update' ) . '</summary>';
+			if ( $admin ) {
+				ob_start();
+				FV_Admin::form_open( 'project_update_add', array( 'committee_id' => $c->id, 'project_id' => $p->id ), 'class="fv-pu-form"' );
+				$h .= ob_get_clean();
+			} else {
+				$h .= '<form method="post" class="fv-pu-form"><input type="hidden" name="fv_caction" value="project_update"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '"><input type="hidden" name="fv_project" value="' . (int) $p->id . '">' . wp_nonce_field( 'fv_cproject_update_' . $c->id, '_fv_cnonce', false, false );
+			}
+			$h .= '<label>' . esc_html( $fr ? 'Date' : 'Date' ) . ' <input type="date" name="update_date" value="' . esc_attr( wp_date( 'Y-m-d' ) ) . '" required></label>';
+			$h .= '<label class="fv-pu-text">' . esc_html( $fr ? 'Mise à jour' : 'Update' ) . '<textarea name="body" rows="3" required class="fv-hold" placeholder="' . esc_attr( $fr ? 'Ce qui a avancé ou changé…' : 'What moved forward or changed…' ) . '"></textarea></label>';
+			$h .= '<button class="' . ( $admin ? 'button button-primary' : 'fv-btn' ) . '">' . esc_html( $fr ? 'Publier la mise à jour' : 'Post update' ) . '</button></form></details>';
+		}
+		return $h . '</div>';
+	}
+
+	public static function fmt_date( $d, $lang ) {
+		if ( ! $d ) {
+			return '';
+		}
+		$ts = strtotime( $d . ' 12:00:00' );
+		if ( 'fr' === $lang ) {
+			$months = array( '', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre' );
+			return (int) gmdate( 'j', $ts ) . ( 1 === (int) gmdate( 'j', $ts ) ? 'er' : '' ) . ' ' . $months[ (int) gmdate( 'n', $ts ) ] . ' ' . gmdate( 'Y', $ts );
+		}
+		return gmdate( 'F j, Y', $ts );
+	}
+
+	public static function do_project_update_add() {
+		FV_Admin::guard( 'project_update_add' );
+		$cid = absint( $_POST['committee_id'] ?? 0 );
+		$p   = self::get( absint( $_POST['project_id'] ?? 0 ) );
+		if ( ! $p || (int) $p->committee_id !== $cid ) {
+			wp_die( esc_html__( 'Not allowed.', 'formal-voting' ), 403 );
+		}
+		$r = self::add_update( $p, sanitize_text_field( wp_unslash( $_POST['update_date'] ?? '' ) ), wp_unslash( $_POST['body'] ?? '' ) );
+		FV_Admin::back( array( 'view' => 'committee', 'id' => $cid, 'fv_project' => $p->id ), true === $r ? __( 'Update posted.', 'formal-voting' ) : __( 'Write the update first.', 'formal-voting' ), true === $r ? 'success' : 'error' );
+	}
+
+	public static function do_project_update_delete() {
+		FV_Admin::guard( 'project_update_delete' );
+		$cid = absint( $_POST['committee_id'] ?? 0 );
+		$u   = self::get_update( absint( $_POST['update_id'] ?? 0 ) );
+		$p   = $u ? self::get( (int) $u->project_id ) : null;
+		if ( ! $p || (int) $p->committee_id !== $cid ) {
+			wp_die( esc_html__( 'Not allowed.', 'formal-voting' ), 403 );
+		}
+		self::delete_update( $u );
+		FV_Admin::back( array( 'view' => 'committee', 'id' => $cid, 'fv_project' => $p->id ), __( 'Update deleted.', 'formal-voting' ) );
+	}
+
+	/** Committee page form actions (members). Returns a message code. */
+	public static function handle_front( $c, $action ) {
+		if ( 'project_update' === $action ) {
+			$p = self::get( absint( $_POST['fv_project'] ?? 0 ) );
+			if ( ! $p || (int) $p->committee_id !== (int) $c->id || ! self::can_update( (int) $c->id ) ) {
+				return array( 'pu_denied', 0 );
+			}
+			$r = self::add_update( $p, sanitize_text_field( wp_unslash( $_POST['update_date'] ?? '' ) ), wp_unslash( $_POST['body'] ?? '' ) );
+			return array( true === $r ? 'pu_saved' : $r, (int) $p->id );
+		}
+		$u = self::get_update( absint( $_POST['fv_update'] ?? 0 ) );
+		$p = $u ? self::get( (int) $u->project_id ) : null;
+		if ( ! $p || (int) $p->committee_id !== (int) $c->id || ! self::can_remove( $u, (int) $c->id ) ) {
+			return array( 'pu_denied', 0 );
+		}
+		self::delete_update( $u );
+		return array( 'pu_deleted', (int) $p->id );
 	}
 
 	public static function for_committee( $cid ) {
@@ -92,12 +281,14 @@ class FV_Projects {
 	/* ------------------------------------------------------------------ committee screen */
 
 	public static function admin_panel( $c ) {
-		$list = self::for_committee( $c->id );
+		$list    = self::for_committee( $c->id );
+		$updates = self::updates_by_project( $c->id );
 		echo '<h2>' . esc_html__( 'Projects', 'formal-voting' ) . ' <span class="count">(' . count( $list ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html__( 'The committee\'s ongoing work, besides agenda items and documents. Shown on the committee page to whoever can see its members.', 'formal-voting' ) . '</p>';
 		foreach ( $list as $p ) {
 			echo '<details class="fv-panel fv-project-admin' . ( 'done' === $p->status ? ' is-done' : '' ) . '"' . ( isset( $_GET['fv_project'] ) && absint( $_GET['fv_project'] ) === (int) $p->id ? ' open' : '' ) . '><summary><strong>' . esc_html( $p->title ) . '</strong> <span class="fv-badge fv-proj-' . esc_attr( $p->status ) . '">' . esc_html( self::status_label( $p->status ) ) . '</span> <span class="description">' . esc_html( self::timeline( $p ) ) . '</span></summary>'; // phpcs:ignore
 			self::form( $c, $p );
+			echo self::updates_block( $c, $p, $updates[ (int) $p->id ] ?? array(), 'en', true ); // phpcs:ignore -- escaped inside.
 			FV_Admin::form_open( 'project_delete', array( 'committee_id' => $c->id, 'project_id' => $p->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Delete this project?', 'formal-voting' ) ) . '\');"' );
 			echo '<button class="button-link button-link-delete">' . esc_html__( 'Delete project', 'formal-voting' ) . '</button></form></details>';
 		}
@@ -207,11 +398,12 @@ class FV_Projects {
 		if ( ! $list ) {
 			return '';
 		}
-		$lang = FV_I18n::lang();
-		$fr   = 'fr' === $lang;
-		$h    = '<div class="fv-card fv-projects"><h3>' . esc_html( $fr ? 'Projets' : 'Projects' ) . '</h3>';
+		$lang    = FV_I18n::lang();
+		$fr      = 'fr' === $lang;
+		$updates = self::updates_by_project( $c->id );
+		$h       = '<div class="fv-card fv-projects" id="fv-projects"><h3>' . esc_html( $fr ? 'Projets' : 'Projects' ) . '</h3>';
 		foreach ( $list as $p ) {
-			$h .= '<details class="fv-project' . ( 'done' === $p->status ? ' is-done' : '' ) . '"' . ( 'done' === $p->status ? '' : ' open' ) . '><summary><span class="fv-project-title">' . esc_html( self::pick( $p, 'title', $lang ) ) . '</span> <span class="fv-badge fv-proj-' . esc_attr( $p->status ) . '">' . esc_html( self::status_label( $p->status, $lang ) ) . '</span></summary>';
+			$h .= '<details class="fv-project' . ( 'done' === $p->status ? ' is-done' : '' ) . '" id="fv-project-' . (int) $p->id . '"' . ( 'done' !== $p->status || ( isset( $_GET['fv_pu'] ) && absint( $_GET['fv_pu'] ) === (int) $p->id ) ? ' open' : '' ) . '><summary><span class="fv-project-title">' . esc_html( self::pick( $p, 'title', $lang ) ) . '</span> <span class="fv-badge fv-proj-' . esc_attr( $p->status ) . '">' . esc_html( self::status_label( $p->status, $lang ) ) . '</span></summary>';
 			$h .= '<p class="fv-project-when">&#128197; ' . esc_html( self::timeline( $p, $lang ) ) . '</p>';
 			$d  = trim( self::pick( $p, 'description', $lang ) );
 			if ( '' !== $d ) {
@@ -224,7 +416,7 @@ class FV_Projects {
 					$h .= '<dt>' . esc_html( $label ) . '</dt><dd class="fv-fmt">' . FV_Text::html( $t ) . '</dd>';
 				}
 			}
-			$h .= '</dl></details>';
+			$h .= '</dl>' . self::updates_block( $c, $p, $updates[ (int) $p->id ] ?? array(), $lang ) . '</details>';
 		}
 		return $h . '</div>';
 	}

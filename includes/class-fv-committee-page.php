@@ -66,6 +66,11 @@ class FV_Committee_Page {
 		if ( ! isset( $_POST['_fv_cnonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_fv_cnonce'] ) ), 'fv_c' . $action . '_' . $c->id ) ) {
 			self::back( 'expired' );
 		}
+		if ( in_array( $action, array( 'project_update', 'project_update_delete' ), true ) ) {
+			list( $code, $pid ) = FV_Projects::handle_front( $c, $action );
+			wp_safe_redirect( add_query_arg( array( 'fv_msg' => $code, 'fv_pu' => $pid ), remove_query_arg( array( 'fv_ctoken', 'fv_c', 'fv_msg', 'fv_lang', 'fv_pu' ) ) ) . '#fv-project-' . $pid );
+			exit;
+		}
 		if ( in_array( $action, array( 'join_request', 'join_verify', 'join_restart' ), true ) ) {
 			$m = FV_DB::meeting( absint( $_POST['fv_meeting'] ?? 0 ) );
 			if ( ! $m || (int) $m->committee_id !== (int) $c->id ) {
@@ -145,7 +150,7 @@ class FV_Committee_Page {
 		echo '<div class="fv-top"><span class="fv-access fv-access-' . esc_attr( $c->visibility ) . '">' . esc_html( FV_I18n::t( 'open' === $c->visibility ? 'c_open' : 'c_closed' ) ) . '</span>' . self::lang_toggle() . '</div>'; // phpcs:ignore
 		$msg = isset( $_GET['fv_msg'] ) ? sanitize_key( $_GET['fv_msg'] ) : '';
 		if ( $msg ) {
-			$type = in_array( $msg, array( 'verified', 'voted', 'pwset' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout', 'code_sent', 'join_restart' ), true ) ? 'info' : 'error' );
+			$type = in_array( $msg, array( 'verified', 'voted', 'pwset', 'pu_saved', 'pu_deleted' ), true ) ? 'success' : ( in_array( $msg, array( 'csent', 'loggedout', 'code_sent', 'join_restart' ), true ) ? 'info' : 'error' );
 			$key = array( 'csent' => 'msg_csent', 'verified' => 'msg_cverified' )[ $msg ] ?? 'msg_' . $msg;
 			printf( '<div class="fv-notice fv-%s" role="status">%s</div>', esc_attr( $type ), esc_html( FV_I18n::t( $key ) ) );
 		}
