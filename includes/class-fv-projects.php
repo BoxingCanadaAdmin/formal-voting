@@ -283,7 +283,7 @@ class FV_Projects {
 	public static function admin_panel( $c ) {
 		$list    = self::for_committee( $c->id );
 		$updates = self::updates_by_project( $c->id );
-		echo '<h2>' . esc_html__( 'Projects', 'formal-voting' ) . ' <span class="count">(' . count( $list ) . ')</span></h2>';
+		echo '<h2 id="fv-projects">' . esc_html__( 'Projects', 'formal-voting' ) . ' <span class="count">(' . count( $list ) . ')</span></h2>';
 		echo '<p class="description">' . esc_html__( 'The committee\'s ongoing work, besides agenda items and documents. Shown on the committee page to whoever can see its members.', 'formal-voting' ) . '</p>';
 		foreach ( $list as $p ) {
 			echo '<details class="fv-panel fv-project-admin' . ( 'done' === $p->status ? ' is-done' : '' ) . '"' . ( isset( $_GET['fv_project'] ) && absint( $_GET['fv_project'] ) === (int) $p->id ? ' open' : '' ) . '><summary><strong>' . esc_html( $p->title ) . '</strong> <span class="fv-badge fv-proj-' . esc_attr( $p->status ) . '">' . esc_html( self::status_label( $p->status ) ) . '</span> <span class="description">' . esc_html( self::timeline( $p ) ) . '</span></summary>'; // phpcs:ignore

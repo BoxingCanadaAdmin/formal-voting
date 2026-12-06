@@ -1,6 +1,8 @@
 <?php
 /**
  * All committees at a glance (WordPress dashboard, site administrators):
+ * - Dashboard: a card per committee — last and next meeting, every project with its status, timeline and latest
+ *   update — with totals and flags (no recent meeting, project past its finish date, project with no recent update).
  * - Compare: each committee's meetings held, decisions, votes cast, motions moved, average attendance, last and next
  *   meeting — sortable, with the highest and lowest of each column marked, and "met the most / fewest" lines.
  * - Recent work: for each committee, what happened at its latest meeting(s) — attendance, every agenda item and its
@@ -60,17 +62,19 @@ class FV_Overview {
 		if ( ! FV_Perm::is_admin() || FV_Admin::$front ) {
 			wp_die( esc_html__( 'Only site administrators can see the committees overview.', 'formal-voting' ), 403 );
 		}
-		$tab    = isset( $_GET['tab'] ) && 'recent' === $_GET['tab'] ? 'recent' : 'compare'; // phpcs:ignore
+		$tab    = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'compare', 'recent' ), true ) ? sanitize_key( $_GET['tab'] ) : 'dashboard'; // phpcs:ignore
 		$period = isset( $_GET['period'] ) ? sanitize_key( $_GET['period'] ) : 'all'; // phpcs:ignore
 		$last_n = max( 1, min( 3, absint( $_GET['last'] ?? 1 ) ) ); // phpcs:ignore
 		echo '<p class="fv-noprint"><a href="' . esc_url( FV_Admin::url( array() ) ) . '">&larr; ' . esc_html__( 'Committees', 'formal-voting' ) . '</a></p>';
 		echo '<h1 class="wp-heading-inline">' . esc_html__( 'All committees', 'formal-voting' ) . '</h1> <button type="button" class="page-title-action fv-noprint" onclick="window.print()">' . esc_html__( 'Print / save as PDF', 'formal-voting' ) . '</button><hr class="wp-header-end">';
 		echo '<nav class="nav-tab-wrapper fv-noprint">';
-		foreach ( array( 'compare' => __( 'Compare committees', 'formal-voting' ), 'recent' => __( 'Recent work', 'formal-voting' ) ) as $k => $label ) {
+		foreach ( array( 'dashboard' => __( 'Dashboard', 'formal-voting' ), 'compare' => __( 'Compare committees', 'formal-voting' ), 'recent' => __( 'Recent work', 'formal-voting' ) ) as $k => $label ) {
 			echo '<a class="nav-tab' . ( $k === $tab ? ' nav-tab-active' : '' ) . '" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview', 'tab' => $k, 'period' => $period, 'last' => $last_n ) ) ) . '">' . esc_html( $label ) . '</a>';
 		}
 		echo '</nav>';
-		if ( 'recent' === $tab ) {
+		if ( 'dashboard' === $tab ) {
+			self::dashboard( ! empty( $_GET['done'] ) ); // phpcs:ignore
+		} elseif ( 'recent' === $tab ) {
 			self::recent( $last_n );
 		} else {
 			self::compare( $period );
@@ -176,6 +180,170 @@ class FV_Overview {
 	}
 
 	/** One line for an agenda item: what came of it. */
+	/* ------------------------------------------------------------------ dashboard */
+
+	const STALE_MEETING_DAYS = 120; // Flag a committee that hasn't met in about four months.
+	const STALE_UPDATE_DAYS  = 60;  // Flag an active project with no update in two months.
+
+	/** "today", "yesterday", "12 days ago", "3 months ago", "in 5 days". */
+	private static function ago( $ts ) {
+		$d = (int) floor( ( strtotime( wp_date( 'Y-m-d' ) . ' 12:00:00' ) - strtotime( wp_date( 'Y-m-d', $ts ) . ' 12:00:00' ) ) / DAY_IN_SECONDS );
+		if ( 0 === $d ) {
+			return __( 'today', 'formal-voting' );
+		}
+		if ( $d < 0 ) {
+			/* translators: %d: days */
+			return -1 === $d ? __( 'tomorrow', 'formal-voting' ) : sprintf( _n( 'in %d day', 'in %d days', -$d, 'formal-voting' ), -$d );
+		}
+		if ( 1 === $d ) {
+			return __( 'yesterday', 'formal-voting' );
+		}
+		if ( $d < 60 ) {
+			/* translators: %d: days */
+			return sprintf( _n( '%d day ago', '%d days ago', $d, 'formal-voting' ), $d );
+		}
+		$mo = (int) round( $d / 30.4 );
+		/* translators: %d: months */
+		return sprintf( _n( '%d month ago', '%d months ago', $mo, 'formal-voting' ), $mo );
+	}
+
+	private static function days_since( $date ) {
+		return (int) floor( ( strtotime( wp_date( 'Y-m-d' ) . ' 12:00:00' ) - strtotime( substr( $date, 0, 10 ) . ' 12:00:00' ) ) / DAY_IN_SECONDS );
+	}
+
+	private static function dashboard( $show_done ) {
+		global $wpdb;
+		$mt    = FV_DB::t( 'meetings' );
+		$today = wp_date( 'Y-m-d' );
+		$rows  = array();
+		$tot   = array( 'committees' => 0, 'active' => 0, 'planned' => 0, 'on_hold' => 0, 'done' => 0, 'late' => 0, 'quiet' => 0, 'stale' => 0 );
+		foreach ( FV_Committees::all() as $c ) {
+			$last  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$mt} WHERE committee_id = %d AND status <> 'scheduled' ORDER BY starts_at DESC, id DESC LIMIT 1", $c->id ) ); // phpcs:ignore
+			$next  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$mt} WHERE committee_id = %d AND status = 'scheduled' AND starts_at >= %s ORDER BY starts_at ASC LIMIT 1", $c->id, gmdate( 'Y-m-d H:i:s', time() - 6 * HOUR_IN_SECONDS ) ) ); // phpcs:ignore
+			$held  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$mt} WHERE committee_id = %d AND status <> 'scheduled' AND starts_at >= %s", $c->id, gmdate( 'Y-m-d H:i:s', strtotime( '-12 months' ) ) ) ); // phpcs:ignore
+			$projs = FV_Projects::for_committee( $c->id );
+			$upd   = FV_Projects::updates_by_project( $c->id );
+			$quiet = ! $last || ( $last->starts_at && self::days_since( get_date_from_gmt( $last->starts_at ) ) > self::STALE_MEETING_DAYS );
+			$tot['committees']++;
+			$tot['quiet'] += $quiet ? 1 : 0;
+			$plist = array();
+			foreach ( $projs as $p ) {
+				$tot[ $p->status ] = ( $tot[ $p->status ] ?? 0 ) + 1;
+				$latest = $upd[ (int) $p->id ][0] ?? null;
+				$late   = 'done' !== $p->status && ! (int) $p->ongoing && $p->end_date && $p->end_date < $today;
+				$stale  = 'active' === $p->status && ( $latest ? self::days_since( $latest->update_date ) : ( $p->created_at ? self::days_since( get_date_from_gmt( $p->created_at ) ) : 0 ) ) > self::STALE_UPDATE_DAYS;
+				$tot['late']  += $late ? 1 : 0;
+				$tot['stale'] += $stale ? 1 : 0;
+				$plist[] = array( $p, $latest, count( $upd[ (int) $p->id ] ?? array() ), $late, $stale );
+			}
+			$rows[] = compact( 'c', 'last', 'next', 'held', 'plist', 'quiet' );
+		}
+
+		// Totals across all committees.
+		$tile = function ( $n, $label, $cls = '' ) {
+			return '<div class="fv-dash-tile' . ( $cls ? ' ' . $cls : '' ) . '"><span class="fv-dash-n">' . number_format_i18n( $n ) . '</span><span class="fv-dash-l">' . esc_html( $label ) . '</span></div>';
+		};
+		echo '<div class="fv-dash-tiles">';
+		echo $tile( $tot['committees'], _n( 'committee', 'committees', $tot['committees'], 'formal-voting' ) ); // phpcs:ignore -- escaped in $tile.
+		echo $tile( $tot['active'], __( 'projects in progress', 'formal-voting' ), 'is-active' ); // phpcs:ignore
+		echo $tile( $tot['planned'], __( 'planned', 'formal-voting' ) ); // phpcs:ignore
+		echo $tile( $tot['on_hold'], __( 'on hold', 'formal-voting' ), $tot['on_hold'] ? 'is-warn' : '' ); // phpcs:ignore
+		echo $tile( $tot['done'], __( 'completed', 'formal-voting' ), 'is-done' ); // phpcs:ignore
+		echo $tile( $tot['late'], __( 'past their finish date', 'formal-voting' ), $tot['late'] ? 'is-bad' : '' ); // phpcs:ignore
+		/* translators: %d: days */
+		echo $tile( $tot['stale'], sprintf( __( 'in progress, no update in %d days', 'formal-voting' ), self::STALE_UPDATE_DAYS ), $tot['stale'] ? 'is-warn' : '' ); // phpcs:ignore
+		/* translators: %d: months */
+		echo $tile( $tot['quiet'], sprintf( __( 'committees not met in %d months', 'formal-voting' ), round( self::STALE_MEETING_DAYS / 30 ) ), $tot['quiet'] ? 'is-warn' : '' ); // phpcs:ignore
+		echo '</div>';
+
+		$url = FV_Admin::url( array( 'view' => 'overview', 'tab' => 'dashboard', 'done' => $show_done ? 0 : 1 ) );
+		echo '<p class="fv-noprint fv-overview-filter"><label><input type="checkbox" ' . checked( $show_done, true, false ) . ' onchange="location.href=' . esc_attr( wp_json_encode( $url ) ) . '"> ' . esc_html__( 'Show completed projects', 'formal-voting' ) . '</label></p>';
+
+		if ( ! $rows ) {
+			echo '<p>' . esc_html__( 'No committees yet.', 'formal-voting' ) . '</p>';
+			return;
+		}
+		echo '<div class="fv-dash-grid">';
+		foreach ( $rows as $r ) {
+			$c = $r['c'];
+			echo '<section class="fv-dash-card' . ( $r['quiet'] ? ' is-quiet' : '' ) . '">';
+			echo '<h2><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '">' . esc_html( $c->name ) . '</a></h2>';
+
+			// Meetings.
+			echo '<dl class="fv-dash-meet">';
+			echo '<dt>' . esc_html__( 'Last meeting', 'formal-voting' ) . '</dt><dd>';
+			if ( $r['last'] ) {
+				$m  = $r['last'];
+				$ts = strtotime( $m->starts_at . ' UTC' );
+				echo '<a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( FV_DB::local( $m->starts_at, get_option( 'date_format' ) ) ) . '</a> <span class="description">(' . esc_html( self::ago( $ts ) ) . ')</span>';
+				if ( 'adjourned' !== $m->status ) {
+					echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'still in progress', 'formal-voting' ) . '</span>';
+				}
+				echo '<br><span class="description">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . ' · ' . esc_html( 'approved' === $m->minutes_status ? __( 'minutes approved', 'formal-voting' ) : __( 'minutes in draft', 'formal-voting' ) ) . '</span>';
+			} else {
+				echo '<span class="description">' . esc_html__( 'No meetings held yet', 'formal-voting' ) . '</span>';
+			}
+			if ( $r['quiet'] && $r['last'] ) {
+				echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'no recent meeting', 'formal-voting' ) . '</span>';
+			}
+			echo '</dd><dt>' . esc_html__( 'Next meeting', 'formal-voting' ) . '</dt><dd>';
+			if ( $r['next'] ) {
+				$n = $r['next'];
+				echo '<a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $n->id ) ) ) . '">' . esc_html( FV_DB::local( $n->starts_at ) ) . '</a> <span class="description">(' . esc_html( self::ago( strtotime( $n->starts_at . ' UTC' ) ) ) . ')</span>';
+			} else {
+				echo '<span class="description">' . esc_html__( 'Not scheduled', 'formal-voting' ) . '</span>';
+			}
+			/* translators: %d: number of meetings */
+			echo '</dd><dt>' . esc_html__( 'Past 12 months', 'formal-voting' ) . '</dt><dd>' . esc_html( sprintf( _n( '%d meeting', '%d meetings', $r['held'], 'formal-voting' ), $r['held'] ) ) . '</dd></dl>';
+
+			// Projects.
+			$shown = array_filter( $r['plist'], function ( $x ) use ( $show_done ) { return $show_done || 'done' !== $x[0]->status; } );
+			$hidden_done = count( $r['plist'] ) - count( $shown );
+			$counts = array();
+			foreach ( array( 'active', 'planned', 'on_hold', 'done' ) as $s ) {
+				$k = count( array_filter( $r['plist'], function ( $x ) use ( $s ) { return $s === $x[0]->status; } ) );
+				if ( $k ) {
+					$counts[] = '<span class="fv-badge fv-proj-' . $s . '">' . (int) $k . ' ' . esc_html( FV_Projects::status_label( $s ) ) . '</span>';
+				}
+			}
+			echo '<h3>' . esc_html__( 'Projects', 'formal-voting' ) . ' ' . implode( ' ', $counts ) . '</h3>'; // phpcs:ignore -- built from escaped parts.
+			if ( ! $r['plist'] ) {
+				echo '<p class="description">' . esc_html__( 'No projects recorded.', 'formal-voting' ) . ' <a class="fv-noprint" href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) . '#fv-projects' ) . '">' . esc_html__( 'Add one', 'formal-voting' ) . '</a></p>';
+			}
+			if ( $shown ) {
+				echo '<ul class="fv-dash-projects">';
+				foreach ( $shown as $x ) {
+					list( $p, $latest, $n_upd, $late, $stale ) = $x;
+					echo '<li class="fv-dash-proj is-' . esc_attr( $p->status ) . '"><div class="fv-dash-proj-head"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id, 'fv_project' => $p->id ) ) . '#fv-projects' ) . '"><strong>' . esc_html( $p->title ) . '</strong></a> <span class="fv-badge fv-proj-' . esc_attr( $p->status ) . '">' . esc_html( FV_Projects::status_label( $p->status ) ) . '</span>';
+					if ( $late ) {
+						echo ' <span class="fv-badge fv-dash-flag-bad">' . esc_html__( 'past finish date', 'formal-voting' ) . '</span>';
+					}
+					if ( $stale ) {
+						echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'no recent update', 'formal-voting' ) . '</span>';
+					}
+					echo '</div><div class="fv-dash-proj-time">' . esc_html( FV_Projects::timeline( $p ) ) . '</div>';
+					if ( '' !== trim( (string) $p->kpi ) ) {
+						echo '<div class="fv-dash-proj-kpi"><span>' . esc_html__( 'KPI:', 'formal-voting' ) . '</span> ' . esc_html( wp_trim_words( $p->kpi, 25 ) ) . '</div>';
+					}
+					if ( $latest ) {
+						/* translators: 1: date, 2: how long ago */
+						echo '<div class="fv-dash-proj-upd"><span class="fv-dash-upd-date">' . esc_html( sprintf( __( 'Latest update %1$s (%2$s)', 'formal-voting' ), FV_Projects::fmt_date( $latest->update_date, 'en' ), self::ago( strtotime( $latest->update_date . ' 12:00:00' ) ) ) ) . ( $latest->author_name ? ' — ' . esc_html( $latest->author_name ) : '' ) . ( $n_upd > 1 ? ' · ' . esc_html( sprintf( _n( '%d update in all', '%d updates in all', $n_upd, 'formal-voting' ), $n_upd ) ) : '' ) . '</span><br>' . esc_html( wp_trim_words( wp_strip_all_tags( (string) $latest->body ), 40 ) ) . '</div>';
+					} else {
+						echo '<div class="fv-dash-proj-upd is-none">' . esc_html__( 'No updates yet.', 'formal-voting' ) . '</div>';
+					}
+					echo '</li>';
+				}
+				echo '</ul>';
+			}
+			if ( $hidden_done ) {
+				/* translators: %d: count */
+				echo '<p class="description fv-noprint">' . esc_html( sprintf( _n( '+ %d completed project (hidden)', '+ %d completed projects (hidden)', $hidden_done, 'formal-voting' ), $hidden_done ) ) . '</p>';
+			}
+			echo '</section>';
+		}
+		echo '</div>';
+	}
+
 	private static function item_line( $b, $m ) {
 		$out = FV_Items::outcome_line( $b, $m, 'en' );
 		if ( '' !== $out ) {

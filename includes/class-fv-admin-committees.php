@@ -137,7 +137,7 @@ class FV_Admin_Committees {
 		if ( FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
 			if ( ! FV_Admin::$front ) {
-				echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Compare committees & recent work', 'formal-voting' ) . '</a>';
+				echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Committees dashboard', 'formal-voting' ) . '</a>';
 			}
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'cards' ) ) ) . '">' . esc_html__( 'Membership cards', 'formal-voting' ) . '</a>';
