@@ -195,3 +195,14 @@
 .fv-candidates h4{margin:0 0 6px;font-size:15px}
 .fv-candidates ul{margin:0;padding-left:20px}
 .fv-candidates li{margin:2px 0}
+.fv-movers.is-live{border-top:0;padding:12px 14px;border-radius:8px;background:#f0f6fc;border:1px solid #c5d9ed}
+.fv-movers.is-needed{background:#fff7d6;border:2px solid #e0a800;box-shadow:0 0 0 0 rgba(224,168,0,.6);animation:fvPulse 2s ease-out 3}
+@keyframes fvPulse{0%{box-shadow:0 0 0 0 rgba(224,168,0,.55)}70%{box-shadow:0 0 0 10px rgba(224,168,0,0)}100%{box-shadow:0 0 0 0 rgba(224,168,0,0)}}
+.fv-mover-prompt{flex-basis:100%;margin:0 0 4px;font-weight:700;font-size:15px;color:#5c4400}
+.fv-movers .fv-mover-go{font-size:17px;padding:12px 22px;min-height:48px}
+.fv-mover-result{margin:0;font-weight:700;font-size:15px}
+.fv-mover-result.is-ok{color:#1d6b2f}
+.fv-mover-result.is-err{color:#b32d2e}
+.fv-mover-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:1000;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100% - 24px);white-space:nowrap;padding:12px 18px;border-radius:999px;background:#1d2327;color:#fff!important;text-decoration:none!important;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.fv-mover-bar strong{background:#e0a800;color:#1d2327;border-radius:999px;padding:4px 12px;white-space:nowrap}
+@media print{.fv-mover-bar{display:none}}

@@ -187,6 +187,26 @@ class FV_Frontend {
 				return Array.prototype.some.call(document.querySelectorAll('textarea.fv-hold'),function(t){ return t===document.activeElement || t.value!==t.defaultValue; });
 			}
 			function reload(){ save(); var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.hash=''; window.location.replace(u.toString()); }
+			window.fvReload=reload;
+<?php if ( ! $detail ) : ?>
+			// "I move" / "I second": send in the background and say so at once, then refresh in place.
+			document.addEventListener('submit',function(e){
+				var f=e.target;
+				if(!f.classList || !f.classList.contains('fv-mover-form')){ return; }
+				e.preventDefault();
+				var b=f.querySelector('button');
+				if(!b || b.disabled){ return; }
+				b.disabled=true; b.textContent=<?php echo wp_json_encode( FV_I18n::t( 'mv_sending' ) ); ?>;
+				var fd=new FormData(f); fd.append('fv_ajax','1');
+				fetch(window.location.href,{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(j){
+					var box=f.closest('.fv-movers'), p=document.createElement('p');
+					p.className='fv-mover-result '+(j.ok ? 'is-ok' : 'is-err'); p.textContent=(j.ok ? '\u2713 ' : '')+j.msg;
+					box.innerHTML=''; box.appendChild(p);
+					if(j.ok){ var bar=document.querySelector('.fv-mover-bar'); if(bar){ bar.parentNode.removeChild(bar); } }
+					setTimeout(reload, j.ok ? 900 : 3000);
+				}).catch(function(){ f.submit(); });
+			},true);
+<?php endif; ?>
 			function tick(){
 				if(busy || document.hidden){ return; }
 				busy=true;
@@ -310,6 +330,10 @@ class FV_Frontend {
 					self::redirect( $url, 'session' );
 				}
 				$code = self::motion_person( $meeting, $voter, FV_DB::ballot( absint( $_POST['fv_item'] ?? 0 ) ), sanitize_key( $_POST['fv_do'] ?? '' ) );
+				if ( ! empty( $_POST['fv_ajax'] ) ) {
+					// Clicked with the page's script: answer at once, no page reload needed for feedback.
+					wp_send_json( array( 'ok' => in_array( $code, array( 'mv_moved', 'mv_seconded', 'mv_withdrawn' ), true ), 'msg' => FV_I18n::t( 'msg_' . $code ) ) );
+				}
 				self::redirect( $url, $code );
 				break;
 
@@ -490,7 +514,7 @@ class FV_Frontend {
 				echo '<details class="fv-card fv-ballot fv-ballot-final" data-fv-item="' . (int) $b->id . '"><summary><span class="fv-sum-main"><h3>' . $head . '</h3>' . ( $out ? '<span class="fv-outcome fv-outcome-' . esc_attr( $out[1] ) . '">' . esc_html( $out[0] ) . '</span>' : '' ) . '</span><span class="fv-sum-side">' . $badges . ( FV_Minute_Notes::can_contribute( $meeting, $voter ) ? '<span class="fv-add-min" role="button" tabindex="0" data-item="' . (int) $b->id . '">&#9998; ' . esc_html( FV_I18n::t( 'add_min_short' ) ) . '</span>' : '' ) . '<span class="fv-more"><span class="fv-more-show">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span><span class="fv-more-hide">' . esc_html( FV_I18n::t( 'hide_details' ) ) . '</span></span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- escaped above.
 			} else {
 				$cls = 'fv-card fv-ballot' . ( $is_cur ? ' fv-item-current' : '' ) . ( $open ? ' fv-ballot-open' : '' ) . ( $todo ? ' fv-ballot-todo' : '' );
-				echo '<div class="' . esc_attr( $cls ) . '" data-fv-item="' . (int) $b->id . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
+				echo '<div class="' . esc_attr( $cls ) . '" id="fv-item-' . (int) $b->id . '" data-fv-item="' . (int) $b->id . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
 			}
 
 			$desc = FV_I18n::ballot_desc( $b );
@@ -529,6 +553,7 @@ class FV_Frontend {
 			echo FV_Minute_Notes::render_front( $meeting, $b, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 			echo $done ? '</div></details>' : '</div>';
 		}
+		echo self::mover_bar( $meeting, $voter, $agenda, $numbers ); // phpcs:ignore -- escaped inside.
 		echo FV_Suggestions::render_front( $meeting, $voter ); // phpcs:ignore -- escaped inside.
 		echo FV_Minute_Notes::render_front( $meeting, null, $voter, $mn_app, $mn_mine ); // phpcs:ignore -- escaped inside.
 		echo '<p class="fv-meta fv-refresh">' . esc_html( FV_I18n::t( 'auto_refresh' ) ) . '</p>';
@@ -661,23 +686,63 @@ class FV_Frontend {
 				. wp_nonce_field( 'fv_motion_person_' . $meeting->id, '_fv_nonce', false, false )
 				. '<button type="submit" class="fv-btn fv-btn-small fv-mover-btn ' . esc_attr( $cls ) . '"' . ( $on ? '' : ' disabled aria-disabled="true"' ) . '>' . esc_html( $label ) . '</button></form>';
 		};
-		$out = '<div class="fv-movers' . ( $live ? '' : ' is-waiting' ) . '">';
+		$need = $live && ! $me_m && ! $me_s && ( ! $mover || ! $second );
+		$out  = '<div class="fv-movers' . ( $live ? ' is-live' : ' is-waiting' ) . ( $need ? ' is-needed' : '' ) . '">';
+		if ( $need ) {
+			$out .= '<p class="fv-mover-prompt">' . esc_html( FV_I18n::t( $mover ? 'mv_prompt_second' : 'mv_prompt_move' ) ) . '</p>';
+		}
 		if ( $me_m ) {
 			$out .= '<span class="fv-mover-me">' . esc_html( FV_I18n::t( 'mv_you_moved' ) ) . '</span>' . $btn( 'withdraw', FV_I18n::t( 'mv_withdraw' ), true, 'fv-btn-ghost' );
 		} elseif ( $me_s ) {
 			$out .= '<span class="fv-mover-me">' . esc_html( FV_I18n::t( 'mv_you_seconded' ) ) . '</span>' . $btn( 'withdraw', FV_I18n::t( 'mv_withdraw' ), true, 'fv-btn-ghost' );
 		} else {
 			if ( ! $mover ) {
-				$out .= $btn( 'move', '✋ ' . FV_I18n::t( 'mv_move' ), true );
+				$out .= $btn( 'move', '✋ ' . FV_I18n::t( 'mv_move' ), true, 'fv-mover-go' );
 			}
-			$out .= $btn( 'second', '✋ ' . FV_I18n::t( 'mv_second' ), $mover );
+			$out .= $btn( 'second', '✋ ' . FV_I18n::t( 'mv_second' ), $mover, $mover ? 'fv-mover-go' : '' );
 		}
 		if ( ! $live ) {
 			$out .= '<span class="fv-meta fv-mover-hint">' . esc_html( FV_I18n::t( 'mv_wait' ) ) . '</span>';
-		} elseif ( ! $mover && ! $me_m ) {
-			$out .= '<span class="fv-meta fv-mover-hint">' . esc_html( FV_I18n::t( 'mv_need_mover' ) ) . '</span>';
 		}
 		return $out . '</div>';
+	}
+
+	/**
+	 * A bar pinned to the bottom of the screen when the current item's motion (or one of its amendments) still
+	 * needs a mover or seconder that this voting member can provide, with a link to jump to it.
+	 */
+	private static function mover_bar( $meeting, $voter, $agenda, $numbers ) {
+		$cur = (int) $meeting->current_item_id;
+		if ( ! $cur || FV_Preview::is_preview_voter( $voter ) || ! self::can_move( $meeting, $voter ) || 'adjourned' === $meeting->status ) {
+			return '';
+		}
+		$top = null;
+		foreach ( $agenda as $b ) {
+			if ( (int) $b->id === $cur ) {
+				$top = $b;
+				break;
+			}
+		}
+		if ( ! $top ) {
+			return '';
+		}
+		$check = array_merge( FV_Items::pending_amendments( $top ), array( $top ) );
+		foreach ( $check as $b ) {
+			if ( ! FV_Items::has_motion( $b ) || ! self::motion_open( $b, $meeting ) ) {
+				continue;
+			}
+			$mover  = FV_Items::has_person( $b, 'mover' );
+			$second = FV_Items::has_person( $b, 'seconder' );
+			if ( $mover && $second ) {
+				continue;
+			}
+			if ( (int) $b->mover_voter_id === (int) $voter->id || (int) $b->seconder_voter_id === (int) $voter->id ) {
+				return '';
+			}
+			$num = $numbers[ $b->id ] ?? ( $numbers[ $top->id ] ?? '' );
+			return '<a class="fv-mover-bar" href="#fv-item-' . (int) $top->id . '"><span>' . esc_html( FV_I18n::t( $mover ? 'mv_bar_second' : 'mv_bar_move', $num ) ) . '</span><strong>' . esc_html( FV_I18n::t( 'mv_bar_go' ) ) . ' &#8595;</strong></a>';
+		}
+		return '';
 	}
 
 	/** Handle "I move" / "I second" / "Withdraw" from the meeting page. Returns a message code. */
