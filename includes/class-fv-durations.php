@@ -15,6 +15,21 @@ class FV_Durations {
 	const MAX_SESSION = 12 * HOUR_IN_SECONDS;
 
 	private static $cache = array();
+	private static $times = array();
+
+	/**
+	 * When the meeting actually started and finished (UTC 'Y-m-d H:i:s'), from the same log: the first
+	 * "Start meeting" and the last adjournment. Either may be null (not started / still running / left open
+	 * with no end time entered).
+	 * @return array{start:?string, end:?string}
+	 */
+	public static function times( $m ) {
+		if ( ! $m ) {
+			return array( 'start' => null, 'end' => null );
+		}
+		self::minutes( $m );
+		return self::$times[ (int) $m->id ] ?? array( 'start' => null, 'end' => null );
+	}
 
 	/** Minutes the meeting ran, or null when unknown (not started, still running, or left open). */
 	public static function minutes( $m ) {
@@ -30,9 +45,16 @@ class FV_Durations {
 
 	private static function compute( $m ) {
 		global $wpdb;
-		if ( 'adjourned' !== $m->status ) {
-			return null;
-		}
+		$first = null;
+		$any   = null;
+		$last  = null;
+		$ok    = true;
+		$keep  = function () use ( $m, &$first, &$last, &$ok ) {
+			self::$times[ (int) $m->id ] = array(
+				'start' => $first ? gmdate( 'Y-m-d H:i:s', $first ) : null,
+				'end'   => $last && $ok ? gmdate( 'Y-m-d H:i:s', $last ) : null,
+			);
+		};
 		$events = (array) $wpdb->get_results( $wpdb->prepare(
 			'SELECT action, detail, created_at FROM ' . FV_DB::t( 'audit' ) . " WHERE meeting_id = %d AND action IN ('meeting_in_progress','meeting_adjourned','meeting_ended_without_motion','test_mode_on','test_mode_off_reset','test_mode_off_kept') ORDER BY created_at, id",
 			$m->id
@@ -58,6 +80,7 @@ class FV_Durations {
 				case 'meeting_in_progress':
 					if ( ! $test && null === $start ) {
 						$start = $t;
+						$any   = null === $any ? $t : $any;
 					}
 					break;
 				case 'meeting_adjourned':
@@ -75,11 +98,17 @@ class FV_Durations {
 						$start = ( $s < $end && $end - $s <= self::MAX_SESSION ) ? $s : null;
 					}
 					if ( null !== $start ) {
-						$len = $end - $start;
+						$any   = null === $any ? $start : $any;
+						$len   = $end - $start;
 						if ( $len > self::MAX_SESSION ) {
-							return null; // Left open: the real length can't be told.
+							$ok = false; // Left open: the real end (and length) can't be told.
 						}
 						if ( $len >= 60 ) {
+							// Times come from real sessions, not a start/stop clicked by mistake.
+							$first = null === $first ? $start : $first;
+							$last  = $end;
+						}
+						if ( $len >= 60 && $len <= self::MAX_SESSION ) {
 							$secs += $len;
 							$known = true;
 						}
@@ -88,7 +117,25 @@ class FV_Durations {
 					break;
 			}
 		}
-		return $known ? (int) round( $secs / 60 ) : null;
+		if ( null === $first ) {
+			$first = $any;
+		}
+		if ( 'adjourned' !== $m->status ) {
+			$last  = null; // Still running: started, not finished.
+			$first = null !== $start ? ( null !== $first ? $first : $start ) : $first;
+		}
+		$keep();
+		return $known && $ok && 'adjourned' === $m->status ? (int) round( $secs / 60 ) : null;
+	}
+
+	/** "42 min", "1 h 35 min". */
+	public static function short( $min, $lang = 'en' ) {
+		$min = (int) $min;
+		if ( $min < 60 ) {
+			return $min . ' min';
+		}
+		$r = $min % 60;
+		return intdiv( $min, 60 ) . ' h' . ( $r ? ' ' . ( 'fr' === $lang ? sprintf( '%02d', $r ) : $r . ' min' ) : '' );
 	}
 
 	/** "45 min", "95 min (1 h 35 min)". */

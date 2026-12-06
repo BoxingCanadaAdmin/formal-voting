@@ -42,6 +42,10 @@ class FV_Minutes {
 			'approved'     => array( 'Approved on %s.', 'Approuvé le %s.' ),
 			'committee'    => array( 'Committee', 'Comité' ),
 			'location'     => array( 'Location', 'Lieu' ),
+			'started'      => array( 'Time started', 'Heure de début' ),
+			'finished'     => array( 'Time finished', 'Heure de fin' ),
+			'length'       => array( 'length %s', 'durée %s' ),
+			'not_finished' => array( 'Meeting still in progress', 'Réunion en cours' ),
 			'present'      => array( 'Present: %s.', 'Présents : %s.' ),
 			'absent'       => array( 'Absent: %s.', 'Absents : %s.' ),
 			'att_present'  => array( 'Present (%1$d of %2$d)', 'Présents (%1$d sur %2$d)' ),
@@ -202,6 +206,15 @@ class FV_Minutes {
 		}
 		$info[ self::l( $lang, 'type' ) ] = isset( $types[ $m->meeting_type ] ) ? $types[ $m->meeting_type ][ 'fr' === $lang ? 1 : 0 ] : $m->meeting_type;
 		$info[ self::l( $lang, 'date' ) ] = $m->starts_at ? FV_I18n::datetime( $m->starts_at, $lang ) : ( $m->meeting_date ? wp_date( 'fr' === $lang ? 'j/m/Y' : 'F j, Y', strtotime( $m->meeting_date . ' 12:00:00' ) ) : '—' );
+		// Actual times, from when the meeting was started and adjourned in the system.
+		$tm  = FV_Durations::times( $m );
+		$len = FV_Durations::minutes( $m );
+		$tf  = function ( $utc ) use ( $lang, $m ) {
+			$same = $m->starts_at && get_date_from_gmt( $utc, 'Y-m-d' ) === get_date_from_gmt( $m->starts_at, 'Y-m-d' );
+			return $same ? get_date_from_gmt( $utc, 'fr' === $lang ? 'G \h i' : 'g:i a' ) : FV_I18n::datetime( $utc, $lang );
+		};
+		$info[ self::l( $lang, 'started' ) ]  = $tm['start'] ? $tf( $tm['start'] ) : '—';
+		$info[ self::l( $lang, 'finished' ) ] = $tm['end'] ? $tf( $tm['end'] ) . ( null !== $len ? ' (' . self::l( $lang, 'length', FV_Durations::short( $len, $lang ) ) . ')' : '' ) : ( 'adjourned' === $m->status ? '—' : self::l( $lang, 'not_finished' ) );
 		if ( $m->location ) {
 			$info[ self::l( $lang, 'location' ) ] = $m->location;
 		}
