@@ -159,8 +159,13 @@ class FV_Specials {
 	/** Best guess at when a meeting that was left open actually ended: its last recorded activity. */
 	public static function last_activity( $m ) {
 		global $wpdb;
-		$t = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(created_at) FROM ' . FV_DB::t( 'audit' ) . ' WHERE meeting_id = %d AND action NOT LIKE %s AND created_at >= %s', $m->id, 'meeting_%', $m->starts_at ? $m->starts_at : '1970-01-01' ) );
-		return $t ? $t : ( $m->starts_at ? $m->starts_at : FV_DB::now() );
+		if ( ! $m->starts_at ) {
+			return FV_DB::now();
+		}
+		// Only what happened during the meeting itself (the 10 hours after it started), not later admin work.
+		$until = gmdate( 'Y-m-d H:i:s', strtotime( $m->starts_at . ' UTC' ) + 10 * HOUR_IN_SECONDS );
+		$t     = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(created_at) FROM ' . FV_DB::t( 'audit' ) . " WHERE meeting_id = %d AND created_at BETWEEN %s AND %s AND action NOT LIKE 'meeting\\_%%' AND action NOT LIKE 'download%%' AND action NOT LIKE 'test\\_%%' AND action NOT LIKE 'preview%%'", $m->id, $m->starts_at, $until ) );
+		return $t ? $t : $m->starts_at;
 	}
 
 	/** Panel on the meeting screen: end the meeting now, with or without a motion. */
