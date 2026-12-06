@@ -89,26 +89,65 @@ class FV_Leaderboard {
 		return $h . '</ol>' . ( $more ? '<p class="fv-meta fv-lb-more">' . esc_html( FV_I18n::t( 1 === $more ? 'lb_more_1' : 'lb_more', $more ) ) . '</p>' : '' ) . '</div>';
 	}
 
+	/** "Meeting time" panel: total / average / longest / shortest, or this meeting against the committee average. */
+	private static function time_board( $c, $m, $lang ) {
+		global $wpdb;
+		$held = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . " WHERE committee_id = %d AND status <> 'scheduled' ORDER BY starts_at", $c->id ) );
+		$s    = FV_Durations::summary( $held );
+		$row  = function ( $label, $val, $sub = '' ) {
+			return '<li><span class="fv-lb-name">' . esc_html( $label ) . ( '' !== $sub ? ' <span class="fv-meta">' . esc_html( $sub ) . '</span>' : '' ) . '</span><span class="fv-lb-n">' . esc_html( $val ) . '</span></li>';
+		};
+		$date = function ( $x ) use ( $lang ) {
+			return $x && $x->starts_at ? '(' . FV_Projects::fmt_date( get_date_from_gmt( $x->starts_at, "Y-m-d" ), $lang ) . ')' : '';
+		};
+		$h = '<div class="fv-lb-board fv-lb-time"><h4>&#9201; ' . esc_html( FV_I18n::t( 'lb_time' ) ) . '</h4>';
+		if ( $m ) {
+			$len = FV_Durations::minutes( $m );
+			if ( null === $len && ! $s['timed'] ) {
+				return $h . '<p class="fv-meta">' . esc_html( FV_I18n::t( 'lb_none' ) ) . '</p></div>';
+			}
+			$h .= '<ul class="fv-lb-list">' . $row( FV_I18n::t( 'lb_t_this' ), FV_Durations::fmt( $len, $lang ) );
+			if ( $s['timed'] > 1 ) {
+				$h .= $row( FV_I18n::t( 'lb_t_cmp' ), FV_Durations::fmt( $s['avg'], $lang ) );
+			}
+			return $h . '</ul></div>';
+		}
+		if ( ! $s['timed'] ) {
+			return $h . '<p class="fv-meta">' . esc_html( FV_I18n::t( 'lb_none' ) ) . '</p></div>';
+		}
+		$h .= '<ul class="fv-lb-list">' . $row( FV_I18n::t( 'lb_t_total' ), FV_Durations::fmt( $s['total'], $lang ) ) . $row( FV_I18n::t( 'lb_t_avg' ), FV_Durations::fmt( $s['avg'], $lang ) );
+		if ( $s['timed'] > 1 ) {
+			$h .= $row( FV_I18n::t( 'lb_t_long' ), FV_Durations::fmt( $s['long_min'], $lang ), $date( $s['longest'] ) ) . $row( FV_I18n::t( 'lb_t_short' ), FV_Durations::fmt( $s['short_min'], $lang ), $date( $s['shortest'] ) );
+		}
+		$h .= '</ul>';
+		if ( $s['timed'] < count( $held ) ) {
+			$h .= '<p class="fv-meta fv-lb-more">' . esc_html( FV_I18n::t( 'lb_t_timed', $s['timed'], count( $held ) ) ) . '</p>';
+		}
+		return $h . '</div>';
+	}
+
 	/** The leaderboard card for a committee (all meetings held) or, with $m, for one meeting. */
 	public static function render( $c, $m = null ) {
 		$d = self::data( (int) $c->id, $m ? (int) $m->id : 0 );
 		if ( ! $d['meetings'] ) {
 			return '';
 		}
-		if ( $m && ! $d['moved'] && ! $d['seconded'] && ! $d['votes'] ) {
+		$len = $m ? FV_Durations::minutes( $m ) : null;
+		if ( $m && ! $d['moved'] && ! $d['seconded'] && ! $d['votes'] && null === $len ) {
 			return '';
 		}
 		$lang  = FV_I18n::lang();
 		$names = self::names( (int) $c->id );
 		$total = $d['meetings'];
 		$h     = '<details class="fv-card fv-leaderboard"' . ( $m ? '' : ' open' ) . '><summary><h3>&#127942; ' . esc_html( FV_I18n::t( $m ? 'lb_meeting' : 'lb_committee' ) ) . '</h3>'
-			. ( $m ? ( $d['present'] ? ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( 'lb_present', $d['present'] ) ) . '</span>' : '' ) : ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( 1 === $total ? 'lb_meetings_1' : 'lb_meetings', $total ) ) . '</span>' ) . '</summary><div class="fv-lb-grid">';
+			. ( $m ? ( $d['present'] ? ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( 'lb_present', $d['present'] ) ) . '</span>' : '' ) . ( null !== $len ? ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( 'lb_length', FV_Durations::fmt( $len, $lang ) ) ) . '</span>' : '' ) : ' <span class="fv-meta">· ' . esc_html( FV_I18n::t( 1 === $total ? 'lb_meetings_1' : 'lb_meetings', $total ) ) . '</span>' ) . '</summary><div class="fv-lb-grid">';
+		$h    .= self::time_board( $c, $m, $lang );
 		if ( ! $m ) {
 			$h .= self::board( FV_I18n::t( 'lb_attend' ), $d['attend'], $names, function ( $n ) use ( $total ) { return FV_I18n::t( 'lb_of', $n, $total ); }, $lang );
 		}
 		$h .= self::board( FV_I18n::t( 'lb_moved' ), $d['moved'], $names, function ( $n ) { return (string) $n; }, $lang );
 		$h .= self::board( FV_I18n::t( 'lb_seconded' ), $d['seconded'], $names, function ( $n ) { return (string) $n; }, $lang );
 		$h .= self::board( FV_I18n::t( 'lb_votes' ), $d['votes'], $names, function ( $n ) { return (string) $n; }, $lang );
-		return $h . '</div><p class="fv-meta fv-lb-note">' . esc_html( FV_I18n::t( 'lb_note' ) ) . '</p></details>';
+		return $h . '</div><p class="fv-meta fv-lb-note">' . esc_html( FV_I18n::t( 'lb_note' ) . ' ' . FV_I18n::t( 'lb_t_note' ) ) . '</p></details>';
 	}
 }

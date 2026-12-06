@@ -46,6 +46,7 @@ class FV_Overview {
 			}
 		}
 		$final = "'" . implode( "','", array_map( 'esc_sql', FV_Items::final_states() ) ) . "'";
+		$time  = FV_Durations::summary( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$mt} m WHERE {$held}", ...$args ) ) ); // phpcs:ignore
 		return array(
 			'members'   => count( FV_Committees::members( $c->id ) ),
 			'held'      => (int) $q( "SELECT COUNT(*) FROM {$mt} m WHERE {$held}" ),
@@ -53,6 +54,11 @@ class FV_Overview {
 			'votes'     => (int) $q( "SELECT COUNT(*) FROM {$p} pa JOIN {$b} b ON b.id = pa.ballot_id JOIN {$mt} m ON m.id = b.meeting_id WHERE {$held}" ),
 			'moved'     => (int) $q( "SELECT COUNT(*) FROM {$b} b JOIN {$mt} m ON m.id = b.meeting_id WHERE {$held} AND ( b.mover_voter_id > 0 OR b.mover_name <> '' )" ),
 			'attend'    => $pct ? round( array_sum( $pct ) / count( $pct ) ) : null,
+			'minutes'   => $time['total'],
+			'avg_min'   => $time['avg'],
+			'longest'   => $time['long_min'],
+			'shortest'  => $time['short_min'],
+			'timed'     => $time['timed'],
 			'last'      => $q( "SELECT MAX(m.starts_at) FROM {$mt} m WHERE {$held}" ),
 			'next'      => $wpdb->get_var( $wpdb->prepare( "SELECT MIN(starts_at) FROM {$mt} WHERE committee_id = %d AND status = 'scheduled' AND starts_at >= %s", $c->id, gmdate( 'Y-m-d H:i:s', time() - 6 * HOUR_IN_SECONDS ) ) ), // phpcs:ignore
 		);
@@ -106,10 +112,14 @@ class FV_Overview {
 			'moved'     => __( 'Motions moved', 'formal-voting' ),
 			'votes'     => __( 'Votes cast', 'formal-voting' ),
 			'attend'    => __( 'Average attendance', 'formal-voting' ),
+			'minutes'   => __( 'Total meeting time (min)', 'formal-voting' ),
+			'avg_min'   => __( 'Average meeting (min)', 'formal-voting' ),
+			'longest'   => __( 'Longest meeting (min)', 'formal-voting' ),
+			'shortest'  => __( 'Shortest meeting (min)', 'formal-voting' ),
 		);
 		// Most / fewest lines.
 		echo '<div class="fv-overview-ranks">';
-		foreach ( array( 'held' => array( __( 'Met the most', 'formal-voting' ), __( 'Met the fewest', 'formal-voting' ) ), 'votes' => array( __( 'Most votes cast', 'formal-voting' ), __( 'Fewest votes cast', 'formal-voting' ) ), 'decisions' => array( __( 'Most decisions', 'formal-voting' ), __( 'Fewest decisions', 'formal-voting' ) ), 'attend' => array( __( 'Best attendance', 'formal-voting' ), __( 'Lowest attendance', 'formal-voting' ) ) ) as $k => $labels ) {
+		foreach ( array( 'held' => array( __( 'Met the most', 'formal-voting' ), __( 'Met the fewest', 'formal-voting' ) ), 'votes' => array( __( 'Most votes cast', 'formal-voting' ), __( 'Fewest votes cast', 'formal-voting' ) ), 'decisions' => array( __( 'Most decisions', 'formal-voting' ), __( 'Fewest decisions', 'formal-voting' ) ), 'attend' => array( __( 'Best attendance', 'formal-voting' ), __( 'Lowest attendance', 'formal-voting' ) ), 'minutes' => array( __( 'Most time in meetings', 'formal-voting' ), __( 'Least time in meetings', 'formal-voting' ) ), 'avg_min' => array( __( 'Longest meetings on average', 'formal-voting' ), __( 'Shortest meetings on average', 'formal-voting' ) ) ) as $k => $labels ) {
 			$vals = array_filter( $rows, function ( $r ) use ( $k ) { return null !== $r[1][ $k ]; } );
 			if ( count( $vals ) < 2 ) {
 				continue;
@@ -120,7 +130,7 @@ class FV_Overview {
 			$who  = function ( $target ) use ( $vals, $k ) {
 				return implode( ', ', array_map( function ( $r ) { return $r[0]->name; }, array_filter( $vals, function ( $r ) use ( $k, $target ) { return $r[1][ $k ] == $target; } ) ) ); // phpcs:ignore
 			};
-			$fmt = function ( $n ) use ( $k ) { return 'attend' === $k ? $n . '%' : number_format_i18n( $n ); };
+			$fmt = function ( $n ) use ( $k ) { return 'attend' === $k ? $n . '%' : ( in_array( $k, array( 'minutes', 'avg_min' ), true ) ? number_format_i18n( $n ) . ' min' : number_format_i18n( $n ) ); };
 			echo '<div class="fv-rank-card"><div><span class="fv-rank-top">&#9650; ' . esc_html( $labels[0] ) . '</span> <strong>' . esc_html( $who( $max ) ) . '</strong> (' . esc_html( $fmt( $max ) ) . ')</div>';
 			if ( $max != $min ) { // phpcs:ignore
 				echo '<div><span class="fv-rank-low">&#9660; ' . esc_html( $labels[1] ) . '</span> <strong>' . esc_html( $who( $min ) ) . '</strong> (' . esc_html( $fmt( $min ) ) . ')</div>';
@@ -152,7 +162,7 @@ class FV_Overview {
 			echo '<td data-v="' . esc_attr( $s['next'] ? strtotime( $s['next'] ) : 9999999999 ) . '">' . esc_html( $s['next'] ? FV_DB::local( $s['next'], get_option( 'date_format' ) ) : '—' ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Green = highest, amber = lowest in that column. Click a heading to sort. Meetings held = meetings started or adjourned in the period. Decisions = items finalized, carried, defeated or otherwise disposed of (including acclamations). Votes cast = ballots cast by members, whatever their weight. Average attendance = members present as a share of the meeting list.', 'formal-voting' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Green = highest, amber = lowest in that column. Click a heading to sort. Meetings held = meetings started or adjourned in the period. Decisions = items finalized, carried, defeated or otherwise disposed of (including acclamations). Votes cast = ballots cast by members, whatever their weight. Average attendance = members present as a share of the meeting list. Meeting time = from “Start meeting” to adjournment, in minutes; meetings left open with no end time recorded are not counted.', 'formal-voting' ) . '</p>';
 		?>
 <script>
 (function(){
@@ -236,7 +246,8 @@ class FV_Overview {
 				$tot['stale'] += $stale ? 1 : 0;
 				$plist[] = array( $p, $latest, count( $upd[ (int) $p->id ] ?? array() ), $late, $stale );
 			}
-			$rows[] = compact( 'c', 'last', 'next', 'held', 'plist', 'quiet' );
+			$time   = FV_Durations::summary( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$mt} WHERE committee_id = %d AND status <> 'scheduled' AND starts_at >= %s", $c->id, gmdate( 'Y-m-d H:i:s', strtotime( '-12 months' ) ) ) ) ); // phpcs:ignore
+			$rows[] = compact( 'c', 'last', 'next', 'held', 'plist', 'quiet', 'time' );
 		}
 
 		// Totals across all committees.
@@ -279,7 +290,7 @@ class FV_Overview {
 				if ( 'adjourned' !== $m->status ) {
 					echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'still in progress', 'formal-voting' ) . '</span>';
 				}
-				echo '<br><span class="description">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . ' · ' . esc_html( 'approved' === $m->minutes_status ? __( 'minutes approved', 'formal-voting' ) : __( 'minutes in draft', 'formal-voting' ) ) . '</span>';
+				echo '<br><span class="description">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . ' · ' . esc_html( 'approved' === $m->minutes_status ? __( 'minutes approved', 'formal-voting' ) : __( 'minutes in draft', 'formal-voting' ) ) . ( null !== FV_Durations::minutes( $m ) ? ' · ' . esc_html( FV_Durations::fmt( FV_Durations::minutes( $m ) ) ) : '' ) . '</span>';
 			} else {
 				echo '<span class="description">' . esc_html__( 'No meetings held yet', 'formal-voting' ) . '</span>';
 			}
@@ -294,7 +305,7 @@ class FV_Overview {
 				echo '<span class="description">' . esc_html__( 'Not scheduled', 'formal-voting' ) . '</span>';
 			}
 			/* translators: %d: number of meetings */
-			echo '</dd><dt>' . esc_html__( 'Past 12 months', 'formal-voting' ) . '</dt><dd>' . esc_html( sprintf( _n( '%d meeting', '%d meetings', $r['held'], 'formal-voting' ), $r['held'] ) ) . '</dd></dl>';
+			echo '</dd><dt>' . esc_html__( 'Past 12 months', 'formal-voting' ) . '</dt><dd>' . esc_html( sprintf( _n( '%d meeting', '%d meetings', $r['held'], 'formal-voting' ), $r['held'] ) ) . ( null !== $r['time']['total'] ? ' · ' . esc_html( sprintf( __( '%1$s in all, %2$s on average', 'formal-voting' ), FV_Durations::fmt( $r['time']['total'] ), FV_Durations::fmt( $r['time']['avg'] ) ) ) : '' ) . '</dd></dl>';
 
 			// Projects.
 			$shown = array_filter( $r['plist'], function ( $x ) use ( $show_done ) { return $show_done || 'done' !== $x[0]->status; } );
@@ -383,7 +394,7 @@ class FV_Overview {
 				$status = 'adjourned' === $m->status ? __( 'Adjourned', 'formal-voting' ) : __( 'In progress', 'formal-voting' );
 				echo '<div class="fv-recent-meeting"><h3><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . '</a></h3>';
 				/* translators: 1: date, 2: status, 3: present, 4: on the list */
-				echo '<p class="fv-recent-meta">' . esc_html( sprintf( __( '%1$s · %2$s · %3$d of %4$d members present · minutes %5$s', 'formal-voting' ), FV_DB::local( $m->starts_at, get_option( 'date_format' ) ), $status, (int) $pres->pr, (int) $pres->tot, 'approved' === $m->minutes_status ? __( 'approved', 'formal-voting' ) : __( 'draft', 'formal-voting' ) ) ) . '</p>';
+				echo '<p class="fv-recent-meta">' . esc_html( sprintf( __( '%1$s · %2$s · %3$d of %4$d members present · minutes %5$s', 'formal-voting' ), FV_DB::local( $m->starts_at, get_option( 'date_format' ) ), $status, (int) $pres->pr, (int) $pres->tot, 'approved' === $m->minutes_status ? __( 'approved', 'formal-voting' ) : __( 'draft', 'formal-voting' ) ) . ( null !== FV_Durations::minutes( $m ) ? ' · ' . sprintf( __( 'length %s', 'formal-voting' ), FV_Durations::fmt( FV_Durations::minutes( $m ) ) ) : '' ) ) . '</p>';
 				$agenda  = FV_DB::agenda( $m->id );
 				$numbers = FV_Items::numbers( $agenda );
 				echo '<table class="widefat fv-recent-items"><tbody>';
