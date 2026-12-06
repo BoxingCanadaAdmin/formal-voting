@@ -159,11 +159,34 @@ class FV_Frontend {
 		<script>
 		(function(){
 			var sig=<?php echo wp_json_encode( $sig ); ?>, url=<?php echo wp_json_encode( $url ); ?>, busy=false, pending=false;
+			// Keep the reader's place when the page refreshes itself: remember the agenda item at the top of the
+			// screen (and how far down it was), then put it back in the same spot after the reload.
+			var skey='fv_scroll_<?php echo (int) $meeting_id; ?>';
+			try{ if('scrollRestoration' in history){ history.scrollRestoration='manual'; } }catch(e){}
+			function anchor(){
+				var els=document.querySelectorAll('[data-fv-item]'), i, r;
+				for(i=0;i<els.length;i++){ r=els[i].getBoundingClientRect(); if(r.bottom>0){ return {item:els[i].getAttribute('data-fv-item'), top:r.top}; } }
+				return null;
+			}
+			function save(){
+				var a=anchor(), st={y:window.scrollY, t:Date.now(), path:location.pathname};
+				if(a){ st.item=a.item; st.top=a.top; }
+				try{ sessionStorage.setItem(skey, JSON.stringify(st)); }catch(e){}
+			}
+			function restore(final){
+				var st=null; try{ st=JSON.parse(sessionStorage.getItem(skey)||'null'); }catch(e){}
+				if(!st || st.path!==location.pathname || Date.now()-st.t>60000){ return; }
+				var el=st.item ? document.querySelector('[data-fv-item="'+st.item+'"]') : null;
+				window.scrollTo(0, el ? Math.max(0, el.getBoundingClientRect().top+window.scrollY-st.top) : st.y);
+				if(final){ try{ sessionStorage.removeItem(skey); }catch(e){} }
+			}
+			if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',function(){ restore(false); }); } else { restore(false); }
+			window.addEventListener('load',function(){ restore(true); });
 			function filling(){
 				if(document.querySelector('.fv-vote input:checked')){ return true; }
 				return Array.prototype.some.call(document.querySelectorAll('textarea.fv-hold'),function(t){ return t===document.activeElement || t.value!==t.defaultValue; });
 			}
-			function reload(){ var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.hash=''; window.location.replace(u.toString()); }
+			function reload(){ save(); var u=new URL(window.location.href); u.searchParams.delete('fv_msg'); u.hash=''; window.location.replace(u.toString()); }
 			function tick(){
 				if(busy || document.hidden){ return; }
 				busy=true;
@@ -467,7 +490,7 @@ class FV_Frontend {
 				echo '<details class="fv-card fv-ballot fv-ballot-final" data-fv-item="' . (int) $b->id . '"><summary><span class="fv-sum-main"><h3>' . $head . '</h3>' . ( $out ? '<span class="fv-outcome fv-outcome-' . esc_attr( $out[1] ) . '">' . esc_html( $out[0] ) . '</span>' : '' ) . '</span><span class="fv-sum-side">' . $badges . ( FV_Minute_Notes::can_contribute( $meeting, $voter ) ? '<span class="fv-add-min" role="button" tabindex="0" data-item="' . (int) $b->id . '">&#9998; ' . esc_html( FV_I18n::t( 'add_min_short' ) ) . '</span>' : '' ) . '<span class="fv-more"><span class="fv-more-show">' . esc_html( FV_I18n::t( 'show_details' ) ) . '</span><span class="fv-more-hide">' . esc_html( FV_I18n::t( 'hide_details' ) ) . '</span></span></span></summary><div class="fv-final-body">'; // phpcs:ignore -- escaped above.
 			} else {
 				$cls = 'fv-card fv-ballot' . ( $is_cur ? ' fv-item-current' : '' ) . ( $open ? ' fv-ballot-open' : '' ) . ( $todo ? ' fv-ballot-todo' : '' );
-				echo '<div class="' . esc_attr( $cls ) . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
+				echo '<div class="' . esc_attr( $cls ) . '" data-fv-item="' . (int) $b->id . '"><div class="fv-ballot-head"><h3>' . $head . '</h3><span class="fv-head-badges">' . $badges . '</span></div>'; // phpcs:ignore
 			}
 
 			$desc = FV_I18n::ballot_desc( $b );
