@@ -241,6 +241,29 @@ class FV_PDF {
 		}
 	}
 
+	/** A list of short entries (names) laid out in columns, row by row. */
+	public function columns( $items, $cols = 3, $indent = 0, $lead = 1.4 ) {
+		$cols = max( 1, (int) $cols );
+		$w    = ( $this->cw() - $indent ) / $cols;
+		$lh   = $this->size * $lead;
+		foreach ( array_chunk( array_values( $items ), $cols ) as $row ) {
+			$wrapped = array();
+			$n       = 1;
+			foreach ( $row as $item ) {
+				$lines     = $this->wrap( $item, $w - 8 );
+				$wrapped[] = $lines;
+				$n         = max( $n, count( $lines ) );
+			}
+			$this->ensure( $lh * $n );
+			foreach ( $wrapped as $i => $lines ) {
+				foreach ( $lines as $j => $l ) {
+					$this->raw_text( $this->cl() + $indent + $i * $w, $this->y + $this->size + $j * $lh, $l );
+				}
+			}
+			$this->y += $lh * $n;
+		}
+	}
+
 	/** Label/value rows. */
 	public function definition_list( $pairs, $label_w = 150 ) {
 		foreach ( $pairs as $label => $value ) {

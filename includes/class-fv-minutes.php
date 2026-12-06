@@ -44,6 +44,10 @@ class FV_Minutes {
 			'location'     => array( 'Location', 'Lieu' ),
 			'present'      => array( 'Present: %s.', 'Présents : %s.' ),
 			'absent'       => array( 'Absent: %s.', 'Absents : %s.' ),
+			'att_present'  => array( 'Present (%1$d of %2$d)', 'Présents (%1$d sur %2$d)' ),
+			'att_absent'   => array( 'Invited — did not attend (%d)', 'Convoqués — absents (%d)' ),
+			'att_guests'   => array( 'Guests (%d)', 'Personnes invitées (%d)' ),
+			'att_none'     => array( 'Nobody was recorded as present.', 'Personne n’a été inscrit comme présent.' ),
 			'guests'       => array( 'Guests: %s.', 'Personnes invitées : %s.' ),
 			'status'       => array( 'Status', 'Statut' ),
 			'approval_of'  => array( 'Minutes of the meeting of %s.', 'Procès-verbal de la réunion du %s.' ),
@@ -202,25 +206,57 @@ class FV_Minutes {
 			}
 		}
 		ksort( $branches );
-		$pdf->space( 6 );
-		$pdf->heading( self::l( $lang, 'attendance' ), 12 );
+		$pdf->space( 14 );
+		$pdf->begin_box( 90 );
+		$pdf->box_title( self::l( $lang, 'attendance' ) );
 		if ( $m->committee_id ) {
-			$fmt     = function ( $v ) use ( $lang ) {
-				return ( $v->name ? $v->name : $v->email ) . ( in_array( $v->role, array( 'chair', 'secretary', 'nonvoting' ), true ) ? ' (' . FV_Committees::role_label( $v->role, $lang ) . ')' : '' );
+			// Separate lists — present, invited but absent, guests — each in columns, sorted by name.
+			$fmt  = function ( $v ) use ( $lang ) {
+				$tag = array();
+				if ( in_array( $v->role, array( 'chair', 'secretary', 'nonvoting' ), true ) ) {
+					$tag[] = 'nonvoting' === $v->role ? ( 'fr' === $lang ? 'sans droit de vote' : 'non-voting' ) : FV_Committees::role_label( $v->role, $lang );
+				}
+				if ( $v->province ) {
+					array_unshift( $tag, $v->province );
+				}
+				return ( $v->name ? $v->name : $v->email ) . ( $tag ? ' (' . implode( ', ', $tag ) . ')' : '' );
 			};
-			$present = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'member' === $v->kind && (int) $v->present; } ) );
-			$absent  = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'member' === $v->kind && ! (int) $v->present; } ) );
-			$guests  = array_map( $fmt, array_filter( $voters, function ( $v ) { return 'guest' === $v->kind && (int) $v->present; } ) );
-			$pdf->paragraph( self::l( $lang, 'present', $present ? implode( ', ', $present ) : '—' ) );
+			$pick = function ( $kind, $present ) use ( $voters, $fmt ) {
+				$l = array_filter( $voters, function ( $v ) use ( $kind, $present ) { return $kind === $v->kind && (bool) (int) $v->present === $present; } );
+				usort( $l, function ( $a, $b ) { return strcasecmp( $a->name ? $a->name : $a->email, $b->name ? $b->name : $b->email ); } );
+				return array_map( $fmt, $l );
+			};
+			$present = $pick( 'member', true );
+			$absent  = $pick( 'member', false );
+			$guests  = $pick( 'guest', true );
+			$sub     = function ( $label ) use ( $pdf ) {
+				$pdf->font( true, 10.5 );
+				$pdf->paragraph( $label );
+				$pdf->rule();
+				$pdf->space( 4 );
+				$pdf->font( false, 9.5 );
+			};
+			$sub( self::l( $lang, 'att_present', count( $present ), count( $present ) + count( $absent ) ) );
+			if ( $present ) {
+				$pdf->columns( $present, 2 );
+			} else {
+				$pdf->paragraph( self::l( $lang, 'att_none' ) );
+			}
 			if ( $absent ) {
-				$pdf->paragraph( self::l( $lang, 'absent', implode( ', ', $absent ) ) );
+				$pdf->space( 10 );
+				$sub( self::l( $lang, 'att_absent', count( $absent ) ) );
+				$pdf->columns( $absent, 2 );
 			}
 			if ( $guests ) {
-				$pdf->paragraph( self::l( $lang, 'guests', implode( ', ', $guests ) ) );
+				$pdf->space( 10 );
+				$sub( self::l( $lang, 'att_guests', count( $guests ) ) );
+				$pdf->columns( $guests, 2 );
 			}
+			$pdf->font( false, 10 );
 		} else {
 			$pdf->paragraph( self::l( $lang, 'registered', count( $voters ), count( $took_part ) ) . ( $branches ? ' ' . self::l( $lang, 'branches', implode( ', ', $branches ) ) : '' ) );
 		}
+		$pdf->end_box();
 
 		$pdf->space( 8 );
 		foreach ( $agenda as $b ) {
