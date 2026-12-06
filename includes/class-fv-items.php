@@ -499,6 +499,9 @@ class FV_Items {
 
 	/** One-line outcome for an item, in a language (used in summaries and minutes). */
 	public static function outcome_line( $b, $meeting, $lang ) {
+		if ( '' !== ( $ended = FV_Specials::ended_line( $b, $lang ) ) ) {
+			return $ended;
+		}
 		if ( 'next' === ( $b->special ?? '' ) ) {
 			return FV_Specials::next_line( $b, $lang );
 		}

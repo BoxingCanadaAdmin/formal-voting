@@ -381,7 +381,7 @@ class FV_Admin_Committees {
 		if ( 'scheduled' === $m->status ) {
 			$status_btn( 'in_progress', __( 'Start meeting', 'formal-voting' ), true );
 		} elseif ( 'in_progress' === $m->status ) {
-			$status_btn( 'adjourned', __( 'Adjourn meeting', 'formal-voting' ), true, __( 'Adjourn the meeting?', 'formal-voting' ) );
+			echo '<a class="button button-primary" href="#fv-end" onclick="var d=document.querySelector(\'.fv-end-panel\');if(d){d.open=true;}">' . esc_html__( 'End meeting…', 'formal-voting' ) . '</a> ';
 		} else {
 			$status_btn( 'in_progress', __( 'Reopen meeting', 'formal-voting' ) );
 		}
@@ -397,6 +397,10 @@ class FV_Admin_Committees {
 			FV_Test_Mode::admin_meeting_box( $m );
 		}
 		echo '</p>';
+		if ( 'in_progress' === $m->status ) {
+			echo '<div id="fv-end"></div>';
+			FV_Specials::end_panel( $m );
+		}
 		if ( FV_Test_Mode::is_on( $m ) ) {
 			FV_Test_Mode::admin_meeting_box( $m );
 		}
@@ -792,6 +796,9 @@ class FV_Admin_Committees {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Close all open votes before adjourning.', 'formal-voting' ), 'error' );
 		}
 		$data = array( 'status' => $to );
+		if ( 'in_progress' === $to && 'adjourned' === $m->status ) {
+			FV_Specials::on_reopen( $m->id );
+		}
 		if ( 'in_progress' === $to ) {
 			$data['agenda_published'] = 1; // A meeting in progress always shows its agenda.
 		}

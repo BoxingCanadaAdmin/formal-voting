@@ -280,3 +280,4 @@
 .fv-admin .fv-badge.fv-proj-planned{background:#e5e7eb;color:#374151}.fv-admin .fv-badge.fv-proj-active{background:#dbeafe;color:#1e3a8a}
 .fv-admin .fv-badge.fv-proj-on_hold{background:#fde68a;color:#78350f}.fv-admin .fv-badge.fv-proj-done{background:#dcfce7;color:#166534}
 .fv-admin .fv-badge.fv-dash-flag-warn{background:#fef3c7;color:#92400e}.fv-admin .fv-badge.fv-dash-flag-bad{background:#fee2e2;color:#991b1b}
+.fv-end-panel{margin:10px 0 14px;border-left:4px solid #d97706}.fv-end-panel>summary{cursor:pointer}.fv-end-form input[type=datetime-local]{min-width:240px}.fv-end-open{background:#fff8e5;padding:6px 8px;border-radius:4px}

@@ -255,6 +255,12 @@ class FV_Minutes {
 			} elseif ( FV_Items::is_votable( $b ) ) {
 				$said = self::vote_block( $pdf, $b, $m, $lang );
 			}
+			if ( '' !== ( $el = FV_Specials::ended_line( $b, $lang ) ) ) {
+				$pdf->font( true, 10 );
+				$pdf->paragraph( $el );
+				$pdf->font( false, 10 );
+				$said = true;
+			}
 			if ( ! $said && 'next' === $b->special && '' !== ( $nl = FV_Specials::next_line( $b, $lang ) ) ) {
 				$pdf->paragraph( $nl );
 				$said = true;

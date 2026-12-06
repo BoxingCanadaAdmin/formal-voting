@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Specials {
 
 	public static function init() {
-		foreach ( array( 'next_create', 'next_tbd', 'next_reset' ) as $a ) {
+		foreach ( array( 'next_create', 'next_tbd', 'next_reset', 'meeting_end' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 	}
@@ -128,6 +128,116 @@ class FV_Specials {
 		}
 		$wpdb->update( FV_DB::t( 'meetings' ), array( 'status' => 'adjourned', 'current_item_id' => null ), array( 'id' => $b->meeting_id ) );
 		FV_DB::audit( 'meeting_adjourned', 'motion to adjourn carried', $b->meeting_id, $b->id );
+	}
+
+	/* ------------------------------------------------------- ending without a motion */
+
+	public static function adjourn_item( $mid ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'ballots' ) . " WHERE meeting_id = %d AND special = 'adjourn' LIMIT 1", $mid ) );
+	}
+
+	/** "The meeting ended at 9:14 pm without a formal motion to adjourn." (+ note), or ''. */
+	public static function ended_line( $b, $lang ) {
+		if ( 'adjourn' !== ( $b->special ?? '' ) ) {
+			return '';
+		}
+		$d = self::data( $b );
+		if ( empty( $d['ended'] ) ) {
+			return '';
+		}
+		$time = ! empty( $d['ended_at'] ) ? FV_I18n::datetime( $d['ended_at'], $lang ) : '';
+		if ( 'fr' === $lang ) {
+			$s = 'La réunion a pris fin' . ( $time ? ' le ' . $time : '' ) . ' sans motion formelle de levée.';
+		} else {
+			$s = 'The meeting ended' . ( $time ? ' on ' . $time : '' ) . ' without a formal motion to adjourn.';
+		}
+		$note = trim( (string) ( $d['note'] ?? '' ) );
+		return $s . ( '' !== $note ? ' ' . $note : '' );
+	}
+
+	/** Best guess at when a meeting that was left open actually ended: its last recorded activity. */
+	public static function last_activity( $m ) {
+		global $wpdb;
+		$t = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(created_at) FROM ' . FV_DB::t( 'audit' ) . ' WHERE meeting_id = %d AND action NOT LIKE %s AND created_at >= %s', $m->id, 'meeting_%', $m->starts_at ? $m->starts_at : '1970-01-01' ) );
+		return $t ? $t : ( $m->starts_at ? $m->starts_at : FV_DB::now() );
+	}
+
+	/** Panel on the meeting screen: end the meeting now, with or without a motion. */
+	public static function end_panel( $m ) {
+		$open  = array_filter( FV_DB::ballots( $m->id ), function ( $b ) { return 'open' === $b->status; } );
+		$adj   = self::adjourn_item( $m->id );
+		$fresh = $m->starts_at && ( time() - strtotime( $m->starts_at . ' UTC' ) ) < 8 * HOUR_IN_SECONDS;
+		$guess = $fresh ? FV_DB::now() : self::last_activity( $m );
+		echo '<details class="fv-panel fv-end-panel"' . ( $fresh ? '' : ' open' ) . '><summary><strong>' . esc_html__( 'End this meeting', 'formal-voting' ) . '</strong>';
+		if ( ! $fresh ) {
+			echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'this meeting is still open', 'formal-voting' ) . '</span>';
+		}
+		echo '</summary>';
+		echo '<p class="description">' . esc_html__( 'Use this when the meeting is over but the motion to adjourn was never put — for example the chair simply closed the meeting, or it was left open by mistake. The meeting is marked adjourned and the minutes say it ended without a formal motion.', 'formal-voting' ) . '</p>';
+		FV_Admin::form_open( 'meeting_end', array( 'meeting_id' => $m->id ), 'class="fv-end-form" onsubmit="return confirm(\'' . esc_js( __( 'End this meeting now?', 'formal-voting' ) ) . '\');"' );
+		echo '<p><label><strong>' . esc_html__( 'The meeting ended at', 'formal-voting' ) . '</strong><br><input type="datetime-local" name="ended_at" required value="' . esc_attr( get_date_from_gmt( $guess, 'Y-m-d\TH:i' ) ) . '"></label>';
+		if ( ! $fresh ) {
+			echo '<br><span class="description">' . esc_html__( 'Filled in with the time of the last thing recorded in this meeting. Change it if you know the actual time.', 'formal-voting' ) . '</span>';
+		}
+		echo '</p><p><label><strong>' . esc_html__( 'Note for the minutes (optional)', 'formal-voting' ) . '</strong><br><input type="text" class="large-text" name="note" maxlength="300" placeholder="' . esc_attr__( 'e.g. The Chair declared the meeting closed.', 'formal-voting' ) . '"></label></p>';
+		if ( $open ) {
+			echo '<p class="fv-end-open"><label><input type="checkbox" name="close_open" value="1" required> ' . esc_html( sprintf( _n( 'Close the vote that is still open (%s) and keep the votes cast so far.', 'Close the %d votes that are still open and keep the votes cast so far.', count( $open ), 'formal-voting' ), 1 === count( $open ) ? FV_I18n::ballot_title( reset( $open ), 'en' ) : count( $open ) ) ) . '</label></p>';
+		}
+		if ( $adj && ( FV_Items::has_person( $adj, 'mover' ) || 'draft' !== $adj->status ) ) {
+			echo '<p class="description">' . esc_html__( 'A motion to adjourn was started; it will be left as it is in the record.', 'formal-voting' ) . '</p>';
+		}
+		echo '<p><button class="button button-primary">' . esc_html__( 'End meeting', 'formal-voting' ) . '</button></p></form></details>';
+	}
+
+	public static function do_meeting_end() {
+		global $wpdb;
+		FV_Admin::guard( 'meeting_end' );
+		$m = FV_DB::meeting( absint( $_POST['meeting_id'] ?? 0 ) );
+		if ( ! $m ) {
+			FV_Admin::back( array(), __( 'Meeting not found.', 'formal-voting' ), 'error' );
+		}
+		$back = array( 'view' => 'meeting', 'id' => $m->id );
+		if ( 'adjourned' === $m->status ) {
+			FV_Admin::back( $back, __( 'This meeting has already ended.', 'formal-voting' ), 'error' );
+		}
+		$open = array_filter( FV_DB::ballots( $m->id ), function ( $b ) { return 'open' === $b->status; } );
+		if ( $open && empty( $_POST['close_open'] ) ) {
+			FV_Admin::back( $back, __( 'Some votes are still open. Tick the box to close them, or close them first.', 'formal-voting' ), 'error' );
+		}
+		foreach ( $open as $b ) {
+			FV_Voting::close( $b );
+		}
+		$raw   = sanitize_text_field( wp_unslash( $_POST['ended_at'] ?? '' ) );
+		$ended = preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $raw ) ? get_gmt_from_date( str_replace( 'T', ' ', $raw ) . ':00' ) : FV_DB::now();
+		if ( $ended > FV_DB::now() ) {
+			$ended = FV_DB::now();
+		}
+		$note = sanitize_text_field( wp_unslash( $_POST['note'] ?? '' ) );
+		self::ensure( $m->id );
+		$adj = self::adjourn_item( $m->id );
+		if ( $adj ) {
+			$d = array_merge( self::data( $adj ), array( 'ended' => 1, 'ended_at' => $ended, 'note' => $note, 'by' => get_current_user_id() ) );
+			$wpdb->update( FV_DB::t( 'ballots' ), array( 'special_data' => wp_json_encode( $d ), 'completed' => 1 ), array( 'id' => $adj->id ) );
+		}
+		$wpdb->update( FV_DB::t( 'meetings' ), array( 'status' => 'adjourned', 'current_item_id' => null ), array( 'id' => $m->id ) );
+		FV_DB::audit( 'meeting_ended_without_motion', trim( 'ended ' . $ended . ( $note ? ' — ' . $note : '' ) ), $m->id, $adj ? $adj->id : null );
+		FV_Admin::back( $back, __( 'Meeting ended. The minutes record that it ended without a formal motion to adjourn.', 'formal-voting' ) );
+	}
+
+	/** Reopening a meeting that was ended this way takes the "ended" note off again. */
+	public static function on_reopen( $mid ) {
+		global $wpdb;
+		$adj = self::adjourn_item( $mid );
+		if ( ! $adj ) {
+			return;
+		}
+		$d = self::data( $adj );
+		if ( empty( $d['ended'] ) ) {
+			return;
+		}
+		unset( $d['ended'], $d['ended_at'], $d['note'], $d['by'] );
+		$wpdb->update( FV_DB::t( 'ballots' ), array( 'special_data' => $d ? wp_json_encode( $d ) : '', 'completed' => 0 ), array( 'id' => $adj->id ) );
 	}
 
 	/* ------------------------------------------------------------------ UI */

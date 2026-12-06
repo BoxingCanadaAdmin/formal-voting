@@ -602,6 +602,9 @@ class FV_Frontend {
 	/** One-line outcome for a finished item: array( text, success|fail|neutral ) or null. */
 	private static function outcome_text( $b, $meeting, $show_results ) {
 		$lang = FV_I18n::lang();
+		if ( '' !== ( $ended = FV_Specials::ended_line( $b, $lang ) ) ) {
+			return array( $ended, 'neutral' );
+		}
 		if ( 'election' === $b->ballot_type && in_array( $b->motion_state, array( 'acclaimed', 'unfilled' ), true ) ) {
 			return array( FV_Items::outcome_line( $b, $meeting, $lang ), 'acclaimed' === $b->motion_state ? 'success' : 'neutral' );
 		}
