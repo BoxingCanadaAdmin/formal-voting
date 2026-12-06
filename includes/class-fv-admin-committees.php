@@ -298,6 +298,9 @@ class FV_Admin_Committees {
 		echo '<p><input type="file" name="csv" accept=".csv,text/csv"></p><p><textarea name="csv_text" rows="4" class="large-text code" placeholder="jane@example.org,Jane Doe,ON,chair"></textarea></p>';
 		echo '<p><button class="button">' . esc_html__( 'Import', 'formal-voting' ) . '</button></p></form></div></div>';
 
+		/* ---------- Projects ---------- */
+		FV_Projects::admin_panel( $c );
+
 		/* ---------- Terms of reference documents ---------- */
 		echo '<h2>' . esc_html__( 'Terms of reference documents', 'formal-voting' ) . '</h2>';
 		FV_Admin_Agenda::attachments_panel( null, $c );

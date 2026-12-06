@@ -221,3 +221,18 @@
   .fv-recent-committee{border:0;padding:0}
   a{color:#000;text-decoration:none}
 }
+.fv-project-admin,.fv-project-new{margin:8px 0}
+.fv-project-admin>summary,.fv-project-new>summary{cursor:pointer}
+.fv-project-admin.is-done>summary strong{color:#50575e}
+.fv-project-form{margin-top:10px}
+.fv-bi-row{margin:0 0 10px}
+.fv-bi-row>label{display:block;font-weight:600;margin-bottom:3px}
+.fv-project-form .fv-bi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fv-project-form .fv-bi input,.fv-project-form .fv-bi textarea{width:100%}
+.fv-project-timeline{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin:6px 0 10px}
+.fv-project-timeline fieldset{border:1px solid #dcdcde;border-radius:4px;padding:4px 10px 8px}
+.fv-project-timeline legend{font-weight:600;padding:0 4px}
+.fv-proj-planned{background:#e5e7eb;color:#374151}
+.fv-proj-active{background:#dbeafe;color:#1e3a8a}
+.fv-proj-on_hold{background:#fde68a;color:#78350f}
+.fv-proj-done{background:#dcfce7;color:#166534}

@@ -264,6 +264,7 @@ class FV_Committee_Page {
 				}
 				echo '</ul></div>';
 			}
+			echo FV_Projects::render( $c ); // phpcs:ignore -- escaped inside.
 			echo FV_Leaderboard::render( $c ); // phpcs:ignore -- escaped inside.
 		}
 

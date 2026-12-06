@@ -347,6 +347,8 @@ class FV_Install {
 ) $c;";
 
 		// Links and privately stored documents attached to agenda items.
+		$sql[] = FV_Projects::table_sql( $p, $c );
+
 		$sql[] = "CREATE TABLE {$p}attachments (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   ballot_id bigint(20) unsigned NOT NULL DEFAULT 0,
