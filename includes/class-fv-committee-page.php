@@ -264,6 +264,7 @@ class FV_Committee_Page {
 				}
 				echo '</ul></div>';
 			}
+			echo FV_Leaderboard::render( $c ); // phpcs:ignore -- escaped inside.
 		}
 
 		// Meetings.
@@ -374,6 +375,9 @@ class FV_Committee_Page {
 			}
 		}
 		FV_Frontend::render_ballots( $m, $voter, true, true );
+		if ( FV_Perm::can_view_agenda( $m ) && 'scheduled' !== $m->status ) {
+			echo FV_Leaderboard::render( $c, $m ); // phpcs:ignore -- escaped inside.
+		}
 		echo FV_Frontend::poll_script( $m->id, FV_Results::signature( $m, $voter ) ); // phpcs:ignore
 	}
 
