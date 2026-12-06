@@ -123,9 +123,10 @@ class FV_Minutes {
 		$amended = '' !== (string) $b->motion_text_orig || '' !== (string) $b->motion_text_fr_orig;
 		$orig    = $amended ? FV_I18n::pick( $b->motion_text_orig, $b->motion_text_fr_orig, $lang ) : FV_Items::motion_text( $b, $lang );
 		$pdf->font( false, 10 );
-		$pdf->paragraph( self::people_line( $b, $lang ), 14 );
-		$pdf->font( false, 10 );
-		$pdf->paragraph( self::plain( $orig ), 28 );
+		if ( '' !== ( $pl = self::people_line( $b, $lang ) ) ) {
+			$pdf->paragraph( $pl, 14 );
+		}
+		$pdf->motion( self::plain( $orig ), 22 );
 		self::attachment_lines( $pdf, FV_Attachments::for_item( $b->id, 'motion' ), $lang, 28 );
 
 		foreach ( FV_Items::children( $b ) as $c ) {
@@ -133,7 +134,10 @@ class FV_Minutes {
 			$pdf->font( true, 10 );
 			$pdf->paragraph( $numbers[ $c->id ] . ' ' . FV_Items::type_label( $c, $lang ), 14 );
 			$pdf->font( false, 10 );
-			$pdf->paragraph( self::people_line( $c, $lang ) . ' ' . self::plain( FV_Items::motion_text( $c, $lang ) ), 28 );
+			if ( '' !== ( $pl = self::people_line( $c, $lang ) ) ) {
+				$pdf->paragraph( $pl, 28 );
+			}
+			$pdf->motion( self::plain( FV_Items::motion_text( $c, $lang ) ), 36 );
 			self::attachment_lines( $pdf, FV_Attachments::for_item( $c->id ), $lang, 28 );
 			if ( ! self::vote_block( $pdf, $c, $m, $lang ) ) {
 				$line = FV_Items::outcome_line( $c, $m, $lang );
@@ -144,8 +148,7 @@ class FV_Minutes {
 			$pdf->space( 3 );
 			$pdf->font( true, 10 );
 			$pdf->paragraph( self::l( $lang, 'as_amended' ), 14 );
-			$pdf->font( false, 10 );
-			$pdf->paragraph( self::plain( FV_Items::motion_text( $b, $lang ) ), 28 );
+			$pdf->motion( self::plain( FV_Items::motion_text( $b, $lang ) ), 22 );
 		}
 		if ( ! self::vote_block( $pdf, $b, $m, $lang ) ) {
 			$state = FV_Items::motion_state( $b );
@@ -174,6 +177,7 @@ class FV_Minutes {
 
 		$pdf = new FV_PDF( self::l( $lang, 'minutes' ) . ' — ' . $title, $org . ' — ' . $title . ' — ' . self::l( $lang, 'minutes' ) );
 		$pdf->add_page();
+		$pdf->spacing( 1.5, 5 ); // Roomier lines and space between paragraphs for easier reading.
 		$pdf->font( false, 10 );
 		$pdf->paragraph( strtoupper( $org ) );
 		$pdf->heading( self::l( $lang, 'minutes' ) . ' — ' . $title, 16 );
@@ -266,7 +270,7 @@ class FV_Minutes {
 			$pdf->box_title( $numbers[ $b->id ] . '.  ' . FV_I18n::ballot_title( $b, $lang ), FV_Items::type_label( $b, $lang ) );
 			$text = self::plain( FV_I18n::ballot_desc( $b, $lang ) );
 			if ( '' !== $text ) {
-				$pdf->paragraph( $text, 0, 1.45 );
+				$pdf->paragraph( $text);
 				$pdf->space( 4 );
 			}
 			self::attachment_lines( $pdf, FV_Attachments::scoped( $attach[ (int) $b->id ] ?? array(), 'item' ), $lang, 14 );
@@ -327,7 +331,7 @@ class FV_Minutes {
 				$pdf->paragraph( self::l( $lang, 'notes' ) );
 				$pdf->font( false, 9.5 );
 				foreach ( $paras as $p ) {
-					$pdf->paragraph( $p, 10, 1.45 );
+					$pdf->paragraph( $p, 10 );
 					$pdf->space( 3 );
 				}
 				$pdf->font( false, 10 );
@@ -341,7 +345,7 @@ class FV_Minutes {
 			$pdf->begin_box( 70 );
 			$pdf->box_title( self::l( $lang, 'general' ) );
 			foreach ( $general as $p ) {
-				$pdf->paragraph( $p, 0, 1.45 );
+				$pdf->paragraph( $p);
 				$pdf->space( 3 );
 			}
 			$pdf->end_box();

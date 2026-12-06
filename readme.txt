@@ -1,7 +1,7 @@
 === Boxing Canada Committees ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 4.46.1
+Stable tag: 4.46.2
 License: GPLv2 or later
 
 Online voting for annual general meetings, board meetings and committee meetings.

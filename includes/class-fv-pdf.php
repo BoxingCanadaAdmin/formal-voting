@@ -18,6 +18,9 @@ class FV_PDF {
 	private $cur     = -1;
 	private $y       = 0;
 	private $bold    = false;
+	private $italic  = false;
+	private $lead    = 1.35;  // Default line height (× font size).
+	private $gap     = 0;     // Extra space after each paragraph.
 	private $size    = 10;
 	private $title   = '';
 	private $footer  = '';
@@ -166,13 +169,18 @@ class FV_PDF {
 		$this->pages[ $this->cur ] .= $s . "\n";
 	}
 
+	/** F1 Helvetica, F2 Bold, F3 Oblique, F4 Bold Oblique. */
+	private function fname() {
+		return 'F' . ( 1 + ( $this->bold ? 1 : 0 ) + ( $this->italic ? 2 : 0 ) );
+	}
+
 	private function font_cmd() {
-		return sprintf( 'BT /%s %.2F Tf ET', $this->bold ? 'F2' : 'F1', $this->size );
+		return sprintf( 'BT /%s %.2F Tf ET', $this->fname(), $this->size );
 	}
 
 	private function raw_text( $x, $y_top, $enc ) {
 		$y = self::H - $y_top;
-		$this->out( sprintf( 'BT /%s %.2F Tf %.2F %.2F Td (%s) Tj ET', $this->bold ? 'F2' : 'F1', $this->size, $x, $y, $this->esc( $enc ) ) );
+		$this->out( sprintf( 'BT /%s %.2F Tf %.2F %.2F Td (%s) Tj ET', $this->fname(), $this->size, $x, $y, $this->esc( $enc ) ) );
 	}
 
 	private function rect( $x, $y_top, $w, $h, $fill = false ) {
@@ -216,9 +224,28 @@ class FV_PDF {
 		return false;
 	}
 
-	public function font( $bold, $size ) {
-		$this->bold = (bool) $bold;
-		$this->size = (float) $size;
+	public function font( $bold, $size, $italic = false ) {
+		$this->bold   = (bool) $bold;
+		$this->size   = (float) $size;
+		$this->italic = (bool) $italic;
+	}
+
+	/** Default line height and the space added after every paragraph. */
+	public function spacing( $lead, $gap = 0 ) {
+		$this->lead = (float) $lead;
+		$this->gap  = (float) $gap;
+	}
+
+	/** Motion wording: bold italic, slightly larger, with a bar down the left. */
+	public function motion( $text, $indent = 0 ) {
+		$this->font( true, 10.5, true );
+		$top = $this->y;
+		$pg  = $this->cur;
+		$this->paragraph( $text, $indent + 10, 1.45 );
+		if ( $pg === $this->cur ) {
+			$this->out( sprintf( 'q 2 w 0.35 G %.2F %.2F m %.2F %.2F l S Q', $this->cl() + $indent + 2, self::H - $top - 1, $this->cl() + $indent + 2, self::H - ( $this->y - $this->gap ) + 2 ) );
+		}
+		$this->font( false, 10 );
 	}
 
 	public function space( $h ) {
@@ -231,14 +258,15 @@ class FV_PDF {
 		$this->font( false, 10 );
 	}
 
-	public function paragraph( $text, $indent = 0, $lead = 1.35 ) {
-		$lh    = $this->size * $lead;
+	public function paragraph( $text, $indent = 0, $lead = null ) {
+		$lh    = $this->size * ( null === $lead ? $this->lead : $lead );
 		$lines = $this->wrap( $text, $this->cw() - $indent );
 		foreach ( $lines as $l ) {
 			$this->ensure( $lh );
 			$this->raw_text( $this->cl() + $indent, $this->y + $this->size, $l );
 			$this->y += $lh;
 		}
+		$this->y += $this->gap;
 	}
 
 	/** A list of short entries (names) laid out in columns, row by row. */
@@ -362,16 +390,18 @@ class FV_PDF {
 		$objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
 		$objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
 		$objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+		$objs[6] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>';
+		$objs[7] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>';
 		$objs[5] = sprintf( '<< /Title (%s) /Producer (Boxing Canada Committees) /CreationDate (D:%s) >>', $this->esc( $this->enc( $this->title ) ), gmdate( 'YmdHis' ) . 'Z' );
 
 		$kids = array();
-		$next = 6;
+		$next = 8;
 		foreach ( $this->pages as $content ) {
 			$content  = str_replace( '{nb}', (string) $nb, $content );
 			$page_id  = $next++;
 			$cont_id  = $next++;
 			$kids[]   = $page_id . ' 0 R';
-			$objs[ $page_id ] = sprintf( '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>', self::W, self::H, $cont_id );
+			$objs[ $page_id ] = sprintf( '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 6 0 R /F4 7 0 R >> >> /Contents %d 0 R >>', self::W, self::H, $cont_id );
 			$objs[ $cont_id ] = '<< /Length ' . strlen( $content ) . " >>\nstream\n" . $content . "endstream";
 		}
 		$objs[2] = '<< /Type /Pages /Kids [' . implode( ' ', $kids ) . '] /Count ' . $nb . ' >>';
