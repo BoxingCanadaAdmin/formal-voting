@@ -346,6 +346,19 @@ class FV_Auth {
 		return $mem;
 	}
 
+	/** Sign a committee member in to the committee page (same as following an emailed link). */
+	public static function start_committee_session( $mem ) {
+		$session = self::store( $mem->id, 'csession', self::SESSION_TTL );
+		FV_Committees::record_link_signin( (int) $mem->id );
+		self::set_cookie( self::committee_cookie( $mem->committee_id ), $session, time() + self::SESSION_TTL );
+	}
+
+	/** Sign a person on a meeting's list in to that meeting (4-hour session). */
+	public static function start_meeting_session( $voter, $meeting ) {
+		$session = self::store( $voter->id, 'session', self::SESSION_TTL );
+		self::set_cookie( self::cookie_name( $meeting->id ), $session, time() + self::SESSION_TTL );
+	}
+
 	public static function committee_logout( $cid ) {
 		global $wpdb;
 		$name = self::committee_cookie( $cid );

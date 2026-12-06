@@ -23,6 +23,8 @@ class FV_Cards {
 
 	public static function init() {
 		add_action( 'wp_ajax_fv_card', array( __CLASS__, 'ajax' ) );
+		add_action( 'wp_ajax_fv_card_signin', array( __CLASS__, 'ajax_signin' ) );
+		add_action( 'wp_ajax_nopriv_fv_card_signin', array( __CLASS__, 'ajax_signin' ) );
 		add_action( 'admin_post_fv_save_cards', array( __CLASS__, 'do_save' ) );
 	}
 
@@ -164,6 +166,98 @@ class FV_Cards {
 
 	public static function checkin_log() {
 		return self::available() ? '<ul class="fv-card-log" aria-live="polite"></ul>' : '';
+	}
+
+	/* ------------------------------------------------------------ sign in with a card (committee and meeting pages) */
+
+	/** Is card sign-in offered for this committee? */
+	public static function signin_on( $c ) {
+		return self::available() && $c && ! empty( $c->card_signin );
+	}
+
+	/** Scripts for the "Sign in with my membership card" button on the website. */
+	public static function enqueue_signin() {
+		if ( ! self::available() ) {
+			return;
+		}
+		if ( 'local' === self::mode() ) {
+			if ( ! wp_script_is( 'bcp-card-scanner', 'registered' ) && class_exists( 'BCP_Cards' ) ) {
+				BCP_Cards::register_scripts();
+			}
+			$dep = 'bcp-card-scanner';
+		} else {
+			$base = apply_filters( 'fv_card_scanner_base', self::settings()['portal'] . '/wp-content/plugins/boxing-canada-portal/assets/js/' );
+			wp_enqueue_script( 'fv-jsqr', $base . 'vendor/jsQR.js', array(), '1.4.0', true );
+			wp_enqueue_script( 'fv-card-scanner', $base . 'card-scanner.js', array( 'fv-jsqr' ), FV_VERSION, true );
+			$dep = 'fv-card-scanner';
+		}
+		wp_enqueue_script( 'fv-card-signin', FV_URL . 'assets/card-signin.js', array( $dep ), FV_VERSION, true );
+		wp_localize_script( 'fv-card-signin', 'FV_CARD_SIGNIN', array(
+			'ajax'  => admin_url( 'admin-ajax.php' ),
+			'nonce' => wp_create_nonce( 'fv_card_signin' ),
+			't'     => array(
+				'title'    => FV_I18n::t( 'card_scan_title' ),
+				'checking' => FV_I18n::t( 'card_checking' ),
+				'failed'   => FV_I18n::t( 'card_failed' ),
+			),
+		) );
+	}
+
+	/** The button (and its message line) for a committee page or a meeting's join box. */
+	public static function signin_button( $c, $m = null ) {
+		if ( ! self::signin_on( $c ) ) {
+			return '';
+		}
+		self::enqueue_signin();
+		return '<div class="fv-card-signin"><button type="button" class="fv-btn fv-btn-secondary fv-card-signin-btn" data-committee="' . (int) $c->id . '" data-meeting="' . ( $m ? (int) $m->id : 0 ) . '">&#128247; ' . esc_html( FV_I18n::t( 'card_signin' ) ) . '</button><p class="fv-card-signin-note fv-meta" aria-live="polite">' . esc_html( FV_I18n::t( 'card_signin_help' ) ) . '</p></div>';
+	}
+
+	/**
+	 * Public endpoint: a scanned card signs its holder in to the committee page (and, given a meeting, to that
+	 * meeting) when the card is a current membership whose email is on the committee's list / the meeting's list.
+	 */
+	public static function ajax_signin() {
+		if ( ! check_ajax_referer( 'fv_card_signin', '_wpnonce', false ) ) {
+			wp_send_json_error( FV_I18n::t( 'card_failed' ), 403 );
+		}
+		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$key = 'fv_cardin_' . md5( $ip );
+		if ( (int) get_transient( $key ) >= 20 ) {
+			wp_send_json_error( FV_I18n::t( 'card_rate' ) );
+		}
+		set_transient( $key, (int) get_transient( $key ) + 1, 15 * MINUTE_IN_SECONDS );
+
+		$c = FV_Committees::get( absint( $_POST['committee_id'] ?? 0 ) );
+		$m = absint( $_POST['meeting_id'] ?? 0 ) ? FV_DB::meeting( absint( $_POST['meeting_id'] ) ) : null;
+		if ( ! self::signin_on( $c ) || ( $m && (int) $m->committee_id !== (int) $c->id ) ) {
+			wp_send_json_error( FV_I18n::t( 'card_off' ) );
+		}
+		$r = self::lookup( sanitize_text_field( wp_unslash( $_POST['code'] ?? '' ) ) );
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( $r->get_error_message() );
+		}
+		if ( empty( $r['current'] ) ) {
+			FV_DB::audit( 'card_signin_refused', $r['email'] . ' (' . $r['status'] . ')', $m ? $m->id : null );
+			wp_send_json_error( FV_I18n::t( 'card_not_current', $r['name'] ) );
+		}
+		$mem = $r['email'] ? FV_Committees::member_by_email( $c->id, $r['email'] ) : null;
+		$v   = null;
+		if ( $m ) {
+			FV_Committees::sync_roster( $m );
+			$v = $r['email'] ? FV_DB::voter_by_email( $m->id, $r['email'] ) : null;
+		}
+		if ( ! $mem && ! $v ) {
+			FV_DB::audit( 'card_signin_refused', $r['email'] . ' (not on the list)', $m ? $m->id : null );
+			wp_send_json_error( FV_I18n::t( 'card_not_listed', $r['name'] ) );
+		}
+		if ( $mem ) {
+			FV_Auth::start_committee_session( $mem );
+		}
+		if ( $v ) {
+			FV_Auth::start_meeting_session( $v, $m );
+		}
+		FV_DB::audit( 'card_signin', $r['email'], $m ? $m->id : null );
+		wp_send_json_success( array( 'message' => FV_I18n::t( 'card_welcome', $mem && $mem->name ? $mem->name : ( $v && $v->name ? $v->name : $r['name'] ) ) ) );
 	}
 
 	/* ------------------------------------------------------------ AJAX */

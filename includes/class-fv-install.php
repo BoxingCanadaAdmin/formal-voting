@@ -167,6 +167,7 @@ class FV_Install {
   tor_text_fr longtext NULL,
   page_id bigint(20) unsigned NULL,
   suggestions tinyint(1) NOT NULL DEFAULT 1,
+  card_signin tinyint(1) NOT NULL DEFAULT 1,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
   KEY slug (slug)

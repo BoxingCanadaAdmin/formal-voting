@@ -177,6 +177,9 @@ class FV_Admin_Committees {
 		printf( '<label><input type="radio" name="visibility" value="closed" %s> <strong>%s</strong> — %s</label>', checked( ! $c || 'closed' === $c->visibility, true, false ), esc_html__( 'Closed', 'formal-voting' ), esc_html__( 'the public sees only the terms of reference and minutes approved at a later meeting.', 'formal-voting' ) );
 		echo '</td></tr>';
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="suggestions" value="1" %s> %s</label></td></tr>', esc_html__( 'Agenda suggestions', 'formal-voting' ), checked( ! $c || ! empty( $c->suggestions ), true, false ), esc_html__( 'Members can suggest agenda items from the meeting page (reviewed by the chair or secretary before they are added)', 'formal-voting' ) );
+		if ( FV_Cards::available() ) {
+			printf( '<tr><th>%s</th><td><label><input type="checkbox" name="card_signin" value="1" %s> %s</label></td></tr>', esc_html__( 'Membership card sign-in', 'formal-voting' ), checked( ! $c || ! empty( $c->card_signin ), true, false ), esc_html__( 'Members can sign in to the committee page and its meetings by scanning their Boxing Canada membership card (current membership, email on this committee\'s or the meeting\'s list)', 'formal-voting' ) );
+		}
 		printf( '<tr><th>%s</th><td class="fv-bi"><textarea name="description" rows="3">%s</textarea><textarea name="description_fr" lang="fr" rows="3">%s</textarea></td></tr>', esc_html__( 'Description', 'formal-voting' ), esc_textarea( $c ? $c->description : '' ), esc_textarea( $c ? $c->description_fr : '' ) );
 		printf( '<tr><th>%s<p class="description">%s</p></th><td class="fv-bi"><textarea name="tor_text" rows="8">%s</textarea><textarea name="tor_text_fr" lang="fr" rows="8">%s</textarea></td></tr>', esc_html__( 'Terms of reference', 'formal-voting' ), esc_html__( 'Always public. You can also attach the document below.', 'formal-voting' ), esc_textarea( $c ? $c->tor_text : '' ), esc_textarea( $c ? $c->tor_text_fr : '' ) );
 		echo '<tr><th>' . esc_html__( 'Committee page', 'formal-voting' ) . '</th><td>';
@@ -541,6 +544,7 @@ class FV_Admin_Committees {
 			'tor_text_fr'    => wp_kses_post( wp_unslash( $_POST['tor_text_fr'] ?? '' ) ),
 			'page_id'        => absint( $_POST['page_id'] ?? 0 ) ? absint( $_POST['page_id'] ) : null,
 			'suggestions'    => empty( $_POST['suggestions'] ) ? 0 : 1,
+			'card_signin'    => FV_Cards::available() ? ( empty( $_POST['card_signin'] ) ? 0 : 1 ) : ( $id && ( $old = FV_Committees::get( $id ) ) ? (int) ( $old->card_signin ?? 1 ) : 1 ),
 		);
 		if ( '' === $data['name'] ) {
 			FV_Admin::back( $id ? array( 'view' => 'committee', 'id' => $id ) : array(), __( 'A committee needs a name.', 'formal-voting' ), 'error' );

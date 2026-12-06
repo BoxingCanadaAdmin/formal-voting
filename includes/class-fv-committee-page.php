@@ -213,6 +213,7 @@ class FV_Committee_Page {
 		} else {
 			echo '<details class="fv-signin" id="fv-signin"' . ( empty( $_GET['fv_signin'] ) ? '' : ' open' ) . '><summary>' . esc_html( FV_I18n::t( 'members_signin' ) ) . '</summary><div class="fv-signin-body">';
 			echo '<p><a class="fv-btn" href="' . esc_url( wp_login_url( self::page_url() ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
+			echo FV_Cards::signin_button( $c ); // phpcs:ignore -- escaped inside.
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'signin_or_link' ) ) . '</p>';
 			echo '<form method="post" class="fv-login"><input type="hidden" name="fv_caction" value="request"><input type="hidden" name="fv_committee" value="' . (int) $c->id . '">';
 			wp_nonce_field( 'fv_crequest_' . $c->id, '_fv_cnonce' );
@@ -342,6 +343,7 @@ class FV_Committee_Page {
 			wp_nonce_field( 'fv_cjoin_request_' . $c->id, '_fv_cnonce' );
 			echo '<label for="fv_jemail">' . esc_html( FV_I18n::t( 'email_label' ) ) . '</label><input type="email" id="fv_jemail" name="fv_email" required autocomplete="email"><button class="fv-btn">' . esc_html( FV_I18n::t( 'join_send_code' ) ) . '</button></form>';
 		}
+		echo FV_Cards::signin_button( $c, $m ); // phpcs:ignore -- escaped inside.
 		if ( ! is_user_logged_in() ) {
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'join_password' ) ) . ' <a href="' . esc_url( wp_login_url( add_query_arg( 'fv_meeting', (int) $m->id, self::page_url() ) ) ) . '">' . esc_html( FV_I18n::t( 'signin_password' ) ) . '</a></p>';
 		}
