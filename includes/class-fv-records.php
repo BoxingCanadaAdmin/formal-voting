@@ -12,7 +12,7 @@ class FV_Records {
 		$results = $ballot->results ? $ballot->results : FV_Voting::tally( $ballot );
 		$voters  = FV_DB::voters( $meeting->id );
 		$types   = FV_DB::meeting_types();
-		$org     = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$org     = FV_I18n::org( 'en' );
 		$weighted = 'weighted' === $ballot->weighting;
 
 		$pdf = new FV_PDF(

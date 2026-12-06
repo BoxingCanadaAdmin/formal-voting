@@ -155,7 +155,7 @@ class FV_Minutes {
 	public static function build( $m, $lang ) {
 		global $wpdb;
 		$contrib = FV_Minute_Notes::approved_by_item( $m->id );
-		$org     = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$org     = FV_I18n::org( $lang );
 		$types   = array(
 			'agm'       => array( 'Annual General Meeting', 'Assemblée générale annuelle' ),
 			'board'     => array( 'Board Meeting', 'Réunion du conseil d’administration' ),
@@ -222,15 +222,16 @@ class FV_Minutes {
 			$pdf->paragraph( self::l( $lang, 'registered', count( $voters ), count( $took_part ) ) . ( $branches ? ' ' . self::l( $lang, 'branches', implode( ', ', $branches ) ) : '' ) );
 		}
 
+		$pdf->space( 8 );
 		foreach ( $agenda as $b ) {
-			$pdf->space( 10 );
-			$pdf->heading( $numbers[ $b->id ] . '. ' . FV_I18n::ballot_title( $b, $lang ), 12 );
-			$pdf->font( false, 8 );
-			$pdf->paragraph( FV_Items::type_label( $b, $lang ) );
-			$pdf->font( false, 10 );
+			// Each agenda item in its own box, with a shaded title band, so items read as separate blocks.
+			$pdf->space( 14 );
+			$pdf->begin_box( 90 );
+			$pdf->box_title( $numbers[ $b->id ] . '.  ' . FV_I18n::ballot_title( $b, $lang ), FV_Items::type_label( $b, $lang ) );
 			$text = self::plain( FV_I18n::ballot_desc( $b, $lang ) );
 			if ( '' !== $text ) {
-				$pdf->paragraph( $text );
+				$pdf->paragraph( $text, 0, 1.45 );
+				$pdf->space( 4 );
 			}
 			self::attachment_lines( $pdf, FV_Attachments::scoped( $attach[ (int) $b->id ] ?? array(), 'item' ), $lang, 14 );
 			$said = false;
@@ -279,25 +280,29 @@ class FV_Minutes {
 				}
 			}
 			if ( $paras ) {
+				$pdf->space( 6 );
 				$pdf->font( true, 9 );
-				$pdf->paragraph( self::l( $lang, 'notes' ), 14 );
-				$pdf->font( false, 9 );
+				$pdf->paragraph( self::l( $lang, 'notes' ) );
+				$pdf->font( false, 9.5 );
 				foreach ( $paras as $p ) {
-					$pdf->paragraph( $p, 14 );
+					$pdf->paragraph( $p, 10, 1.45 );
+					$pdf->space( 3 );
 				}
 				$pdf->font( false, 10 );
 			}
+			$pdf->end_box();
 		}
 
 		$general = array_filter( array_map( function ( $n ) use ( $lang ) { $t = self::plain( FV_Minute_Notes::text( $n, $lang ) ); return '' === trim( $t ) ? '' : $t . ( FV_Minute_Notes::tag( $n ) ? ' — ' . FV_Minute_Notes::tag( $n ) : '' ); }, $contrib[0] ?? array() ) );
 		if ( $general ) {
-			$pdf->space( 10 );
-			$pdf->font( true, 11 );
-			$pdf->paragraph( self::l( $lang, 'general' ) );
-			$pdf->font( false, 10 );
+			$pdf->space( 14 );
+			$pdf->begin_box( 70 );
+			$pdf->box_title( self::l( $lang, 'general' ) );
 			foreach ( $general as $p ) {
-				$pdf->paragraph( $p );
+				$pdf->paragraph( $p, 0, 1.45 );
+				$pdf->space( 3 );
 			}
+			$pdf->end_box();
 		}
 
 		$pdf->space( 24 );

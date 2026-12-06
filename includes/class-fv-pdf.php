@@ -22,6 +22,68 @@ class FV_PDF {
 	private $title   = '';
 	private $footer  = '';
 	private $table_header = null;
+	private $padx    = 0;     // Inner padding while a box is open.
+	private $box     = null;  // Open box: y where its part on the current page starts.
+
+	/** Left edge and width of the text column (narrower inside a box). */
+	private function cl() {
+		return self::M + $this->padx;
+	}
+
+	private function cw() {
+		return self::W - 2 * self::M - 2 * $this->padx;
+	}
+
+	/* -------- boxes: a bordered block (an agenda item) that may run over a page break -------- */
+
+	/** Start a box. $keep: room needed so the box doesn't start at the very bottom of a page. */
+	public function begin_box( $keep = 80 ) {
+		$this->ensure( $keep );
+		$this->box  = array( 'y' => $this->y );
+		$this->padx = 12;
+		$this->y   += 10;
+	}
+
+	/** A shaded title band across the top of the open box. */
+	public function box_title( $text, $sub = '' ) {
+		$this->font( true, 12 );
+		$lines = $this->wrap( $text, $this->cw() );
+		$h     = count( $lines ) * 12 * 1.3 + ( '' !== $sub ? 12 : 0 ) + 10;
+		$top   = $this->y - 10;
+		$this->out( '0.93 g' );
+		$this->rect( self::M, $top, self::W - 2 * self::M, $h + 2, true );
+		$this->out( '0 g' );
+		$this->y = $top + 6;
+		foreach ( $lines as $l ) {
+			$this->raw_text( $this->cl(), $this->y + 12, $l );
+			$this->y += 12 * 1.3;
+		}
+		if ( '' !== $sub ) {
+			$this->font( false, 8 );
+			$this->out( '0.35 g' );
+			$this->raw_text( $this->cl(), $this->y + 9, $this->enc( $sub ) );
+			$this->out( '0 g' );
+			$this->y += 12;
+		}
+		$this->font( false, 10 );
+		$this->y = $top + $h + 2 + 8;
+	}
+
+	private function box_segment( $y_end ) {
+		$this->out( '0.8 w 0.55 G' );
+		$this->rect( self::M, $this->box['y'], self::W - 2 * self::M, $y_end - $this->box['y'] );
+		$this->out( '0.6 w 0.75 G' );
+	}
+
+	public function end_box() {
+		if ( ! $this->box ) {
+			return;
+		}
+		$this->y += 6;
+		$this->box_segment( $this->y );
+		$this->box  = null;
+		$this->padx = 0;
+	}
 
 	private static $w_reg = array( 278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584 );
 	private static $w_bold = array( 278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584 );
@@ -138,7 +200,14 @@ class FV_PDF {
 
 	private function ensure( $h ) {
 		if ( $this->cur < 0 || $this->y + $h > self::H - self::M - 10 ) {
+			if ( $this->box && $this->cur >= 0 ) {
+				// Close this page's part of the box; it continues on the next page.
+				$this->box_segment( $this->y + 4 );
+			}
 			$this->add_page();
+			if ( $this->box ) {
+				$this->box['y'] = $this->y - 6;
+			}
 			if ( $this->table_header ) {
 				call_user_func( $this->table_header );
 			}
@@ -164,10 +233,10 @@ class FV_PDF {
 
 	public function paragraph( $text, $indent = 0, $lead = 1.35 ) {
 		$lh    = $this->size * $lead;
-		$lines = $this->wrap( $text, self::W - 2 * self::M - $indent );
+		$lines = $this->wrap( $text, $this->cw() - $indent );
 		foreach ( $lines as $l ) {
 			$this->ensure( $lh );
-			$this->raw_text( self::M + $indent, $this->y + $this->size, $l );
+			$this->raw_text( $this->cl() + $indent, $this->y + $this->size, $l );
 			$this->y += $lh;
 		}
 	}
@@ -176,14 +245,14 @@ class FV_PDF {
 	public function definition_list( $pairs, $label_w = 150 ) {
 		foreach ( $pairs as $label => $value ) {
 			$this->font( false, 10 );
-			$lines = $this->wrap( $value, self::W - 2 * self::M - $label_w );
-			$lh    = 13.5;
+			$lines = $this->wrap( $value, $this->cw() - $label_w );
+			$lh    = 14.5;
 			$this->ensure( $lh * count( $lines ) );
 			$this->font( true, 10 );
-			$this->raw_text( self::M, $this->y + 10, $this->enc( $label ) );
+			$this->raw_text( $this->cl(), $this->y + 10, $this->enc( $label ) );
 			$this->font( false, 10 );
 			foreach ( $lines as $i => $l ) {
-				$this->raw_text( self::M + $label_w, $this->y + 10, $l );
+				$this->raw_text( $this->cl() + $label_w, $this->y + 10, $l );
 				$this->y += $lh;
 			}
 		}
@@ -191,7 +260,7 @@ class FV_PDF {
 
 	public function rule() {
 		$this->ensure( 10 );
-		$this->out( sprintf( '%.2F %.2F m %.2F %.2F l S', self::M, self::H - $this->y - 4, self::W - self::M, self::H - $this->y - 4 ) );
+		$this->out( sprintf( '%.2F %.2F m %.2F %.2F l S', $this->cl(), self::H - $this->y - 4, $this->cl() + $this->cw(), self::H - $this->y - 4 ) );
 		$this->y += 10;
 	}
 

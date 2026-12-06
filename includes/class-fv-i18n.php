@@ -70,6 +70,12 @@ class FV_I18n {
 		return ( 'fr' === $lang && '' !== trim( (string) $fr ) ) ? $fr : $en;
 	}
 
+	/** The organisation's name on documents (minutes, vote records): "Boxing Canada" / "Boxe Canada". */
+	public static function org( $lang = null ) {
+		$lang = $lang ? $lang : self::lang();
+		return (string) apply_filters( 'fv_org_name', 'fr' === $lang ? 'Boxe Canada' : 'Boxing Canada', $lang );
+	}
+
 	public static function meeting_title( $m, $lang = null ) {
 		return self::pick( $m->title, isset( $m->title_fr ) ? $m->title_fr : '', $lang );
 	}
