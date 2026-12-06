@@ -323,6 +323,9 @@ class FV_Admin {
 			case 'cards':
 				FV_Cards::view_settings();
 				break;
+			case 'overview':
+				FV_Overview::view();
+				break;
 			default:
 				FV_Admin_Committees::view_list();
 		}

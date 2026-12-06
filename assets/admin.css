@@ -194,3 +194,30 @@
 .fv-members .fv-sort:hover{color:#135e96;text-decoration:underline}
 .fv-members th[aria-sort=ascending] .fv-sort,.fv-members th[aria-sort=descending] .fv-sort{color:#1d2327}
 .fv-sort-ind{font-size:10px}
+.fv-overview-filter{margin:12px 0}
+.fv-overview-ranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin:12px 0 16px}
+.fv-rank-card{background:#fff;border:1px solid #dcdcde;border-radius:6px;padding:10px 12px;line-height:1.7}
+.fv-rank-top{color:#1d6b2f;font-weight:600}
+.fv-rank-low{color:#996800;font-weight:600}
+.fv-overview-table .fv-sort{background:none;border:0;padding:0;font:inherit;font-weight:600;color:#2271b1;cursor:pointer;text-align:left}
+.fv-overview-table th[aria-sort=descending] .fv-sort:after{content:" ▼";font-size:10px}
+.fv-overview-table th[aria-sort=ascending] .fv-sort:after{content:" ▲";font-size:10px}
+.fv-overview-table td.fv-hi{background:#e7f5ea!important;font-weight:700;color:#1d6b2f}
+.fv-overview-table td.fv-lo{background:#fcf3dc!important;color:#7a5200}
+.fv-recent-committee{background:#fff;border:1px solid #dcdcde;border-radius:6px;padding:4px 16px 12px;margin:16px 0;break-inside:avoid}
+.fv-recent-committee h2{margin:14px 0 6px}
+.fv-recent-meeting h3{margin:12px 0 2px;font-size:15px}
+.fv-recent-meta{margin:0 0 6px;color:#50575e}
+.fv-recent-items td{padding:5px 8px;vertical-align:top}
+.fv-ri-num{width:3em;color:#50575e}
+.fv-ri-title{width:45%}
+.fv-ri-out{font-weight:600}
+.fv-ri-child td{font-size:12px;color:#50575e}
+.fv-print-only{display:none}
+@media print{
+  #adminmenumain,#wpadminbar,#wpfooter,.fv-noprint,.notice,.update-nag{display:none!important}
+  #wpcontent,#wpbody-content{margin:0!important;padding:0!important}
+  .fv-print-only{display:block}
+  .fv-recent-committee{border:0;padding:0}
+  a{color:#000;text-decoration:none}
+}
