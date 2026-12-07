@@ -292,3 +292,9 @@
 .fv-people-none{padding:8px 10px;color:#646970;font-style:italic}
 .fv-prov-boxes label{display:inline-block;margin:2px 8px 2px 0;white-space:nowrap}
 .fv-members .fv-mem-title{width:150px}.fv-members input[type=date]{width:140px}
+
+/* Members table: one save for all rows */
+.fv-members tr.fv-row-changed td{background:#fff8e5}
+.fv-members .fv-changed{border-color:#d97706!important;box-shadow:0 0 0 1px #d97706}
+.fv-members-savebar{position:sticky;bottom:0;z-index:5;margin:8px 0 0;padding:8px 0;background:linear-gradient(rgba(255,255,255,0),#fff 30%)}
+.fv-members-save.is-dirty .fv-members-dirty{color:#92400e;font-weight:600}

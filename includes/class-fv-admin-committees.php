@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Admin_Committees {
 
 	public static function init() {
-		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'delete_member', 'import_members', 'member_account', 'member_reset', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
+		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'save_members', 'delete_member', 'import_members', 'member_account', 'member_reset', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
 		add_action( 'admin_post_fv_export_emails', array( __CLASS__, 'do_export_emails' ) );
@@ -262,14 +262,15 @@ class FV_Admin_Committees {
 			echo '<tr><td colspan="8">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';
 		}
 		$role_rank = array( 'chair' => 1, 'secretary' => 2, 'member' => 3, 'nonvoting' => 4 );
+		$fid       = 'fv-members-save-' . (int) $c->id;
+		$f         = 'form="' . $fid . '"';
 		foreach ( $members as $mem ) {
+			$n = 'members[' . (int) $mem->id . ']';
 			echo '<tr data-name="' . esc_attr( strtolower( remove_accents( (string) $mem->name ) ) ) . '" data-branch="' . esc_attr( strtoupper( (string) $mem->province ) ) . '" data-role="' . (int) ( $role_rank[ $mem->role ] ?? 9 ) . '" data-title="' . esc_attr( strtolower( remove_accents( (string) ( $mem->title ?? '' ) ) ) ) . '" data-term="' . esc_attr( $mem->term_ends ? $mem->term_ends : '9999-99-99' ) . '">';
-			FV_Admin::form_open( 'save_member', array( 'committee_id' => $c->id, 'member_id' => $mem->id ), 'id="fv-mem-' . (int) $mem->id . '"' );
-			echo '</form>';
-			$f = 'form="fv-mem-' . (int) $mem->id . '"';
-			printf( '<td><input %s name="name" value="%s"></td><td><input %s type="email" name="email" value="%s" required></td><td><input %s name="province" value="%s" size="4"></td><td>%s</td>', $f, esc_attr( $mem->name ), $f, esc_attr( $mem->email ), $f, esc_attr( $mem->province ), self::role_select( $mem->role, $f ) ); // phpcs:ignore
+			// Every row's fields belong to one form: any Save button saves all members' changes.
+			printf( '<td><input %1$s name="%2$s[name]" value="%3$s"></td><td><input %1$s type="email" name="%2$s[email]" value="%4$s" required></td><td><input %1$s name="%2$s[province]" value="%5$s" size="4"></td><td>%6$s</td>', $f, esc_attr( $n ), esc_attr( $mem->name ), esc_attr( $mem->email ), esc_attr( $mem->province ), self::role_select( $mem->role, $f, $n . '[role]' ) ); // phpcs:ignore
 			$past = $mem->term_ends && $mem->term_ends < wp_date( 'Y-m-d' );
-			printf( '<td><input %s name="title" value="%s" placeholder="%s" class="fv-mem-title"></td><td><input %s type="date" name="term_ends" value="%s" title="%s">%s</td>', $f, esc_attr( (string) ( $mem->title ?? '' ) ), esc_attr__( 'e.g. Vice-President', 'formal-voting' ), $f, esc_attr( (string) $mem->term_ends ), esc_attr__( 'Leave blank for an indefinite term', 'formal-voting' ), $past ? '<br><span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'term ended', 'formal-voting' ) . '</span>' : '' ); // phpcs:ignore
+			printf( '<td><input %1$s name="%2$s[title]" value="%3$s" placeholder="%4$s" class="fv-mem-title"></td><td><input %1$s type="date" name="%2$s[term_ends]" value="%5$s" title="%6$s">%7$s</td>', $f, esc_attr( $n ), esc_attr( (string) ( $mem->title ?? '' ) ), esc_attr__( 'e.g. Vice-President', 'formal-voting' ), esc_attr( (string) $mem->term_ends ), esc_attr__( 'Leave blank for an indefinite term', 'formal-voting' ), $past ? '<br><span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'term ended', 'formal-voting' ) . '</span>' : '' ); // phpcs:ignore
 			echo '<td class="fv-acct">';
 			$st = FV_Committees::account_status( $mem );
 			if ( $st['account'] ) {
@@ -299,11 +300,16 @@ class FV_Admin_Committees {
 				/* translators: %s date */
 				echo '<br><span class="description">' . esc_html( sprintf( __( 'Last used an email sign-in link %s', 'formal-voting' ), FV_DB::local( $st['last_link'] ) ) ) . '</span>';
 			}
-			echo '</td><td class="fv-actions"><button class="button button-small" ' . $f . '>' . esc_html__( 'Save', 'formal-voting' ) . '</button> '; // phpcs:ignore
+			echo '</td><td class="fv-actions"><button class="button button-small" ' . $f . ' title="' . esc_attr__( 'Saves the changes to every member in the table', 'formal-voting' ) . '">' . esc_html__( 'Save', 'formal-voting' ) . '</button> '; // phpcs:ignore
 			FV_Admin::form_open( 'delete_member', array( 'member_id' => $mem->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Remove this member from the committee? Their WordPress account (if any) is not deleted.', 'formal-voting' ) ) . '\');"' );
 			echo '<button class="button-link fv-danger">' . esc_html__( 'Remove', 'formal-voting' ) . '</button></form></td></tr>';
 		}
 		echo '</tbody></table>';
+		if ( $members ) {
+			FV_Admin::form_open( 'save_members', array( 'committee_id' => $c->id ), 'id="' . esc_attr( $fid ) . '" class="fv-members-save"' );
+			echo '<p class="fv-members-savebar"><button class="button button-primary">' . esc_html__( 'Save all changes', 'formal-voting' ) . '</button> <span class="fv-members-dirty" aria-live="polite"></span></p></form>';
+			self::members_dirty_script( $fid );
+		}
 		if ( count( $members ) > 1 ) {
 			self::members_sort_script( (int) $c->id );
 		}
@@ -340,8 +346,8 @@ class FV_Admin_Committees {
 		}
 	}
 
-	private static function role_select( $role, $form_attr = '' ) {
-		$h = '<select name="role" ' . $form_attr . '>';
+	private static function role_select( $role, $form_attr = '', $name = 'role' ) {
+		$h = '<select name="' . esc_attr( $name ) . '" ' . $form_attr . '>';
 		foreach ( FV_Committees::roles() as $k => $l ) {
 			if ( 'guest' !== $k ) {
 				$h .= '<option value="' . esc_attr( $k ) . '" ' . selected( $role, $k, false ) . '>' . esc_html( $l['en'] ) . '</option>';
@@ -651,6 +657,77 @@ class FV_Admin_Committees {
 		}
 		FV_DB::audit( 'member_saved', $mem->email . ' (' . $mem->role . ')' );
 		FV_Admin::back( array( 'view' => 'committee', 'id' => $cid ), $msg );
+	}
+
+	/** Save every row of the members table at once (only rows that changed are written). */
+	public static function do_save_members() {
+		FV_Admin::guard( 'save_members' );
+		$cid   = absint( $_POST['committee_id'] ?? 0 );
+		$back  = array( 'view' => 'committee', 'id' => $cid );
+		$rows  = isset( $_POST['members'] ) && is_array( $_POST['members'] ) ? wp_unslash( $_POST['members'] ) : array(); // phpcs:ignore -- each field sanitized in save_member().
+		$saved = 0;
+		$errs  = array();
+		$notes = array();
+		foreach ( $rows as $mid => $r ) {
+			$mem = FV_Committees::member( absint( $mid ) );
+			if ( ! $mem || (int) $mem->committee_id !== $cid || ! is_array( $r ) ) {
+				continue;
+			}
+			$new = array(
+				'name'      => sanitize_text_field( (string) ( $r['name'] ?? '' ) ),
+				'email'     => strtolower( sanitize_email( (string) ( $r['email'] ?? '' ) ) ),
+				'province'  => substr( strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $r['province'] ?? '' ) ) ), 0, 10 ),
+				'role'      => sanitize_key( (string) ( $r['role'] ?? $mem->role ) ),
+				'title'     => mb_substr( sanitize_text_field( (string) ( $r['title'] ?? '' ) ), 0, 190 ),
+				'term_ends' => (string) FV_Committees::parse_date( $r['term_ends'] ?? '' ),
+			);
+			$old = array( 'name' => (string) $mem->name, 'email' => (string) $mem->email, 'province' => (string) $mem->province, 'role' => (string) $mem->role, 'title' => (string) ( $mem->title ?? '' ), 'term_ends' => (string) $mem->term_ends );
+			if ( $new === $old ) {
+				continue;
+			}
+			$res = FV_Committees::save_member( $cid, $new['email'], $new['name'], $new['province'], $new['role'], $mem->id, array( 'title' => $new['title'], 'term_ends' => $new['term_ends'] ) );
+			if ( is_wp_error( $res ) ) {
+				$errs[] = ( $mem->name ? $mem->name : $mem->email ) . ': ' . $res->get_error_message();
+				continue;
+			}
+			$saved++;
+			$m2 = FV_Committees::member( $res );
+			FV_DB::audit( 'member_saved', $m2->email . ' (' . $m2->role . ')' );
+			if ( in_array( $m2->role, array( 'chair', 'secretary' ), true ) && ! ( $m2->user_id && get_user_by( 'id', $m2->user_id ) ) ) {
+				$acc     = FV_Committees::ensure_account( $m2 );
+				$notes[] = is_wp_error( $acc ) ? $acc->get_error_message() : sprintf( __( 'A password sign-in was created; %s has been emailed a link to set their password.', 'formal-voting' ), $m2->email );
+			}
+		}
+		/* translators: %d: number of members */
+		$msg = $saved ? sprintf( _n( '%d member saved.', '%d members saved.', $saved, 'formal-voting' ), $saved ) : ( $errs ? '' : __( 'No changes to save.', 'formal-voting' ) );
+		$msg = trim( $msg . ' ' . implode( ' ', $notes ) . ( $errs ? ' ' . __( 'Not saved:', 'formal-voting' ) . ' ' . implode( '; ', $errs ) : '' ) );
+		FV_Admin::back( $back, $msg, $errs ? 'error' : 'success' );
+	}
+
+	/** Highlight edited rows, count unsaved changes, and warn before leaving the page with changes unsaved. */
+	private static function members_dirty_script( $fid ) {
+		?>
+<script>
+(function(){
+	var form=document.getElementById(<?php echo wp_json_encode( $fid ); ?>); if(!form){return;}
+	var fields=Array.prototype.slice.call(document.querySelectorAll('[form="'+form.id+'"]')).filter(function(e){return e.name;});
+	var out=form.querySelector('.fv-members-dirty'), submitting=false;
+	function changed(e){ return e.tagName==='SELECT' ? !e.options[e.selectedIndex].defaultSelected : e.value!==e.defaultValue; }
+	function update(){
+		var rows=[];
+		fields.forEach(function(e){ var tr=e.closest('tr'), c=changed(e); e.classList.toggle('fv-changed',c); if(c){ if(rows.indexOf(tr)<0){rows.push(tr);} } });
+		Array.prototype.forEach.call(document.querySelectorAll('tr.fv-row-changed'),function(tr){ if(rows.indexOf(tr)<0){tr.classList.remove('fv-row-changed');} });
+		rows.forEach(function(tr){ tr.classList.add('fv-row-changed'); });
+		out.textContent = rows.length ? (rows.length===1 ? <?php echo wp_json_encode( __( '1 member has unsaved changes', 'formal-voting' ) ); ?> : <?php echo wp_json_encode( __( '%d members have unsaved changes', 'formal-voting' ) ); ?>.replace('%d',rows.length)) : '';
+		form.classList.toggle('is-dirty', rows.length>0);
+		return rows.length;
+	}
+	fields.forEach(function(e){ e.addEventListener('input',update); e.addEventListener('change',update); });
+	form.addEventListener('submit',function(){ submitting=true; });
+	window.addEventListener('beforeunload',function(ev){ if(!submitting){ if(update()){ ev.preventDefault(); ev.returnValue=''; } } });
+})();
+</script>
+		<?php
 	}
 
 	public static function do_member_account() {
