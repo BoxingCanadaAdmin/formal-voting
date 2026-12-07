@@ -91,3 +91,24 @@ html, body { overflow-x: hidden; }
 .fv-front-admin .nav-tab:hover { background: #fff; }
 .fv-front-admin .nav-tab-active, .fv-front-admin .nav-tab-active:hover { background: #fff; border-bottom-color: #fff; color: #000; }
 .fv-site-tabs { justify-content: center; }
+
+/* Printing / saving as PDF from the website: drop the site header, footer and tabs, undo the screen-width
+   widening (which used the screen's width and pushed content off the page) and let the screens fill the page. */
+@media print {
+	@page { margin: 12mm; }
+	html, body { overflow: visible !important; background: #fff !important; }
+	#wpadminbar, .skip-link, .bc-head, .bc-foot, header.wp-block-template-part, footer.wp-block-template-part,
+	.site-header, .site-footer, .fv-site-tabs, .fv-noprint, .fv-front-admin .notice, .fv-members-savebar { display: none !important; }
+	html { margin-top: 0 !important; }
+	.bc-main, .bc-entry, main, article, .entry-content, .wp-block-post-content, .is-layout-constrained,
+	.wp-site-blocks, .fv-site-admin { max-width: none !important; width: auto !important; margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+	.is-layout-constrained > * { max-width: none !important; }
+	.fv-manage { position: static !important; left: auto !important; transform: none !important; width: auto !important; max-width: 100% !important; margin: 0 !important; }
+	.fv-front-admin { font-size: 12px; }
+	.fv-front-admin table { width: 100% !important; max-width: 100% !important; table-layout: auto; font-size: 11px; }
+	.fv-front-admin td { overflow-wrap: break-word; }
+	.fv-front-admin th { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+	.fv-front-admin .fv-dash-grid { display: block; }
+	.fv-front-admin .fv-recent-committee { break-inside: auto; }
+	.fv-front-admin .fv-recent-meeting { break-inside: avoid; }
+}
