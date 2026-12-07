@@ -4,7 +4,7 @@
  *
  * A page holding [fv_admin] (created automatically: /committee-administration/) shows the site-wide screens — the
  * committee list and "Add committee", the Committees dashboard / comparison / recent work, Events Calendar,
- * Membership cards and Translation settings — and any committee screen for a committee that has no page of its own.
+ * Membership cards and Translation settings, Provincial administrators — and any committee screen for a committee that has no page of its own.
  * Each committee's own screens stay on its page's "Manage" tab. Same permissions as the dashboard: site
  * administrators see everything; chairs and secretaries see their committees.
  */
@@ -93,7 +93,7 @@ class FV_Site_Admin {
 
 	/** Can the signed-in user use this page? Site administrators, and chairs/secretaries of a committee. */
 	public static function allowed() {
-		return is_user_logged_in() && ( FV_Perm::is_admin() || FV_Perm::editable_committees() );
+		return is_user_logged_in() && ( FV_Perm::is_admin() || FV_Perm::is_prov_admin() || FV_Perm::editable_committees() );
 	}
 
 	public static function shortcode() {
@@ -114,18 +114,27 @@ class FV_Site_Admin {
 			return ob_get_clean();
 		}
 		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list'; // phpcs:ignore
-		if ( ! FV_Perm::is_admin() && in_array( $view, FV_Admin::SITE_VIEWS, true ) && 'list' !== $view ) {
+		if ( ! FV_Perm::is_admin() && in_array( $view, FV_Admin::SITE_VIEWS, true ) && 'list' !== $view && ! ( 'overview' === $view && FV_Perm::is_prov_admin() ) ) {
 			$view = 'list'; // Settings and the all-committees dashboard are for site administrators.
 			$_GET['view'] = 'list';
 		}
+		$tabs = array();
 		if ( FV_Perm::is_admin() ) {
 			$tabs = array(
 				'list'        => __( 'Committees', 'formal-voting' ),
 				'overview'    => __( 'Dashboard', 'formal-voting' ),
+				'provadmins'  => __( 'Provincial administrators', 'formal-voting' ),
 				'calendar'    => __( 'Events Calendar', 'formal-voting' ),
 				'cards'       => __( 'Membership cards', 'formal-voting' ),
 				'translation' => __( 'Translation', 'formal-voting' ),
 			);
+		} elseif ( FV_Perm::is_prov_admin() ) {
+			$tabs = array(
+				'list'     => __( 'Committees', 'formal-voting' ),
+				'overview' => __( 'Dashboard', 'formal-voting' ),
+			);
+		}
+		if ( $tabs ) {
 			echo '<nav class="fv-tabs fv-site-tabs" aria-label="' . esc_attr__( 'Committee administration', 'formal-voting' ) . '">';
 			foreach ( $tabs as $k => $label ) {
 				$on = $k === $view || ( 'list' === $k && ! in_array( $view, array_keys( $tabs ), true ) );

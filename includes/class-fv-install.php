@@ -23,6 +23,9 @@ class FV_Install {
 		if ( ! get_role( 'fv_committee_member' ) ) {
 			add_role( 'fv_committee_member', 'Committee member', array( 'read' => true ) );
 		}
+		if ( ! get_role( 'fv_provincial_admin' ) ) {
+			add_role( 'fv_provincial_admin', 'Provincial administrator', array( 'read' => true ) );
+		}
 	}
 
 	public static function maybe_upgrade() {
@@ -168,9 +171,11 @@ class FV_Install {
   page_id bigint(20) unsigned NULL,
   suggestions tinyint(1) NOT NULL DEFAULT 1,
   card_signin tinyint(1) NOT NULL DEFAULT 1,
+  province varchar(10) NOT NULL DEFAULT '',
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
-  KEY slug (slug)
+  KEY slug (slug),
+  KEY province (province)
 ) $c;";
 
 		$sql[] = "CREATE TABLE {$p}members (

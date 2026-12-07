@@ -65,8 +65,8 @@ class FV_Overview {
 	}
 
 	public static function view() {
-		if ( ! FV_Perm::is_admin() ) {
-			wp_die( esc_html__( 'Only site administrators can see the committees overview.', 'formal-voting' ), 403 );
+		if ( ! FV_Perm::is_admin() && ! FV_Perm::is_prov_admin() ) {
+			wp_die( esc_html__( 'Only site administrators and provincial administrators can see the committees overview.', 'formal-voting' ), 403 );
 		}
 		$tab    = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'compare', 'recent' ), true ) ? sanitize_key( $_GET['tab'] ) : 'dashboard'; // phpcs:ignore
 		$period = isset( $_GET['period'] ) ? sanitize_key( $_GET['period'] ) : 'all'; // phpcs:ignore
@@ -100,7 +100,7 @@ class FV_Overview {
 		echo '<p class="fv-print-only"><strong>' . esc_html( $periods[ $period ] ) . '</strong></p>';
 		$since = self::since( $period );
 		$rows  = array();
-		foreach ( FV_Committees::all() as $c ) {
+		foreach ( FV_Perm::overview_committees() as $c ) {
 			$rows[] = array( $c, self::stats( $c, $since ) );
 		}
 		if ( ! $rows ) {
@@ -228,7 +228,7 @@ class FV_Overview {
 		$today = wp_date( 'Y-m-d' );
 		$rows  = array();
 		$tot   = array( 'committees' => 0, 'active' => 0, 'planned' => 0, 'on_hold' => 0, 'done' => 0, 'late' => 0, 'quiet' => 0, 'stale' => 0 );
-		foreach ( FV_Committees::all() as $c ) {
+		foreach ( FV_Perm::overview_committees() as $c ) {
 			$last  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$mt} WHERE committee_id = %d AND status <> 'scheduled' ORDER BY starts_at DESC, id DESC LIMIT 1", $c->id ) ); // phpcs:ignore
 			$next  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$mt} WHERE committee_id = %d AND status = 'scheduled' AND starts_at >= %s ORDER BY starts_at ASC LIMIT 1", $c->id, gmdate( 'Y-m-d H:i:s', time() - 6 * HOUR_IN_SECONDS ) ) ); // phpcs:ignore
 			$held  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$mt} WHERE committee_id = %d AND status <> 'scheduled' AND starts_at >= %s", $c->id, gmdate( 'Y-m-d H:i:s', strtotime( '-12 months' ) ) ) ); // phpcs:ignore
@@ -383,7 +383,7 @@ class FV_Overview {
 		}
 		echo '</select></label></form>';
 		$any = false;
-		foreach ( FV_Committees::all() as $c ) {
+		foreach ( FV_Perm::overview_committees() as $c ) {
 			$held = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . " WHERE committee_id = %d AND status <> 'scheduled' ORDER BY starts_at DESC, id DESC LIMIT %d", $c->id, $last_n ) );
 			$next = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . " WHERE committee_id = %d AND status = 'scheduled' AND starts_at >= %s ORDER BY starts_at ASC LIMIT 1", $c->id, gmdate( 'Y-m-d H:i:s', time() - 6 * HOUR_IN_SECONDS ) ) );
 			$any  = true;

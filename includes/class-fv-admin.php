@@ -16,7 +16,7 @@ class FV_Admin {
 	/** Website views: everything a chair or secretary does (site-wide settings stay in the backend). */
 	const FRONT_VIEWS = array( 'committee', 'meeting', 'ballot', 'item', 'results', 'voter', 'turnout' );
 	/** Screens not tied to one committee: shown on the website's Committee administration page. */
-	const SITE_VIEWS  = array( 'list', 'overview', 'calendar', 'cards', 'translation' );
+	const SITE_VIEWS  = array( 'list', 'overview', 'calendar', 'cards', 'translation', 'provadmins' );
 
 	/** A request (form post, download) that came from the website screens returns to the website. */
 	public static function detect_front() {
@@ -99,7 +99,9 @@ class FV_Admin {
 	/** Refuse access before the admin page starts rendering (proper 403 response). */
 	public static function early_check() {
 		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list';
-		if ( 'list' !== $view && ! FV_Perm::can_edit( self::committee_of_view( $view ) ) ) {
+		$site = in_array( $view, self::SITE_VIEWS, true );
+		$ok   = 'list' === $view || ( 'overview' === $view && ( FV_Perm::is_admin() || FV_Perm::is_prov_admin() ) ) || ( $site ? FV_Perm::is_admin() : FV_Perm::can_edit( self::committee_of_view( $view ) ) );
+		if ( ! $ok ) {
 			wp_die( esc_html__( 'You do not have permission to view this page.', 'formal-voting' ), esc_html__( 'Not allowed', 'formal-voting' ), array( 'response' => 403, 'back_link' => true ) );
 		}
 	}
@@ -112,7 +114,7 @@ class FV_Admin {
 			if ( $front ) {
 				return $front;
 			}
-			if ( FV_Perm::editable_committees() ) {
+			if ( FV_Perm::editable_committees() || FV_Perm::is_prov_admin() ) {
 				return self::url();
 			}
 		}
@@ -121,18 +123,22 @@ class FV_Admin {
 
 	/** Website "Manage" page of the first committee the current user manages that has a page, or ''. */
 	public static function front_home() {
+		if ( FV_Perm::is_prov_admin() && ! FV_Perm::is_admin() && FV_Site_Admin::url() ) {
+			return FV_Site_Admin::url();
+		}
 		foreach ( (array) FV_Perm::editable_committees() as $cid ) {
 			$c = FV_Committees::get( is_object( $cid ) ? $cid->id : $cid );
 			if ( $c && $c->page_id && get_post_status( $c->page_id ) ) {
 				return add_query_arg( array( 'fv_manage' => 1, 'view' => 'committee', 'id' => (int) $c->id ), get_permalink( $c->page_id ) );
 			}
 		}
-		return '';
+		// Provincial administrators (or anyone managing several committees) start on Committee administration.
+		return FV_Site_Admin::allowed() ? FV_Site_Admin::url() : '';
 	}
 
 	/** Chairs and secretaries (who are not site editors) work on the website, not in the backend. */
 	public static function website_only_user() {
-		return is_user_logged_in() && ! current_user_can( 'edit_posts' ) && FV_Perm::editable_committees() && self::front_home();
+		return is_user_logged_in() && ! current_user_can( 'edit_posts' ) && ( FV_Perm::editable_committees() || FV_Perm::is_prov_admin() ) && self::front_home();
 	}
 
 	public static function keep_out_of_backend() {
@@ -155,7 +161,7 @@ class FV_Admin {
 
 	public static function menu() {
 		// Site administrators, and chairs/secretaries of at least one committee.
-		if ( FV_Perm::is_admin() || FV_Perm::editable_committees() ) {
+		if ( FV_Perm::is_admin() || FV_Perm::editable_committees() || FV_Perm::is_prov_admin() ) {
 			add_menu_page( __( 'Boxing Canada Committees', 'formal-voting' ), __( 'Boxing Canada Committees', 'formal-voting' ), 'read', 'fv', array( __CLASS__, 'router' ), 'dashicons-groups', 30 );
 		}
 	}
@@ -336,7 +342,15 @@ class FV_Admin {
 
 	public static function router() {
 		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list';
-		if ( 'list' !== $view ) {
+		if ( 'overview' === $view ) {
+			if ( ! FV_Perm::is_admin() && ! FV_Perm::is_prov_admin() ) {
+				self::require_edit( 0 );
+			}
+		} elseif ( in_array( $view, self::SITE_VIEWS, true ) ) {
+			if ( 'list' !== $view && ! FV_Perm::is_admin() ) {
+				self::require_edit( 0 ); // Site-wide settings: site administrators only.
+			}
+		} else {
 			self::require_edit( self::committee_of_view( $view ) );
 		}
 		echo '<div class="wrap fv-admin' . ( self::$front ? ' fv-front-admin' : '' ) . '">';
@@ -382,6 +396,9 @@ class FV_Admin {
 				break;
 			case 'overview':
 				FV_Overview::view();
+				break;
+			case 'provadmins':
+				FV_Provinces::view();
 				break;
 			default:
 				FV_Admin_Committees::view_list();

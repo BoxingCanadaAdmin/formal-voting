@@ -71,7 +71,7 @@ class FV_Governance {
 		$lang = self::lang();
 		$list = self::committees();
 		$mine = self::mine();
-		$h    = '<style>.fv-gov{display:flex;flex-direction:column;gap:14px}.fv-gov ul{margin:0;padding-left:20px}.fv-gov-mine{font-weight:700}' .
+		$h    = '<style>.fv-gov{display:flex;flex-direction:column;gap:14px}.fv-gov ul{margin:0;padding-left:20px}.fv-gov-mine{font-weight:700}.fv-gov-prov{margin:6px 0 4px;font-size:15px}' .
 			'.fv-gov-mine small{font-weight:400;color:var(--bc-grey,#5f6368)}.fv-gov-box{border-top:1px solid var(--bc-line,#e3e3e6);padding-top:14px}' .
 			'.fv-gov-box h3{font-size:17px;margin:0 0 8px}.fv-gov form p{margin:0 0 10px}.fv-gov label{display:block;font-size:14px;font-weight:600;margin-bottom:3px}' .
 			'.fv-gov input[type=text],.fv-gov input[type=password]{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid #8c8f94;border-radius:6px}' .
@@ -80,20 +80,34 @@ class FV_Governance {
 			'.fv-gov input[type=submit]:hover{background:var(--bc-red-dark,#9a1824)}.fv-gov-note{font-size:14px;color:var(--bc-grey,#5f6368);margin:0}</style>';
 		$h   .= '<div class="fv-gov">';
 		if ( $list ) {
-			$h .= '<ul>';
+			// National committees first, then each province's (shown only when provinces have committees).
+			$groups = array();
 			foreach ( $list as $c ) {
-				$is = in_array( (int) $c->id, $mine, true );
-				$h .= '<li' . ( $is ? ' class="fv-gov-mine"' : '' ) . '><a href="' . esc_url( self::link( $c, $lang ) ) . '">' . esc_html( FV_Committees::name( $c, $lang ) ) . '</a>' .
-					( $is ? ' <small>· ' . esc_html( self::t( 'your committee', 'votre comité', $lang ) ) . '</small>' : '' ) . '</li>';
+				$groups[ (string) ( $c->province ?? '' ) ][] = $c;
 			}
-			$h .= '</ul>';
+			uksort( $groups, function ( $a, $b ) use ( $lang ) {
+				return '' === $a ? -1 : ( '' === $b ? 1 : strcmp( FV_Provinces::name( $a, $lang ), FV_Provinces::name( $b, $lang ) ) );
+			} );
+			$headed = count( $groups ) > 1 || ! isset( $groups[''] );
+			foreach ( $groups as $code => $cs ) {
+				if ( $headed ) {
+					$h .= '<h4 class="fv-gov-prov">' . esc_html( '' === $code ? self::t( 'Boxing Canada', 'Boxe Canada', $lang ) : FV_Provinces::name( $code, $lang ) ) . '</h4>';
+				}
+				$h .= '<ul>';
+				foreach ( $cs as $c ) {
+					$is = in_array( (int) $c->id, $mine, true );
+					$h .= '<li' . ( $is ? ' class="fv-gov-mine"' : '' ) . '><a href="' . esc_url( self::link( $c, $lang ) ) . '">' . esc_html( FV_Committees::name( $c, $lang ) ) . '</a>' .
+						( $is ? ' <small>· ' . esc_html( self::t( 'your committee', 'votre comité', $lang ) ) . '</small>' : '' ) . '</li>';
+				}
+				$h .= '</ul>';
+			}
 		}
 		$h .= '<div class="fv-gov-box">';
 		if ( is_user_logged_in() ) {
 			$u  = wp_get_current_user();
 			$h .= '<h3>' . esc_html( sprintf( self::t( 'Signed in as %s', 'Connecté en tant que %s', $lang ), $u->display_name ) ) . '</h3>';
 			$h .= '<p class="fv-gov-note">' . esc_html( $mine ? self::t( 'Open your committee above for its meetings, agendas and votes.', 'Ouvrez votre comité ci-dessus pour ses réunions, ordres du jour et votes.', $lang ) : ( FV_Perm::is_admin() ? self::t( 'As a site administrator, you can open and manage any committee above.', 'En tant qu’administrateur du site, vous pouvez ouvrir et gérer tous les comités ci-dessus.', $lang ) : self::t( 'You are not on a committee list. If you should be, ask the committee chair or secretary.', 'Vous ne figurez sur la liste d’aucun comité. Si vous devriez y être, adressez-vous à la présidence ou au secrétariat du comité.', $lang ) ) ) . '</p>';
-			if ( FV_Site_Admin::allowed() && FV_Site_Admin::url() ) {
+			if ( FV_Site_Admin::allowed() && FV_Site_Admin::url() ) { // Admins, provincial admins, chairs and secretaries.
 				$h .= '<p><a class="fv-gov-admin" href="' . esc_url( FV_Site_Admin::url() ) . '">&#9881; ' . esc_html( self::t( 'Committee administration', 'Administration des comités', $lang ) ) . '</a></p>';
 			}
 			$h .= '<p class="fv-gov-note"><a href="' . esc_url( wp_logout_url( home_url( '/#governance' ) ) ) . '">' . esc_html( self::t( 'Sign out', 'Se déconnecter', $lang ) ) . '</a></p>';

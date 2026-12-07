@@ -281,3 +281,13 @@
 .fv-admin .fv-badge.fv-proj-on_hold{background:#fde68a;color:#78350f}.fv-admin .fv-badge.fv-proj-done{background:#dcfce7;color:#166534}
 .fv-admin .fv-badge.fv-dash-flag-warn{background:#fef3c7;color:#92400e}.fv-admin .fv-badge.fv-dash-flag-bad{background:#fee2e2;color:#991b1b}
 .fv-end-panel{margin:10px 0 14px;border-left:4px solid #d97706}.fv-end-panel>summary{cursor:pointer}.fv-end-form input[type=datetime-local]{min-width:240px}.fv-end-open{background:#fff8e5;padding:6px 8px;border-radius:4px}
+
+/* People search (autocomplete) */
+.fv-people{position:relative;display:inline-block;width:min(460px,100%)}
+.fv-people-search{width:100%;padding:6px 10px;font-size:14px}
+.fv-people-list{position:absolute;z-index:1000;left:0;right:0;top:100%;margin-top:2px;background:#fff;border:1px solid #8c8f94;border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:320px;overflow:auto}
+.fv-people-opt{padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:1px;border-bottom:1px solid #f0f0f1}
+.fv-people-opt span{color:#50575e;font-size:12px}
+.fv-people-opt.is-active,.fv-people-opt:hover{background:#eef3fa}
+.fv-people-none{padding:8px 10px;color:#646970;font-style:italic}
+.fv-prov-boxes label{display:inline-block;margin:2px 8px 2px 0;white-space:nowrap}

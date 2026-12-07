@@ -382,6 +382,49 @@ class FV_Perm {
 		return current_user_can( 'fv_manage' ) || current_user_can( 'manage_options' );
 	}
 
+	/** Provinces (codes) the signed-in user administers as a provincial administrator. */
+	public static function prov_codes( $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $user_id ) {
+			return array();
+		}
+		$codes = get_user_meta( $user_id, 'fv_admin_provinces', true );
+		return is_array( $codes ) ? array_values( array_intersect( array_map( 'strtoupper', $codes ), array_keys( FV_DB::default_provinces() ) ) ) : array();
+	}
+
+	public static function is_prov_admin() {
+		return (bool) self::prov_codes();
+	}
+
+	/** Site administrators, or the provincial administrator of the committee's province. */
+	public static function can_admin_committee( $c ) {
+		if ( self::is_admin() ) {
+			return true;
+		}
+		if ( ! is_object( $c ) ) {
+			$c = $c ? FV_Committees::get( (int) $c ) : null;
+		}
+		return $c && '' !== (string) ( $c->province ?? '' ) && in_array( $c->province, self::prov_codes(), true );
+	}
+
+	/** Who may create committees: site administrators, and provincial administrators (for their provinces). */
+	public static function can_create_committee() {
+		return self::is_admin() || self::is_prov_admin();
+	}
+
+	/** Committees in the all-committees dashboard: every one for site administrators, the province's for a provincial administrator. */
+	public static function overview_committees() {
+		if ( self::is_admin() ) {
+			return FV_Committees::all();
+		}
+		$codes = self::prov_codes();
+		if ( ! $codes ) {
+			return array();
+		}
+		global $wpdb;
+		return $wpdb->get_results( 'SELECT * FROM ' . FV_DB::t( 'committees' ) . " WHERE province IN ('" . implode( "','", array_map( 'esc_sql', $codes ) ) . "') ORDER BY name ASC" ); // phpcs:ignore
+	}
+
 	/** Committee membership of the signed-in WordPress user, or null. */
 	public static function user_member( $cid ) {
 		if ( ! is_user_logged_in() ) {
@@ -401,6 +444,9 @@ class FV_Perm {
 		if ( self::is_admin() ) {
 			return true;
 		}
+		if ( $cid && self::is_prov_admin() && self::can_admin_committee( (int) $cid ) ) {
+			return true;
+		}
 		$mem = $cid ? self::user_member( $cid ) : null;
 		return $mem && in_array( $mem->role, array( 'chair', 'secretary' ), true );
 	}
@@ -414,9 +460,11 @@ class FV_Perm {
 			return array();
 		}
 		global $wpdb;
-		$u = wp_get_current_user();
+		$u     = wp_get_current_user();
+		$codes = self::prov_codes();
+		$prov  = $codes ? " OR c.province IN ('" . implode( "','", array_map( 'esc_sql', $codes ) ) . "')" : '';
 		return $wpdb->get_results( $wpdb->prepare(
-			"SELECT c.* FROM " . FV_DB::t( 'committees' ) . " c JOIN " . FV_DB::t( 'members' ) . " m ON m.committee_id = c.id WHERE (m.user_id = %d OR m.email = %s) AND m.role IN ('chair','secretary') GROUP BY c.id ORDER BY c.name",
+			"SELECT c.* FROM " . FV_DB::t( 'committees' ) . " c LEFT JOIN " . FV_DB::t( 'members' ) . " m ON m.committee_id = c.id AND (m.user_id = %d OR m.email = %s) AND m.role IN ('chair','secretary') WHERE m.id IS NOT NULL{$prov} GROUP BY c.id ORDER BY c.name", // phpcs:ignore
 			$u->ID,
 			strtolower( $u->user_email )
 		) );
