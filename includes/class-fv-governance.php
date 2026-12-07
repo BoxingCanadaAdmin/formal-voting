@@ -1,7 +1,9 @@
 <?php
 /**
- * [bc_governance]: the Governance section of the website's home page — links to every committee page, and a
- * sign-in that takes members straight to their committee (or, once signed in, their committees).
+ * [bc_governance]: the Governance section of the website (home page card and /governance/). It shows two links,
+ * Boxing Canada (national) committees and Provinces and territories (all of them, alphabetically, each with the
+ * committees it hosts here); ?fv_gov=national|provinces shows that list in place. Plus a sign-in that takes members
+ * straight to their committee (or, once signed in, their committees).
  */
 defined( 'ABSPATH' ) || exit;
 
@@ -67,11 +69,32 @@ class FV_Governance {
 		exit;
 	}
 
+	/** Which list to show: '' (the two links), 'national' or 'provinces' (?fv_gov=). */
+	private static function view() {
+		$v = isset( $_GET['fv_gov'] ) ? sanitize_key( wp_unslash( $_GET['fv_gov'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		return in_array( $v, array( 'national', 'provinces' ), true ) ? $v : '';
+	}
+
+	private static function back( $here, $jump, $lang ) {
+		return '<p class="fv-gov-back"><a href="' . esc_url( $here . $jump ) . '">&larr; ' . esc_html( self::t( 'Governance', 'Gouvernance', $lang ) ) . '</a></p>';
+	}
+
+	/** A list of committee links, the member's own marked. */
+	private static function items( $cs, $mine, $lang ) {
+		$h = '<ul>';
+		foreach ( $cs as $c ) {
+			$is = in_array( (int) $c->id, $mine, true );
+			$h .= '<li' . ( $is ? ' class="fv-gov-mine"' : '' ) . '><a href="' . esc_url( self::link( $c, $lang ) ) . '">' . esc_html( FV_Committees::name( $c, $lang ) ) . '</a>' .
+				( $is ? ' <small>· ' . esc_html( self::t( 'your committee', 'votre comité', $lang ) ) . '</small>' : '' ) . '</li>';
+		}
+		return $h . '</ul>';
+	}
+
 	public static function shortcode() {
 		$lang = self::lang();
 		$list = self::committees();
 		$mine = self::mine();
-		$h    = '<style>.fv-gov{display:flex;flex-direction:column;gap:14px}.fv-gov ul{margin:0;padding-left:20px}.fv-gov-mine{font-weight:700}.fv-gov-prov{margin:6px 0 4px;font-size:15px}' .
+		$h    = '<style>.fv-gov{display:flex;flex-direction:column;gap:14px}.fv-gov ul{margin:0;padding-left:20px}.fv-gov-mine{font-weight:700}.fv-gov-prov{font-weight:700}.fv-gov ul.fv-gov-provs{padding-left:0;list-style:none;display:flex;flex-direction:column;gap:8px}.fv-gov-provs ul{margin-top:4px}.fv-gov ul.fv-gov-main{font-size:17px;display:flex;flex-direction:column;gap:6px}.fv-gov-main small{color:var(--bc-grey,#5f6368)}.fv-gov-title{font-size:19px;margin:0}.fv-gov-back{margin:0;font-size:14px}' .
 			'.fv-gov-mine small{font-weight:400;color:var(--bc-grey,#5f6368)}.fv-gov-box{border-top:1px solid var(--bc-line,#e3e3e6);padding-top:14px}' .
 			'.fv-gov-box h3{font-size:17px;margin:0 0 8px}.fv-gov form p{margin:0 0 10px}.fv-gov label{display:block;font-size:14px;font-weight:600;margin-bottom:3px}' .
 			'.fv-gov input[type=text],.fv-gov input[type=password]{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid #8c8f94;border-radius:6px}' .
@@ -79,34 +102,57 @@ class FV_Governance {
 			'.fv-gov input[type=submit]{font:inherit;font-weight:700;font-size:16px;padding:10px 22px;border:0;border-radius:999px;background:var(--bc-red,#bd1f2d);color:#fff;cursor:pointer}' .
 			'.fv-gov input[type=submit]:hover{background:var(--bc-red-dark,#9a1824)}.fv-gov-note{font-size:14px;color:var(--bc-grey,#5f6368);margin:0}</style>';
 		$h   .= '<div class="fv-gov">';
-		if ( $list ) {
-			// National committees first, then each province's (shown only when provinces have committees).
-			$groups = array();
-			foreach ( $list as $c ) {
-				$groups[ (string) ( $c->province ?? '' ) ][] = $c;
+		$view = self::view();
+		$here = remove_query_arg( 'fv_gov' );
+		$jump = is_front_page() ? '#governance' : '';
+		$nat  = array();
+		$prov = array();
+		foreach ( $list as $c ) {
+			$code = (string) ( $c->province ?? '' );
+			if ( '' === $code ) {
+				$nat[] = $c;
+			} else {
+				$prov[ $code ][] = $c;
 			}
-			uksort( $groups, function ( $a, $b ) use ( $lang ) {
-				return '' === $a ? -1 : ( '' === $b ? 1 : strcmp( FV_Provinces::name( $a, $lang ), FV_Provinces::name( $b, $lang ) ) );
+		}
+		if ( 'national' === $view ) {
+			$h .= self::back( $here, $jump, $lang );
+			$h .= '<h3 class="fv-gov-title">' . esc_html( self::t( 'Boxing Canada committees', 'Comités de Boxe Canada', $lang ) ) . '</h3>';
+			$h .= $nat ? self::items( $nat, $mine, $lang ) : '<p class="fv-gov-note">' . esc_html( self::t( 'No committees yet.', 'Aucun comité pour l’instant.', $lang ) ) . '</p>';
+		} elseif ( 'provinces' === $view ) {
+			$h .= self::back( $here, $jump, $lang );
+			$h .= '<h3 class="fv-gov-title">' . esc_html( self::t( 'Provinces and territories', 'Provinces et territoires', $lang ) ) . '</h3>';
+			// Every province and territory, alphabetically in the page's language (accents ignored), with the committees it hosts here.
+			$codes = array_keys( FV_DB::default_provinces() );
+			usort( $codes, function ( $a, $b ) use ( $lang ) {
+				return strcasecmp( remove_accents( FV_Provinces::name( $a, $lang ) ), remove_accents( FV_Provinces::name( $b, $lang ) ) );
 			} );
-			$headed = count( $groups ) > 1 || ! isset( $groups[''] );
-			foreach ( $groups as $code => $cs ) {
-				if ( $headed ) {
-					$h .= '<h4 class="fv-gov-prov">' . esc_html( '' === $code ? self::t( 'Boxing Canada', 'Boxe Canada', $lang ) : FV_Provinces::name( $code, $lang ) ) . '</h4>';
-				}
-				$h .= '<ul>';
-				foreach ( $cs as $c ) {
-					$is = in_array( (int) $c->id, $mine, true );
-					$h .= '<li' . ( $is ? ' class="fv-gov-mine"' : '' ) . '><a href="' . esc_url( self::link( $c, $lang ) ) . '">' . esc_html( FV_Committees::name( $c, $lang ) ) . '</a>' .
-						( $is ? ' <small>· ' . esc_html( self::t( 'your committee', 'votre comité', $lang ) ) . '</small>' : '' ) . '</li>';
-				}
-				$h .= '</ul>';
+			$h .= '<ul class="fv-gov-provs">';
+			foreach ( $codes as $code ) {
+				$h .= '<li><span class="fv-gov-prov">' . esc_html( FV_Provinces::name( $code, $lang ) ) . '</span>';
+				$h .= empty( $prov[ $code ] ) ? '' : self::items( $prov[ $code ], $mine, $lang );
+				$h .= '</li>';
+			}
+			$h .= '</ul>';
+		} else {
+			$n  = count( $prov ) ? array_sum( array_map( 'count', $prov ) ) : 0;
+			$h .= '<ul class="fv-gov-main">';
+			$h .= '<li><a href="' . esc_url( add_query_arg( 'fv_gov', 'national', $here ) . $jump ) . '">' . esc_html( self::t( 'Boxing Canada committees', 'Comités de Boxe Canada', $lang ) ) . '</a> <small>(' . count( $nat ) . ')</small></li>';
+			$h .= '<li><a href="' . esc_url( add_query_arg( 'fv_gov', 'provinces', $here ) . $jump ) . '">' . esc_html( self::t( 'Provinces and territories', 'Provinces et territoires', $lang ) ) . '</a> <small>(' . esc_html( 1 === $n ? self::t( '1 committee', '1 comité', $lang ) : sprintf( self::t( '%d committees', '%d comités', $lang ), $n ) ) . ')</small></li>';
+			$h .= '</ul>';
+			// The member's own committees, so they are one click away from this view too.
+			$own = array_values( array_filter( $list, function ( $c ) use ( $mine ) {
+				return in_array( (int) $c->id, $mine, true );
+			} ) );
+			if ( $own ) {
+				$h .= '<div class="fv-gov-box"><h3>' . esc_html( self::t( 'Your committees', 'Vos comités', $lang ) ) . '</h3>' . self::items( $own, array(), $lang ) . '</div>';
 			}
 		}
 		$h .= '<div class="fv-gov-box">';
 		if ( is_user_logged_in() ) {
 			$u  = wp_get_current_user();
 			$h .= '<h3>' . esc_html( sprintf( self::t( 'Signed in as %s', 'Connecté en tant que %s', $lang ), $u->display_name ) ) . '</h3>';
-			$h .= '<p class="fv-gov-note">' . esc_html( $mine ? self::t( 'Open your committee above for its meetings, agendas and votes.', 'Ouvrez votre comité ci-dessus pour ses réunions, ordres du jour et votes.', $lang ) : ( FV_Perm::is_admin() ? self::t( 'As a site administrator, you can open and manage any committee above.', 'En tant qu’administrateur du site, vous pouvez ouvrir et gérer tous les comités ci-dessus.', $lang ) : self::t( 'You are not on a committee list. If you should be, ask the committee chair or secretary.', 'Vous ne figurez sur la liste d’aucun comité. Si vous devriez y être, adressez-vous à la présidence ou au secrétariat du comité.', $lang ) ) ) . '</p>';
+			$h .= '<p class="fv-gov-note">' . esc_html( $mine ? self::t( 'Open your committee above for its meetings, agendas and votes.', 'Ouvrez votre comité ci-dessus pour ses réunions, ordres du jour et votes.', $lang ) : ( FV_Perm::is_admin() ? self::t( 'As a site administrator, you can open and manage any committee.', 'En tant qu’administrateur du site, vous pouvez ouvrir et gérer tous les comités.', $lang ) : self::t( 'You are not on a committee list. If you should be, ask the committee chair or secretary.', 'Vous ne figurez sur la liste d’aucun comité. Si vous devriez y être, adressez-vous à la présidence ou au secrétariat du comité.', $lang ) ) ) . '</p>';
 			if ( FV_Site_Admin::allowed() && FV_Site_Admin::url() ) { // Admins, provincial admins, chairs and secretaries.
 				$h .= '<p><a class="fv-gov-admin" href="' . esc_url( FV_Site_Admin::url() ) . '">&#9881; ' . esc_html( self::t( 'Committee administration', 'Administration des comités', $lang ) ) . '</a></p>';
 			}
