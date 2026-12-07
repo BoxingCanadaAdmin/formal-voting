@@ -43,9 +43,11 @@ class FV_Provinces {
 		if ( ! FV_Perm::is_admin() && '' === (string) $current ) {
 			$current = (string) key( $opts );
 		}
+		// National is sent as "national" (an empty value would fail the browser's "required" check).
 		$h = '<select name="province" required>';
 		foreach ( $opts as $code => $label ) {
-			$h .= '<option value="' . esc_attr( $code ) . '"' . selected( (string) $current, (string) $code, false ) . '>' . esc_html( $label ) . '</option>';
+			$val = '' === (string) $code ? 'national' : $code;
+			$h  .= '<option value="' . esc_attr( $val ) . '"' . selected( (string) $current, (string) $code, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		return $h . '</select>';
 	}
@@ -53,6 +55,9 @@ class FV_Provinces {
 	/** Province the current user may give a committee (site admins: any, including national). */
 	public static function allowed_province( $code ) {
 		$code = strtoupper( sanitize_key( (string) $code ) );
+		if ( 'NATIONAL' === $code ) {
+			$code = '';
+		}
 		if ( FV_Perm::is_admin() ) {
 			return isset( FV_DB::default_provinces()[ $code ] ) ? $code : '';
 		}
