@@ -18,6 +18,25 @@ class FV_Site_Admin {
 		add_shortcode( 'fv_admin', array( __CLASS__, 'shortcode' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'prepare' ) );
 		add_action( 'admin_init', array( __CLASS__, 'ensure_page' ) );
+		add_filter( 'get_pages', array( __CLASS__, 'hide_from_menus' ) );
+		add_filter( 'wp_list_pages_excludes', array( __CLASS__, 'exclude_ids' ) );
+	}
+
+	/** Keep the page out of automatic page menus for visitors who can't use it. */
+	public static function hide_from_menus( $pages ) {
+		if ( is_admin() || self::allowed() || ! self::page_id() ) {
+			return $pages;
+		}
+		return array_values( array_filter( (array) $pages, function ( $p ) {
+			return (int) $p->ID !== self::page_id();
+		} ) );
+	}
+
+	public static function exclude_ids( $ids ) {
+		if ( ! self::allowed() && self::page_id() ) {
+			$ids[] = self::page_id();
+		}
+		return $ids;
 	}
 
 	/** The page's id, if it exists and is published. */
