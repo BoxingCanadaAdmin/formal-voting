@@ -36,7 +36,7 @@ class FV_Admin_Committees {
 		var rows=Array.prototype.slice.call(tb.rows);
 		rows.sort(function(a,b){
 			var x=val(a,k), y=val(b,k);
-			if(k==='branch'){ if(!x){ if(y){return 1;} } else if(!y){ return -1; } }
+			if(k==='branch'||k==='title'){ if(!x){ if(y){return 1;} } else if(!y){ return -1; } }
 			var c=x.localeCompare(y);
 			if(c===0){ c=val(a,'name').localeCompare(val(b,'name')); }
 			return dir*c;
@@ -96,9 +96,9 @@ class FV_Admin_Committees {
 		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $c->name . ' - members ' . wp_date( 'Y-m-d' ) ) . '.csv"' );
 		$out = fopen( 'php://output', 'w' );
 		fwrite( $out, "\xEF\xBB\xBF" ); // Excel reads UTF-8 (accents) correctly with a BOM.
-		fputcsv( $out, array( 'Name', 'Email', 'Role', 'Branch' ) );
+		fputcsv( $out, array( 'Name', 'Email', 'Role', 'Branch', 'Title', 'Term ends' ) );
 		foreach ( FV_Committees::members( $cid ) as $mem ) {
-			$row = array( $mem->name, $mem->email, FV_Committees::role_label( $mem->role ), $mem->province );
+			$row = array( $mem->name, $mem->email, FV_Committees::role_label( $mem->role ), $mem->province, (string) ( $mem->title ?? '' ), (string) $mem->term_ends );
 			// Keep spreadsheet formulas out of the file.
 			$row = array_map( function ( $v ) {
 				$v = (string) $v;
@@ -257,17 +257,19 @@ class FV_Admin_Committees {
 		$sort_th = function ( $key, $label ) {
 			return '<th aria-sort="none"><button type="button" class="fv-sort" data-sort="' . esc_attr( $key ) . '" title="' . esc_attr__( 'Sort by this column (click again to reverse)', 'formal-voting' ) . '">' . esc_html( $label ) . '<span class="fv-sort-ind" aria-hidden="true"></span></button></th>';
 		};
-		echo '<table class="widefat striped fv-members" id="fv-members-' . (int) $c->id . '"><thead><tr>' . $sort_th( 'name', __( 'Name', 'formal-voting' ) ) . '<th>' . esc_html__( 'Email', 'formal-voting' ) . '</th>' . $sort_th( 'branch', __( 'Branch', 'formal-voting' ) ) . $sort_th( 'role', __( 'Role', 'formal-voting' ) ) . '<th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<table class="widefat striped fv-members" id="fv-members-' . (int) $c->id . '"><thead><tr>' . $sort_th( 'name', __( 'Name', 'formal-voting' ) ) . '<th>' . esc_html__( 'Email', 'formal-voting' ) . '</th>' . $sort_th( 'branch', __( 'Branch', 'formal-voting' ) ) . $sort_th( 'role', __( 'Role', 'formal-voting' ) ) . $sort_th( 'title', __( 'Title', 'formal-voting' ) ) . $sort_th( 'term', __( 'Term ends', 'formal-voting' ) ) . '<th>' . esc_html__( 'Account and sign-in', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		if ( ! $members ) {
-			echo '<tr><td colspan="6">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';
+			echo '<tr><td colspan="8">' . esc_html__( 'No members yet.', 'formal-voting' ) . '</td></tr>';
 		}
 		$role_rank = array( 'chair' => 1, 'secretary' => 2, 'member' => 3, 'nonvoting' => 4 );
 		foreach ( $members as $mem ) {
-			echo '<tr data-name="' . esc_attr( strtolower( remove_accents( (string) $mem->name ) ) ) . '" data-branch="' . esc_attr( strtoupper( (string) $mem->province ) ) . '" data-role="' . (int) ( $role_rank[ $mem->role ] ?? 9 ) . '">';
+			echo '<tr data-name="' . esc_attr( strtolower( remove_accents( (string) $mem->name ) ) ) . '" data-branch="' . esc_attr( strtoupper( (string) $mem->province ) ) . '" data-role="' . (int) ( $role_rank[ $mem->role ] ?? 9 ) . '" data-title="' . esc_attr( strtolower( remove_accents( (string) ( $mem->title ?? '' ) ) ) ) . '" data-term="' . esc_attr( $mem->term_ends ? $mem->term_ends : '9999-99-99' ) . '">';
 			FV_Admin::form_open( 'save_member', array( 'committee_id' => $c->id, 'member_id' => $mem->id ), 'id="fv-mem-' . (int) $mem->id . '"' );
 			echo '</form>';
 			$f = 'form="fv-mem-' . (int) $mem->id . '"';
 			printf( '<td><input %s name="name" value="%s"></td><td><input %s type="email" name="email" value="%s" required></td><td><input %s name="province" value="%s" size="4"></td><td>%s</td>', $f, esc_attr( $mem->name ), $f, esc_attr( $mem->email ), $f, esc_attr( $mem->province ), self::role_select( $mem->role, $f ) ); // phpcs:ignore
+			$past = $mem->term_ends && $mem->term_ends < wp_date( 'Y-m-d' );
+			printf( '<td><input %s name="title" value="%s" placeholder="%s" class="fv-mem-title"></td><td><input %s type="date" name="term_ends" value="%s" title="%s">%s</td>', $f, esc_attr( (string) ( $mem->title ?? '' ) ), esc_attr__( 'e.g. Vice-President', 'formal-voting' ), $f, esc_attr( (string) $mem->term_ends ), esc_attr__( 'Leave blank for an indefinite term', 'formal-voting' ), $past ? '<br><span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'term ended', 'formal-voting' ) . '</span>' : '' ); // phpcs:ignore
 			echo '<td class="fv-acct">';
 			$st = FV_Committees::account_status( $mem );
 			if ( $st['account'] ) {
@@ -310,14 +312,15 @@ class FV_Admin_Committees {
 		echo '<h3>' . esc_html__( 'Add a member', 'formal-voting' ) . '</h3>';
 		FV_Admin::form_open( 'save_member', array( 'committee_id' => $c->id, 'member_id' => 0 ) );
 		echo '<p>' . FV_Provinces::search_input() . '</p><p class="description">' . esc_html__( 'Search people already on a committee, site accounts and Boxing Canada membership records — or type the details yourself. Members can be from any province.', 'formal-voting' ) . '</p>'; // phpcs:ignore -- escaped in search_input().
-		echo '<p><input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input type="email" name="email" required placeholder="email"> <input name="province" size="4" placeholder="' . esc_attr__( 'Branch', 'formal-voting' ) . '"> ' . self::role_select( 'member' ) . ' '; // phpcs:ignore
+		echo '<p><input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input type="email" name="email" required placeholder="email"> <input name="province" size="4" placeholder="' . esc_attr__( 'Branch', 'formal-voting' ) . '"> ' . self::role_select( 'member' ) . '</p>'; // phpcs:ignore
+		echo '<p><label>' . esc_html__( 'Title', 'formal-voting' ) . ' <input name="title" placeholder="' . esc_attr__( 'e.g. Vice-President', 'formal-voting' ) . '"></label> <label>' . esc_html__( 'Term ends', 'formal-voting' ) . ' <input type="date" name="term_ends"></label> <span class="description">' . esc_html__( 'Leave the date blank for an indefinite term.', 'formal-voting' ) . '</span></p><p>';
 		echo '<button class="button button-primary">' . esc_html__( 'Add', 'formal-voting' ) . '</button></p>';
 		echo FV_Cards::available() ? '<p>' . FV_Cards::fill_button( $c->id ) . '</p>' : ''; // phpcs:ignore -- escaped in fill_button().
 		echo '</form>';
 		echo '</div><div><h3>' . esc_html__( 'Import members (CSV)', 'formal-voting' ) . '</h3>';
 		FV_Admin::form_open( 'import_members', array( 'committee_id' => $c->id ), 'enctype="multipart/form-data"' );
-		echo '<p class="description">' . esc_html__( 'Columns: email, name, Branch code, role (chair, secretary, member or nonvoting). Existing members are updated.', 'formal-voting' ) . '</p>';
-		echo '<p><input type="file" name="csv" accept=".csv,text/csv"></p><p><textarea name="csv_text" rows="4" class="large-text code" placeholder="jane@example.org,Jane Doe,ON,chair"></textarea></p>';
+		echo '<p class="description">' . esc_html__( 'Columns: email, name, Branch code, role (chair, secretary, member or nonvoting), title, term end date (YYYY-MM-DD, blank = indefinite). Title and term end are optional. Existing members are updated.', 'formal-voting' ) . '</p>';
+		echo '<p><input type="file" name="csv" accept=".csv,text/csv"></p><p><textarea name="csv_text" rows="4" class="large-text code" placeholder="jane@example.org,Jane Doe,ON,chair,President,2027-06-30"></textarea></p>';
 		echo '<p><button class="button">' . esc_html__( 'Import', 'formal-voting' ) . '</button></p></form></div></div>';
 
 		/* ---------- Projects ---------- */
@@ -636,7 +639,7 @@ class FV_Admin_Committees {
 			}
 		}
 		$role = sanitize_key( $_POST['role'] ?? 'member' );
-		$r    = FV_Committees::save_member( $cid, wp_unslash( $_POST['email'] ?? '' ), wp_unslash( $_POST['name'] ?? '' ), wp_unslash( $_POST['province'] ?? '' ), $role, $mid );
+		$r    = FV_Committees::save_member( $cid, wp_unslash( $_POST['email'] ?? '' ), wp_unslash( $_POST['name'] ?? '' ), wp_unslash( $_POST['province'] ?? '' ), $role, $mid, array( 'title' => wp_unslash( $_POST['title'] ?? '' ), 'term_ends' => wp_unslash( $_POST['term_ends'] ?? '' ) ) );
 		if ( is_wp_error( $r ) ) {
 			FV_Admin::back( array( 'view' => 'committee', 'id' => $cid ), $r->get_error_message(), 'error' );
 		}
@@ -711,7 +714,14 @@ class FV_Admin_Committees {
 			}
 			$role = strtolower( $cols[3] ?? 'member' );
 			$role = array( 'président' => 'chair', 'presidence' => 'chair', 'secrétaire' => 'secretary', 'non-voting' => 'nonvoting' )[ $role ] ?? $role;
-			$r    = FV_Committees::save_member( $cid, $cols[0] ?? '', $cols[1] ?? '', $cols[2] ?? '', $role );
+			$extra = array();
+			if ( isset( $cols[4] ) ) {
+				$extra['title'] = $cols[4];
+			}
+			if ( isset( $cols[5] ) ) {
+				$extra['term_ends'] = $cols[5];
+			}
+			$r    = FV_Committees::save_member( $cid, $cols[0] ?? '', $cols[1] ?? '', $cols[2] ?? '', $role, 0, $extra );
 			is_wp_error( $r ) ? $bad++ : $ok++;
 			if ( ! is_wp_error( $r ) ) {
 				$mem = FV_Committees::member( $r );

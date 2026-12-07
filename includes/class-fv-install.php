@@ -185,6 +185,8 @@ class FV_Install {
   name varchar(255) NOT NULL DEFAULT '',
   province varchar(10) NOT NULL DEFAULT '',
   role varchar(20) NOT NULL DEFAULT 'member',
+  title varchar(190) NOT NULL DEFAULT '',
+  term_ends date NULL,
   user_id bigint(20) unsigned NULL,
   created_at datetime NOT NULL,
   last_link_signin datetime NULL,

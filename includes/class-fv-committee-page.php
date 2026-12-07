@@ -266,7 +266,8 @@ class FV_Committee_Page {
 			if ( $members ) {
 				echo '<div class="fv-card"><h3>' . esc_html( FV_I18n::t( 'members' ) ) . '</h3><ul class="fv-memberlist">';
 				foreach ( $members as $mem ) {
-					echo '<li><span>' . esc_html( $mem->name ? $mem->name : __( 'Member', 'formal-voting' ) ) . ( $mem->province ? ' <span class="fv-meta">(' . esc_html( $mem->province ) . ')</span>' : '' ) . '</span>' . ( 'member' !== $mem->role ? ' <span class="fv-tag">' . esc_html( FV_Committees::role_label( $mem->role, $lang ) ) . '</span>' : '' ) . '</li>';
+					$term = FV_Committees::term_line( $mem, $lang );
+					echo '<li><span>' . esc_html( $mem->name ? $mem->name : __( 'Member', 'formal-voting' ) ) . ( $mem->province ? ' <span class="fv-meta">(' . esc_html( $mem->province ) . ')</span>' : '' ) . ( ! empty( $mem->title ) ? '<br><span class="fv-mem-title">' . esc_html( $mem->title ) . '</span>' : '' ) . ( '' !== $term ? '<br><span class="fv-meta">' . esc_html( $term ) . '</span>' : '' ) . '</span>' . ( 'member' !== $mem->role ? ' <span class="fv-tag">' . esc_html( FV_Committees::role_label( $mem->role, $lang ) ) . '</span>' : '' ) . '</li>';
 				}
 				echo '</ul></div>';
 			}

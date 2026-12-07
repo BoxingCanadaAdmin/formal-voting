@@ -291,3 +291,4 @@
 .fv-people-opt.is-active,.fv-people-opt:hover{background:#eef3fa}
 .fv-people-none{padding:8px 10px;color:#646970;font-style:italic}
 .fv-prov-boxes label{display:inline-block;margin:2px 8px 2px 0;white-space:nowrap}
+.fv-members .fv-mem-title{width:150px}.fv-members input[type=date]{width:140px}

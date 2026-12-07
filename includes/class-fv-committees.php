@@ -139,7 +139,11 @@ class FV_Committees {
 	/* ---------------- members ---------------- */
 
 	/** Add or update a member. Returns member id or WP_Error. */
-	public static function save_member( $cid, $email, $name, $province, $role, $member_id = 0 ) {
+	/**
+	 * Add or update a committee member. $extra may hold 'title' (text) and 'term_ends' ('Y-m-d', or '' for an
+	 * indefinite term); keys left out are not changed.
+	 */
+	public static function save_member( $cid, $email, $name, $province, $role, $member_id = 0, $extra = array() ) {
 		global $wpdb;
 		$email = strtolower( sanitize_email( $email ) );
 		if ( ! is_email( $email ) ) {
@@ -148,6 +152,12 @@ class FV_Committees {
 		$role     = array_key_exists( $role, self::roles() ) && 'guest' !== $role ? $role : 'member';
 		$province = substr( strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $province ) ), 0, 10 );
 		$data     = array( 'email' => $email, 'name' => sanitize_text_field( $name ), 'province' => $province, 'role' => $role );
+		if ( array_key_exists( 'title', $extra ) ) {
+			$data['title'] = mb_substr( sanitize_text_field( (string) $extra['title'] ), 0, 190 );
+		}
+		if ( array_key_exists( 'term_ends', $extra ) ) {
+			$data['term_ends'] = self::parse_date( $extra['term_ends'] );
+		}
 		$other    = self::member_by_email( $cid, $email );
 		if ( $member_id ) {
 			if ( $other && (int) $other->id !== (int) $member_id ) {
@@ -169,6 +179,35 @@ class FV_Committees {
 		$wpdb->update( FV_DB::t( 'members' ), array( 'user_id' => $user ? $user->ID : null ), array( 'id' => $id ) );
 		self::sync_committee_rosters( $cid );
 		return $id;
+	}
+
+	/** 'Y-m-d' from a date typed or picked (2027-06-30, 30/06/2027, June 30 2027), or null when blank/unreadable. */
+	public static function parse_date( $v ) {
+		$v = trim( (string) $v );
+		if ( '' === $v ) {
+			return null;
+		}
+		if ( preg_match( '/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $v, $m ) ) {
+			return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ? sprintf( '%04d-%02d-%02d', $m[1], $m[2], $m[3] ) : null;
+		}
+		if ( preg_match( '#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $v, $m ) ) { // Day/month/year (Canadian usage).
+			return checkdate( (int) $m[2], (int) $m[1], (int) $m[3] ) ? sprintf( '%04d-%02d-%02d', $m[3], $m[2], $m[1] ) : null;
+		}
+		$t = strtotime( $v );
+		return $t ? gmdate( 'Y-m-d', $t ) : null;
+	}
+
+	/** "Term ends June 30, 2027" / "Mandat jusqu’au 30 juin 2027" (with "ended" once past), or ''. */
+	public static function term_line( $mem, $lang = 'en' ) {
+		if ( empty( $mem->term_ends ) ) {
+			return '';
+		}
+		$d    = FV_Projects::fmt_date( $mem->term_ends, $lang );
+		$past = $mem->term_ends < wp_date( 'Y-m-d' );
+		if ( 'fr' === $lang ) {
+			return ( $past ? 'Mandat terminé le ' : 'Mandat jusqu’au ' ) . $d;
+		}
+		return ( $past ? 'Term ended ' : 'Term ends ' ) . $d;
 	}
 
 	/**
