@@ -65,7 +65,7 @@ class FV_Overview {
 	}
 
 	public static function view() {
-		if ( ! FV_Perm::is_admin() || FV_Admin::$front ) {
+		if ( ! FV_Perm::is_admin() ) {
 			wp_die( esc_html__( 'Only site administrators can see the committees overview.', 'formal-voting' ), 403 );
 		}
 		$tab    = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'compare', 'recent' ), true ) ? sanitize_key( $_GET['tab'] ) : 'dashboard'; // phpcs:ignore
@@ -91,7 +91,8 @@ class FV_Overview {
 	private static function compare( $period ) {
 		$periods = array( 'all' => __( 'All time', 'formal-voting' ), '12m' => __( 'Last 12 months', 'formal-voting' ), 'year' => __( 'This calendar year', 'formal-voting' ), '90d' => __( 'Last 90 days', 'formal-voting' ) );
 		$period  = isset( $periods[ $period ] ) ? $period : 'all';
-		echo '<form method="get" class="fv-noprint fv-overview-filter"><input type="hidden" name="page" value="fv"><input type="hidden" name="view" value="overview"><input type="hidden" name="tab" value="compare"><label>' . esc_html__( 'Period:', 'formal-voting' ) . ' <select name="period" onchange="this.form.submit()">';
+		FV_Admin::get_form_open( array( 'view' => 'overview', 'tab' => 'compare' ), 'class="fv-noprint fv-overview-filter"' );
+		echo '<label>' . esc_html__( 'Period:', 'formal-voting' ) . ' <select name="period" onchange="this.form.submit()">';
 		foreach ( $periods as $k => $l ) {
 			echo '<option value="' . esc_attr( $k ) . '"' . selected( $period, $k, false ) . '>' . esc_html( $l ) . '</option>';
 		}
@@ -375,7 +376,8 @@ class FV_Overview {
 
 	private static function recent( $last_n ) {
 		global $wpdb;
-		echo '<form method="get" class="fv-noprint fv-overview-filter"><input type="hidden" name="page" value="fv"><input type="hidden" name="view" value="overview"><input type="hidden" name="tab" value="recent"><label>' . esc_html__( 'Show each committee\'s', 'formal-voting' ) . ' <select name="last" onchange="this.form.submit()">';
+		FV_Admin::get_form_open( array( 'view' => 'overview', 'tab' => 'recent' ), 'class="fv-noprint fv-overview-filter"' );
+		echo '<label>' . esc_html__( 'Show each committee\'s', 'formal-voting' ) . ' <select name="last" onchange="this.form.submit()">';
 		foreach ( array( 1 => __( 'latest meeting', 'formal-voting' ), 2 => __( 'last 2 meetings', 'formal-voting' ), 3 => __( 'last 3 meetings', 'formal-voting' ) ) as $k => $l ) {
 			echo '<option value="' . (int) $k . '"' . selected( $last_n, $k, false ) . '>' . esc_html( $l ) . '</option>';
 		}

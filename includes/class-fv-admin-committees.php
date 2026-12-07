@@ -16,9 +16,9 @@ class FV_Admin_Committees {
 		add_action( 'admin_post_fv_export_emails', array( __CLASS__, 'do_export_emails' ) );
 	}
 
-	/** Site administrators, in the WordPress dashboard only (never on the website's committee pages). */
+	/** Site administrators only (in the dashboard or on the website). */
 	private static function can_export() {
-		return ! FV_Admin::$front && current_user_can( 'manage_options' );
+		return current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -136,8 +136,9 @@ class FV_Admin_Committees {
 		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Committees', 'formal-voting' ) . '</h1>';
 		if ( FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
-			if ( ! FV_Admin::$front ) {
-				echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Committees dashboard', 'formal-voting' ) . '</a>';
+			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Committees dashboard', 'formal-voting' ) . '</a>';
+			if ( ! FV_Admin::$front && FV_Site_Admin::url() ) {
+				echo ' <a class="page-title-action" href="' . esc_url( FV_Site_Admin::url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open on the website', 'formal-voting' ) . ' &#8599;</a>';
 			}
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'cards' ) ) ) . '">' . esc_html__( 'Membership cards', 'formal-voting' ) . '</a>';

@@ -15,6 +15,8 @@ class FV_Admin {
 
 	/** Website views: everything a chair or secretary does (site-wide settings stay in the backend). */
 	const FRONT_VIEWS = array( 'committee', 'meeting', 'ballot', 'item', 'results', 'voter', 'turnout' );
+	/** Screens not tied to one committee: shown on the website's Committee administration page. */
+	const SITE_VIEWS  = array( 'list', 'overview', 'calendar', 'cards', 'translation' );
 
 	/** A request (form post, download) that came from the website screens returns to the website. */
 	public static function detect_front() {
@@ -55,6 +57,29 @@ class FV_Admin {
 			return;
 		}
 		self::router();
+	}
+
+	/** The site-wide screens on the website's Committee administration page ([fv_admin]). */
+	public static function render_site( $base ) {
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+		self::$front           = true;
+		self::$front_base      = $base;
+		self::$front_committee = 0;
+		$view = isset( $_GET['view'] ) ? sanitize_key( $_GET['view'] ) : 'list';
+		if ( ! in_array( $view, array_merge( self::SITE_VIEWS, self::FRONT_VIEWS ), true ) ) {
+			$view = 'list';
+		}
+		$_GET['view'] = $view;
+		self::router();
+	}
+
+	/** Committee an admin URL's arguments point at (like committee_of_view(), but for a link being built). */
+	private static function committee_of_args( $args ) {
+		$saved = $_GET;
+		$_GET  = $args;
+		$cid   = self::committee_of_view( $args['view'] ?? '' );
+		$_GET  = $saved;
+		return $cid;
 	}
 
 	public static function init() {
@@ -155,7 +180,24 @@ class FV_Admin {
 
 	public static function url( $args = array() ) {
 		if ( self::$front && self::$front_base ) {
-			if ( empty( $args['view'] ) || 'list' === $args['view'] || ! in_array( $args['view'], self::FRONT_VIEWS, true ) ) {
+			$view = empty( $args['view'] ) ? 'list' : $args['view'];
+			$site = FV_Site_Admin::url();
+			// Site-wide screens live on the Committee administration page.
+			if ( in_array( $view, self::SITE_VIEWS, true ) && $site ) {
+				return add_query_arg( array_merge( $args, array( 'view' => $view ) ), $site );
+			}
+			// A committee's screens live on that committee's page (its Manage tab), when it has one.
+			if ( in_array( $view, self::FRONT_VIEWS, true ) ) {
+				$cid = 'committee' === $view ? absint( $args['id'] ?? 0 ) : self::committee_of_args( $args );
+				$c   = $cid && $cid !== self::$front_committee ? FV_Committees::get( $cid ) : null;
+				if ( $c && $c->page_id && get_post_status( $c->page_id ) ) {
+					return add_query_arg( array_merge( array( 'fv_manage' => 1 ), $args ), get_permalink( $c->page_id ) );
+				}
+				if ( $cid || self::$front_committee ) {
+					return add_query_arg( array_merge( array( 'fv_manage' => 1 ), $args ), self::$front_committee || ! $site ? self::$front_base : $site );
+				}
+			}
+			if ( self::$front_committee ) {
 				$args = array_merge( $args, array( 'view' => 'committee', 'id' => self::$front_committee ) );
 			}
 			return add_query_arg( array_merge( array( 'fv_manage' => 1 ), $args ), self::$front_base );
@@ -187,6 +229,21 @@ class FV_Admin {
 		$args['fv_type']   = $type;
 		wp_safe_redirect( self::url( $args ) );
 		exit;
+	}
+
+	/** Opening tag of a GET form (filters) that stays on the current screen, in the dashboard or on the website. */
+	public static function get_form_open( $args, $attrs = '' ) {
+		$url   = self::url( $args );
+		$parts = wp_parse_url( $url );
+		$q     = array();
+		parse_str( $parts['query'] ?? '', $q );
+		$base  = strtok( $url, '?' );
+		echo '<form method="get" action="' . esc_url( $base ) . '" ' . $attrs . '>'; // phpcs:ignore
+		foreach ( $q as $k => $v ) {
+			if ( is_scalar( $v ) ) {
+				echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $v ) . '">';
+			}
+		}
 	}
 
 	public static function form_open( $action, $extra = array(), $attrs = '' ) {

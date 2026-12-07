@@ -93,6 +93,9 @@ class FV_Governance {
 			$u  = wp_get_current_user();
 			$h .= '<h3>' . esc_html( sprintf( self::t( 'Signed in as %s', 'Connecté en tant que %s', $lang ), $u->display_name ) ) . '</h3>';
 			$h .= '<p class="fv-gov-note">' . esc_html( $mine ? self::t( 'Open your committee above for its meetings, agendas and votes.', 'Ouvrez votre comité ci-dessus pour ses réunions, ordres du jour et votes.', $lang ) : ( FV_Perm::is_admin() ? self::t( 'As a site administrator, you can open and manage any committee above.', 'En tant qu’administrateur du site, vous pouvez ouvrir et gérer tous les comités ci-dessus.', $lang ) : self::t( 'You are not on a committee list. If you should be, ask the committee chair or secretary.', 'Vous ne figurez sur la liste d’aucun comité. Si vous devriez y être, adressez-vous à la présidence ou au secrétariat du comité.', $lang ) ) ) . '</p>';
+			if ( FV_Site_Admin::allowed() && FV_Site_Admin::url() ) {
+				$h .= '<p><a class="fv-gov-admin" href="' . esc_url( FV_Site_Admin::url() ) . '">&#9881; ' . esc_html( self::t( 'Committee administration', 'Administration des comités', $lang ) ) . '</a></p>';
+			}
 			$h .= '<p class="fv-gov-note"><a href="' . esc_url( wp_logout_url( home_url( '/#governance' ) ) ) . '">' . esc_html( self::t( 'Sign out', 'Se déconnecter', $lang ) ) . '</a></p>';
 		} else {
 			$h .= '<h3>' . esc_html( self::t( 'Committee sign-in', 'Connexion des comités', $lang ) ) . '</h3>';
