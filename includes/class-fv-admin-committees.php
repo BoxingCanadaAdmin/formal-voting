@@ -455,14 +455,15 @@ class FV_Admin_Committees {
 				? __( 'Anyone can read the agenda at this link. People on the list enter their email there and get a 6-digit code to sign in (to vote, move motions, add to the minutes). Put it in the Zoom invitation or an email.', 'formal-voting' )
 				: __( 'Safe to share with everyone on the list: it shows nothing until a person enters their email and the 6-digit code emailed to them (or signs in with their password). Anyone not on the list cannot get in. Put it in the Zoom invitation or an email.', 'formal-voting' ) ) . '</p></div>';
 		}
+		self::email_help( $m, $c );
 		echo '<p class="fv-toolbar">';
 		FV_Admin::form_open( 'all_present', array( 'meeting_id' => $m->id, 'on' => 1 ), 'class="fv-inline"' );
 		echo '<button class="button">' . esc_html__( 'Mark all members present', 'formal-voting' ) . '</button></form> ';
 		FV_Admin::form_open( 'send_invites', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
-		echo '<input type="hidden" name="who" value="all"><button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list their private sign-in link for this meeting?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email sign-in links', 'formal-voting' ) . '</button></form> ';
+		echo '<input type="hidden" name="who" value="all"><button class="button" title="' . esc_attr__( 'A personal one-click link for each person, valid 72 hours. See “Which email should I send?” above.', 'formal-voting' ) . '" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list their private sign-in link for this meeting?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email sign-in links', 'formal-voting' ) . '</button></form> ';
 		if ( $c && $c->page_id ) {
 			FV_Admin::form_open( 'email_agenda', array( 'meeting_id' => $m->id ), 'class="fv-inline"' );
-			echo '<button class="button" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list the meeting link (the same link for everyone, with how to get in)?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email the meeting link', 'formal-voting' ) . '</button></form>';
+			echo '<button class="button" title="' . esc_attr__( 'The same link for everyone, with the agenda and how to sign in. Never expires.', 'formal-voting' ) . '" onclick="return confirm(\'' . esc_js( __( 'Email everyone on this list the meeting link (the same link for everyone, with how to get in)?', 'formal-voting' ) ) . '\');">' . esc_html__( 'Email the meeting link', 'formal-voting' ) . '</button></form>';
 		}
 		echo ' ';
 		FV_Ics::admin_controls( $m );
@@ -657,6 +658,34 @@ class FV_Admin_Committees {
 		}
 		FV_DB::audit( 'member_saved', $mem->email . ' (' . $mem->role . ')' );
 		FV_Admin::back( array( 'view' => 'committee', 'id' => $cid ), $msg );
+	}
+
+	/** "Which email should I send?" — what each of the attendance emails does, above the buttons. */
+	private static function email_help( $m, $c ) {
+		$items = array(
+			array(
+				__( 'Email sign-in links', 'formal-voting' ),
+				__( 'Each person gets their own private link. One click signs them straight into this meeting — no password, no code. The link works for 72 hours and only for that person, so it must not be forwarded.', 'formal-voting' ),
+				__( 'Best a day or two before the meeting, or for anyone who is having trouble getting in. Send it again if it has expired.', 'formal-voting' ),
+			),
+		);
+		if ( $c && $c->page_id ) {
+			$items[] = array(
+				__( 'Email the meeting link', 'formal-voting' ),
+				__( 'Everyone gets the same link, with the agenda and simple instructions. To sign in, a person enters their email on the page and types the 6-digit code that is emailed to them (or uses their password if they have one). The link never expires and is safe to forward: nobody who is not on this list can get in.', 'formal-voting' ),
+				__( 'Best when the agenda is published — and the link to put in the Zoom/Teams invitation.', 'formal-voting' ),
+			);
+		}
+		$items[] = array(
+			__( 'Send calendar invitation', 'formal-voting' ),
+			__( 'Each person gets a calendar invitation (.ics) that Outlook, Gmail and Apple Calendar add to their calendar, with the meeting link inside. If you later change the date, time or place, the button becomes “Send updated invitation”, which moves the existing event in their calendars instead of adding a second one. Deleting the meeting can send a cancellation.', 'formal-voting' ),
+			__( 'Best as soon as the date and time are set. “People not yet invited” sends only to those added since.', 'formal-voting' ),
+		);
+		echo '<details class="fv-email-help"><summary>' . esc_html__( 'Which email should I send?', 'formal-voting' ) . '</summary><dl>';
+		foreach ( $items as $it ) {
+			echo '<dt>' . esc_html( $it[0] ) . '</dt><dd>' . esc_html( $it[1] ) . '<br><em>' . esc_html( $it[2] ) . '</em></dd>';
+		}
+		echo '</dl><p class="description">' . esc_html__( 'All three go to everyone on the attendance list below (members and guests), one email each, in English and French. A usual sequence: calendar invitation when the meeting is scheduled → meeting link when the agenda is published → sign-in links the day before, or to anyone stuck.', 'formal-voting' ) . '</p></details>';
 	}
 
 	/** Save every row of the members table at once (only rows that changed are written). */

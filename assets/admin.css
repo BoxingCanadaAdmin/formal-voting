@@ -298,3 +298,11 @@
 .fv-members .fv-changed{border-color:#d97706!important;box-shadow:0 0 0 1px #d97706}
 .fv-members-savebar{position:sticky;bottom:0;z-index:5;margin:8px 0 0;padding:8px 0;background:linear-gradient(rgba(255,255,255,0),#fff 30%)}
 .fv-members-save.is-dirty .fv-members-dirty{color:#92400e;font-weight:600}
+
+/* "Which email should I send?" explainer (meeting > Attendance) */
+.fv-email-help{margin:10px 0;padding:8px 14px;background:#f0f6fc;border:1px solid #c5d9ed;border-radius:6px;max-width:980px}
+.fv-email-help>summary{cursor:pointer;font-weight:600;color:#1d4f80}
+.fv-email-help dl{margin:10px 0 4px}
+.fv-email-help dt{font-weight:600;margin-top:10px}
+.fv-email-help dd{margin:2px 0 0 0;line-height:1.5}
+.fv-email-help dd em{color:#50575e}
