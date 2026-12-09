@@ -324,6 +324,14 @@ class FV_Frontend {
 				self::redirect( $url, 'sg_done' );
 				break;
 
+			case 'im_here':
+				$voter = FV_Auth::current_voter( $meeting_id );
+				if ( ! $voter ) {
+					self::redirect( $url, 'session' );
+				}
+				self::redirect( $url, FV_Committees::self_check_in( $meeting, $voter ) );
+				break;
+
 			case 'motion_person':
 				$voter = FV_Auth::current_voter( $meeting_id );
 				if ( ! $voter ) {
@@ -382,6 +390,8 @@ class FV_Frontend {
 			'mv_self'        => 'error',
 			'mv_notnow'      => 'error',
 			'mv_novote'      => 'error',
+			'here'           => 'success',
+			'here_closed'    => 'error',
 		);
 		if ( 'error' === $code && $voter ) {
 			$e = get_transient( 'fv_err_' . $voter->id );

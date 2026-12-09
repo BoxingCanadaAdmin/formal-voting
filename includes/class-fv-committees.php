@@ -323,8 +323,45 @@ class FV_Committees {
 		$wpdb->update( FV_DB::t( 'voters' ), array( 'present' => $present ? 1 : 0, 'present_at' => $present ? FV_DB::now() : null ), array( 'id' => $voter->id ) );
 	}
 
-	/** Members who sign in while the meeting is in progress are marked present automatically. */
+	/**
+	 * How attendance is taken for a meeting:
+	 * - auto:    opening the meeting page (signed in) while the meeting is in progress records you present;
+	 * - confirm: you click "I'm here" on the meeting page (from 30 minutes before the start until it ends);
+	 * - manual:  only the chair/secretary records attendance (or a membership-card check-in).
+	 */
+	public static function attendance_mode( $m ) {
+		$mode = (string) ( $m->attendance_mode ?? 'auto' );
+		return in_array( $mode, array( 'auto', 'confirm', 'manual' ), true ) ? $mode : 'auto';
+	}
+
+	/** Self check-in is open: the meeting is in progress, or starts within 30 minutes. */
+	public static function check_in_open( $m ) {
+		if ( 'manual' === self::attendance_mode( $m ) || 'adjourned' === $m->status ) {
+			return false;
+		}
+		if ( 'in_progress' === $m->status ) {
+			return true;
+		}
+		return 'scheduled' === $m->status && $m->starts_at && time() >= strtotime( $m->starts_at . ' UTC' ) - 30 * MINUTE_IN_SECONDS;
+	}
+
+	/** A member (or guest) records their own attendance. */
+	public static function self_check_in( $m, $voter ) {
+		if ( ! $voter || ! self::check_in_open( $m ) ) {
+			return 'here_closed';
+		}
+		if ( ! (int) $voter->present ) {
+			self::set_present( $voter, true );
+			FV_DB::audit( 'self_present', $voter->email, $m->id );
+		}
+		return 'here';
+	}
+
+	/** Members who sign in while the meeting is in progress are marked present automatically (attendance "auto"). */
 	public static function auto_present( $m, $voter ) {
+		if ( 'auto' !== self::attendance_mode( $m ) ) {
+			return;
+		}
 		if ( $voter && 'in_progress' === $m->status && ! (int) $voter->present ) {
 			self::set_present( $voter, true );
 			FV_DB::audit( 'auto_present', $voter->email, $m->id );

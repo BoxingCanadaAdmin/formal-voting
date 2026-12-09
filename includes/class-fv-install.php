@@ -203,6 +203,7 @@ class FV_Install {
   status varchar(20) NOT NULL DEFAULT 'scheduled',
   agenda_published tinyint(1) NOT NULL DEFAULT 0,
   presence_required tinyint(1) NOT NULL DEFAULT 1,
+  attendance_mode varchar(10) NOT NULL DEFAULT 'auto',
   minutes_status varchar(20) NOT NULL DEFAULT 'draft',
   minutes_approved_at datetime NULL,
   minutes_approved_item bigint(20) unsigned NULL,

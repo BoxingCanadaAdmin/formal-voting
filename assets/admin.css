@@ -312,3 +312,4 @@
 .fv-toast.is-error{border-left-color:#d63638}
 .fv-toast.is-out{opacity:0;transform:translateY(10px)}
 @media print{.fv-toast{display:none}}
+.fv-attendance-table tr.fv-just-in td{background:#edfaef;transition:background .6s}.fv-checkin-at{white-space:nowrap;color:#50575e}

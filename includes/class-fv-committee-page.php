@@ -381,6 +381,7 @@ class FV_Committee_Page {
 		} elseif ( $voter ) {
 			FV_Committees::auto_present( $m, $voter );
 			$voter = FV_DB::voter( $voter->id );
+			echo self::attendance_box( $m, $voter ); // phpcs:ignore -- escaped inside.
 			if ( 'scheduled' !== $m->status || FV_DB::ballots( $m->id, 'open' ) ) {
 				echo '<p class="fv-meta fv-eligibility">' . esc_html( self::eligibility_text( $voter, $m ) ) . '</p>';
 			}
@@ -392,6 +393,26 @@ class FV_Committee_Page {
 		echo FV_Frontend::poll_script( $m->id, FV_Results::signature( $m, $voter ) ); // phpcs:ignore
 	}
 
+	/** "You are recorded as present" — or the "I'm here" button while check-in is open. */
+	private static function attendance_box( $m, $voter ) {
+		if ( 'adjourned' === $m->status ) {
+			return '';
+		}
+		if ( (int) $voter->present ) {
+			$when = $voter->present_at ? get_date_from_gmt( $voter->present_at, 'fr' === FV_I18n::lang() ? 'G \h i' : 'g:i a' ) : '';
+			return '<p class="fv-here is-in">&#10003; ' . esc_html( FV_I18n::t( 'here_done', $when ) ) . '</p>';
+		}
+		if ( FV_Committees::check_in_open( $m ) ) {
+			return '<form method="post" class="fv-here"><input type="hidden" name="fv_action" value="im_here"><input type="hidden" name="fv_meeting" value="' . (int) $m->id . '">'
+				. wp_nonce_field( 'fv_im_here_' . $m->id, '_fv_nonce', false, false )
+				. '<span>' . esc_html( FV_I18n::t( 'here_prompt' ) ) . '</span> <button type="submit" class="fv-btn fv-here-btn">&#9995; ' . esc_html( FV_I18n::t( 'here_btn' ) ) . '</button></form>';
+		}
+		if ( 'manual' === FV_Committees::attendance_mode( $m ) && 'in_progress' === $m->status ) {
+			return '<p class="fv-here fv-meta">' . esc_html( FV_I18n::t( 'here_manual' ) ) . '</p>';
+		}
+		return '';
+	}
+
 	private static function eligibility_text( $voter, $m ) {
 		if ( 'guest' === $voter->kind ) {
 			return FV_I18n::t( 'elig_guest' );
@@ -400,7 +421,7 @@ class FV_Committee_Page {
 			return FV_I18n::t( 'elig_nonvoting' );
 		}
 		if ( (int) $m->presence_required && ! (int) $voter->present ) {
-			return FV_I18n::t( 'elig_absent' );
+			return FV_I18n::t( FV_Committees::check_in_open( $m ) ? 'elig_absent_confirm' : 'elig_absent' );
 		}
 		return FV_I18n::t( 'elig_ok' );
 	}

@@ -259,7 +259,8 @@ class FV_Results {
 
 	/** Change-detection signature for the 2-second poll: anything on the agenda a voter can see. */
 	public static function signature( $meeting, $voter = null, $detail = false ) {
-		$parts = array( 'cur:' . (int) $meeting->current_item_id );
+		// Meeting started/ended, and your own attendance: the page refreshes so check-in and the "I'm here" box update.
+		$parts = array( 'cur:' . (int) $meeting->current_item_id, 'st:' . $meeting->status, 'me:' . ( $voter ? (int) $voter->present : '-' ) );
 		foreach ( FV_Attachments::for_meeting( $meeting->id ) as $bid => $list ) {
 			$parts[] = 'att' . $bid . ':' . md5( wp_json_encode( array_map( function ( $a ) {
 				return array( $a->id, $a->scope, $a->title, $a->title_fr, $a->lang, $a->sort_order, $a->url );

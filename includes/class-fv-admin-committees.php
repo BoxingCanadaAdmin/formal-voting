@@ -13,6 +13,7 @@ class FV_Admin_Committees {
 		foreach ( array( 'save_committee', 'delete_committee', 'save_member', 'save_members', 'delete_member', 'import_members', 'member_account', 'member_reset', 'save_meeting', 'delete_meeting', 'meeting_status', 'add_guest', 'toggle_present', 'all_present', 'email_agenda' ) as $a ) {
 			add_action( 'admin_post_fv_' . $a, array( __CLASS__, 'do_' . $a ) );
 		}
+		add_action( 'wp_ajax_fv_attendance', array( __CLASS__, 'ajax_attendance' ) );
 		add_action( 'admin_post_fv_export_emails', array( __CLASS__, 'do_export_emails' ) );
 	}
 
@@ -373,7 +374,17 @@ class FV_Admin_Committees {
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="starts_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Date and time', 'formal-voting' ), esc_attr( $m ? FV_Admin::in_local( $m->starts_at ) : '' ), esc_html( wp_timezone_string() ) );
 		printf( '<tr><th>%s</th><td><input type="time" name="ends_time" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Ends at', 'formal-voting' ), esc_attr( $m && $m->ends_at ? get_date_from_gmt( $m->ends_at, 'H:i' ) : '' ), esc_html__( 'Optional; used for the Events Calendar.', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td><input class="regular-text" name="location" value="%s" placeholder="%s"></td></tr>', esc_html__( 'Location', 'formal-voting' ), esc_attr( $m ? $m->location : '' ), esc_attr__( 'e.g. Online (Zoom) / Ottawa', 'formal-voting' ) );
-		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="presence_required" value="1" %s> %s</label></td></tr>', esc_html__( 'Voting', 'formal-voting' ), checked( ! $m || (int) $m->presence_required, true, false ), esc_html__( 'Only voting members marked present can vote (members who sign in while the meeting is in progress are marked present automatically)', 'formal-voting' ) );
+		$am = $m ? FV_Committees::attendance_mode( $m ) : 'auto';
+		echo '<tr><th>' . esc_html__( 'Attendance', 'formal-voting' ) . '</th><td>';
+		foreach ( array(
+			'auto'    => __( 'Automatic — a member is recorded present when they open the meeting page (signed in) while the meeting is in progress', 'formal-voting' ),
+			'confirm' => __( 'Members confirm — they click “I’m here” on the meeting page (from 30 minutes before the start)', 'formal-voting' ),
+			'manual'  => __( 'Secretary only — attendance is recorded on this screen (or by membership-card check-in)', 'formal-voting' ),
+		) as $k => $label ) {
+			echo '<label style="display:block;margin:2px 0"><input type="radio" name="attendance_mode" value="' . esc_attr( $k ) . '" ' . checked( $am, $k, false ) . '> ' . esc_html( $label ) . '</label>';
+		}
+		echo '<p class="description">' . esc_html__( 'The chair or secretary can always correct attendance here. Members joining by phone or in person without the page can be marked by hand.', 'formal-voting' ) . '</p></td></tr>';
+		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="presence_required" value="1" %s> %s</label></td></tr>', esc_html__( 'Voting', 'formal-voting' ), checked( ! $m || (int) $m->presence_required, true, false ), esc_html__( 'Only voting members recorded as present can vote', 'formal-voting' ) );
 		FV_Calendar::form_row( $m, $c );
 		echo '</tbody></table>';
 		submit_button( $m ? __( 'Save meeting', 'formal-voting' ) : __( 'Create meeting', 'formal-voting' ) );
@@ -470,12 +481,12 @@ class FV_Admin_Committees {
 		echo ' ' . FV_Cards::checkin_button( $m ); // phpcs:ignore -- escaped in checkin_button().
 		echo '</p>';
 		echo FV_Cards::checkin_log(); // phpcs:ignore
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Present', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Last link sent', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<table class="widefat striped fv-attendance-table" data-meeting="' . (int) $m->id . '" data-live="' . ( in_array( $m->status, array( 'scheduled', 'in_progress' ), true ) ? 1 : 0 ) . '"><thead><tr><th>' . esc_html__( 'Present', 'formal-voting' ) . '</th><th>' . esc_html__( 'Checked in', 'formal-voting' ) . '</th><th>' . esc_html__( 'Name', 'formal-voting' ) . '</th><th>' . esc_html__( 'Role', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th><th>' . esc_html__( 'Last link sent', 'formal-voting' ) . '</th><th></th></tr></thead><tbody>';
 		foreach ( $voters as $v ) {
-			echo '<tr><td>';
+			echo '<tr data-voter="' . (int) $v->id . '"><td>';
 			FV_Admin::form_open( 'toggle_present', array( 'voter_id' => $v->id, 'on' => (int) $v->present ? 0 : 1 ), 'class="fv-inline"' );
 			echo '<button class="fv-present-btn' . ( (int) $v->present ? ' is-on' : '' ) . '" aria-pressed="' . ( (int) $v->present ? 'true' : 'false' ) . '" title="' . esc_attr( (int) $v->present ? __( 'Present — click to mark absent', 'formal-voting' ) : __( 'Absent — click to mark present', 'formal-voting' ) ) . '">' . ( (int) $v->present ? '&#10003;' : '&ndash;' ) . '</button></form>';
-			echo '</td><td><strong>' . esc_html( $v->name ? $v->name : $v->email ) . '</strong><br><span class="description">' . esc_html( $v->email ) . '</span></td>';
+			echo '</td><td class="fv-checkin-at">' . esc_html( (int) $v->present && $v->present_at ? get_date_from_gmt( $v->present_at, 'g:i a' ) : '' ) . '</td><td><strong>' . esc_html( $v->name ? $v->name : $v->email ) . '</strong><br><span class="description">' . esc_html( $v->email ) . '</span></td>';
 			echo '<td>' . esc_html( FV_Committees::role_label( 'guest' === $v->kind ? 'guest' : $v->role ) ) . '</td><td>' . esc_html( $v->province ? $v->province : '—' ) . '</td><td>' . esc_html( FV_DB::local( $v->invited_at ) ) . '</td><td class="fv-actions">';
 			FV_Admin::form_open( 'resend_link', array( 'voter_id' => $v->id ), 'class="fv-inline"' );
 			echo '<button class="button button-small">' . esc_html__( 'Send link', 'formal-voting' ) . '</button></form> ';
@@ -486,6 +497,7 @@ class FV_Admin_Committees {
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
+		self::attendance_live_script( $m );
 		echo '<h3>' . esc_html__( 'Invite a guest', 'formal-voting' ) . '</h3>';
 		FV_Admin::form_open( 'add_guest', array( 'meeting_id' => $m->id ) );
 		echo '<p><input name="name" placeholder="' . esc_attr__( 'Name', 'formal-voting' ) . '"> <input type="email" name="email" required placeholder="email"> <label><input type="checkbox" name="send" value="1" checked> ' . esc_html__( 'Email them a sign-in link now', 'formal-voting' ) . '</label> <button class="button">' . esc_html__( 'Add guest', 'formal-voting' ) . '</button></p>';
@@ -658,6 +670,53 @@ class FV_Admin_Committees {
 		}
 		FV_DB::audit( 'member_saved', $mem->email . ' (' . $mem->role . ')' );
 		FV_Admin::back( array( 'view' => 'committee', 'id' => $cid ), $msg );
+	}
+
+	/** Attendance for the live refresh of the meeting screen. */
+	public static function ajax_attendance() {
+		$m = FV_DB::meeting( absint( $_GET['meeting_id'] ?? 0 ) );
+		if ( ! $m || ! check_ajax_referer( 'fv_att_' . $m->id, 'nonce', false ) || ! FV_Perm::can_edit( (int) $m->committee_id ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$out = array();
+		foreach ( FV_DB::voters( $m->id ) as $v ) {
+			$out[ (int) $v->id ] = array( (int) $v->present, (int) $v->present && $v->present_at ? get_date_from_gmt( $v->present_at, 'g:i a' ) : '' );
+		}
+		wp_send_json_success( $out );
+	}
+
+	/** Every 10 s while the meeting is scheduled or running: tick people as they check themselves in. */
+	private static function attendance_live_script( $m ) {
+		?>
+<script>
+(function(){
+	var t=document.querySelector('.fv-attendance-table[data-live="1"]'); if(!t){return;}
+	var mid=t.getAttribute('data-meeting'), nonce=<?php echo wp_json_encode( wp_create_nonce( 'fv_att_' . (int) $m->id ) ); ?>;
+	var url=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>+'?action=fv_attendance&meeting_id='+mid+'&nonce='+nonce;
+	var cnt=document.querySelector('#fv-attendance .count');
+	function tick(){
+		if(document.hidden){return;}
+		fetch(url,{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+			if(!j.success){return;}
+			var n=0, all=0;
+			Object.keys(j.data).forEach(function(id){
+				var row=t.querySelector('tr[data-voter="'+id+'"]'); all++; if(j.data[id][0]){n++;}
+				if(!row){return;}
+				var b=row.querySelector('.fv-present-btn'), on=!!j.data[id][0], was=b.classList.contains('is-on');
+				row.querySelector('.fv-checkin-at').textContent=j.data[id][1];
+				if(on!==was){
+					b.classList.toggle('is-on',on); b.setAttribute('aria-pressed',on?'true':'false'); b.innerHTML=on?'&#10003;':'&ndash;';
+					var f=b.form, h=f?f.querySelector('input[name="on"]'):null; if(h){h.value=on?0:1;}
+					row.classList.add('fv-just-in'); setTimeout(function(){row.classList.remove('fv-just-in');},4000);
+				}
+			});
+			if(cnt){cnt.textContent='('+<?php echo wp_json_encode( __( '%1$d of %2$d present', 'formal-voting' ) ); ?>.replace('%1$d',n).replace('%2$d',all)+')';}
+		}).catch(function(){});
+	}
+	setInterval(tick,10000);
+})();
+</script>
+		<?php
 	}
 
 	/** "Which email should I send?" — what each of the attendance emails does, above the buttons. */
@@ -866,6 +925,7 @@ class FV_Admin_Committees {
 			'meeting_date'      => $starts ? get_date_from_gmt( $starts, 'Y-m-d' ) : null,
 			'location'          => sanitize_text_field( wp_unslash( $_POST['location'] ?? '' ) ),
 			'presence_required' => empty( $_POST['presence_required'] ) ? 0 : 1,
+			'attendance_mode'   => in_array( $_POST['attendance_mode'] ?? '', array( 'auto', 'confirm', 'manual' ), true ) ? sanitize_key( $_POST['attendance_mode'] ) : 'auto',
 		);
 		$end_time = preg_match( '/^\d{2}:\d{2}$/', (string) ( $_POST['ends_time'] ?? '' ) ) ? $_POST['ends_time'] : '';
 		$data['ends_at'] = ( $starts && $end_time ) ? FV_Admin::to_utc( get_date_from_gmt( $starts, 'Y-m-d' ) . 'T' . $end_time ) : null;
