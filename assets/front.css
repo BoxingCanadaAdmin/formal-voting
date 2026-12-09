@@ -256,3 +256,9 @@
 .fv-card-signin-note.is-ok{color:#1d6b2f;font-weight:600}
 .fv-card-signin-note.is-bad{color:#b32d2e;font-weight:600}
 .fv-memberlist .fv-mem-title{font-style:italic;font-size:14px}
+
+/* "Keep your place" toast: the confirmation message after a button, when you are kept further down the page */
+.fv-toast{position:fixed;z-index:100000;right:20px;bottom:20px;max-width:min(460px,calc(100vw - 40px));background:#1d2327;color:#fff;padding:12px 16px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:14px;line-height:1.4;border-left:5px solid #00a32a;cursor:pointer;transition:opacity .35s,transform .35s}
+.fv-toast.is-error{border-left-color:#d63638}
+.fv-toast.is-out{opacity:0;transform:translateY(10px)}
+@media print{.fv-toast{display:none}}

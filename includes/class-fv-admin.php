@@ -171,6 +171,7 @@ class FV_Admin {
 			wp_enqueue_style( 'fv-admin', FV_URL . 'assets/admin.css', array(), FV_VERSION );
 			wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
 			wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
+		wp_enqueue_script( 'fv-keep-scroll', FV_URL . 'assets/keep-scroll.js', array(), FV_VERSION, true );
 			if ( isset( $_GET['view'] ) && 'meeting' === $_GET['view'] ) {
 				wp_enqueue_script( 'jquery-ui-sortable' );
 			}

@@ -37,6 +37,7 @@ class FV_Committee_Page {
 		wp_enqueue_script( 'jquery-ui-sortable' );
 		FV_Translate::enqueue();
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
+		wp_enqueue_script( 'fv-keep-scroll', FV_URL . 'assets/keep-scroll.js', array(), FV_VERSION, true );
 		FV_Cards::enqueue();
 	}
 
@@ -132,6 +133,7 @@ class FV_Committee_Page {
 		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
 		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
+		wp_enqueue_script( 'fv-keep-scroll', FV_URL . 'assets/keep-scroll.js', array(), FV_VERSION, true );
 
 		$member  = FV_Perm::viewer_member( $c->id );
 		$editor  = FV_Perm::can_edit( $c->id );
