@@ -43,6 +43,10 @@ class FV_Minutes {
 			'committee'    => array( 'Committee', 'Comité' ),
 			'location'     => array( 'Location', 'Lieu' ),
 			'started'      => array( 'Time started', 'Heure de début' ),
+			'format'       => array( 'Format', 'Format' ),
+			'async_format' => array( 'Held online over several days (asynchronous): members read, commented and voted while the meeting was open', 'Tenue en ligne sur plusieurs jours (asynchrone) : les membres ont lu, commenté et voté pendant que la réunion était ouverte' ),
+			'quorum'       => array( 'Quorum', 'Quorum' ),
+			'quorum_val'   => array( '%d voting members voting on a motion', '%d membres votants se prononçant sur une proposition' ),
 			'finished'     => array( 'Time finished', 'Heure de fin' ),
 			'length'       => array( 'length %s', 'durée %s' ),
 			'not_finished' => array( 'Meeting still in progress', 'Réunion en cours' ),
@@ -213,6 +217,12 @@ class FV_Minutes {
 			$same = $m->starts_at && get_date_from_gmt( $utc, 'Y-m-d' ) === get_date_from_gmt( $m->starts_at, 'Y-m-d' );
 			return $same ? get_date_from_gmt( $utc, 'fr' === $lang ? 'G \h i' : 'g:i a' ) : FV_I18n::datetime( $utc, $lang );
 		};
+		if ( FV_Async::is_async( $m ) ) {
+			$info[ self::l( $lang, 'format' ) ] = self::l( $lang, 'async_format' );
+			if ( FV_Async::quorum( $m ) ) {
+				$info[ self::l( $lang, 'quorum' ) ] = self::l( $lang, 'quorum_val', FV_Async::quorum( $m ) );
+			}
+		}
 		$info[ self::l( $lang, 'started' ) ]  = $tm['start'] ? $tf( $tm['start'] ) : '—';
 		$info[ self::l( $lang, 'finished' ) ] = $tm['end'] ? $tf( $tm['end'] ) . ( null !== $len ? ' (' . self::l( $lang, 'length', FV_Durations::short( $len, $lang ) ) . ')' : '' ) : ( 'adjourned' === $m->status ? '—' : self::l( $lang, 'not_finished' ) );
 		if ( $m->location ) {

@@ -849,6 +849,14 @@ class FV_Frontend {
 
 		if ( $is_block && ! $branch ) {
 			echo '<p class="fv-meta">' . esc_html( FV_I18n::t( 'not_delegate' ) ) . '</p>';
+		} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id && FV_Async::can_revote( $meeting, $b ) ) {
+			// Asynchronous meeting: show what you chose, and let you change it until the meeting closes.
+			$mine = FV_Async::my_choices( $b, $voter );
+			$said = $mine ? implode( ', ', array_map( function ( $i ) use ( $b ) { return FV_I18n::option( $b, $i ); }, $mine ) ) : FV_I18n::t( 'abstained' );
+			echo '<p class="fv-done">&#10003; ' . esc_html( FV_I18n::t( 'received_async', $said ) ) . '</p>';
+			echo '<details class="fv-change-vote"><summary>' . esc_html( FV_I18n::t( 'change_vote' ) ) . '</summary>';
+			self::render_form( $b, $meeting, $voter, $branch, (array) $mine );
+			echo '</details>';
 		} elseif ( $cast && (int) $cast->voter_id === (int) $voter->id ) {
 			echo '<p class="fv-done">&#10003; ' . esc_html( $is_block ? FV_I18n::t( 'received_block', FV_I18n::branch_name( $branch ), self::votes_text( $cast->weight ) ) : FV_I18n::t( 'received' ) ) . '</p>';
 		} elseif ( $cast ) {
@@ -867,12 +875,12 @@ class FV_Frontend {
 		}
 	}
 
-	private static function render_form( $b, $meeting, $voter, $branch ) {
+	private static function render_form( $b, $meeting, $voter, $branch, $selected = array() ) {
 		$weight = FV_Weights::for_voter( $voter, $b, $meeting );
 		$multi  = $b->max_choices > 1;
 		$elec   = 'election' === $b->ballot_type;
 		?>
-		<form method="post" class="fv-vote" onsubmit="return confirm(<?php echo esc_attr( wp_json_encode( FV_I18n::t( 'confirm' ) ) ); ?>);">
+		<form method="post" class="fv-vote" onsubmit="return confirm(<?php echo esc_attr( wp_json_encode( FV_I18n::t( FV_Async::is_open( $meeting ) ? 'confirm_async' : 'confirm' ) ) ); ?>);">
 			<input type="hidden" name="fv_action" value="vote">
 			<input type="hidden" name="fv_meeting" value="<?php echo esc_attr( $meeting->id ); ?>">
 			<input type="hidden" name="fv_ballot" value="<?php echo esc_attr( $b->id ); ?>">
@@ -881,7 +889,7 @@ class FV_Frontend {
 				<legend><?php echo esc_html( $multi ? FV_I18n::t( 'select_up_to', (int) $b->max_choices ) : FV_I18n::t( 'select_one' ) ); ?></legend>
 				<?php foreach ( $b->options as $i => $unused ) : ?>
 					<label class="fv-opt">
-						<input class="fv-choice" type="<?php echo $multi ? 'checkbox' : 'radio'; ?>" name="fv_choice[]" value="<?php echo esc_attr( $i ); ?>" <?php echo ( $multi || $elec ) ? '' : 'required'; ?>>
+						<input class="fv-choice" type="<?php echo $multi ? 'checkbox' : 'radio'; ?>" name="fv_choice[]" value="<?php echo esc_attr( $i ); ?>" <?php echo ( $multi || $elec ) ? '' : 'required'; ?> <?php checked( in_array( (int) $i, array_map( 'intval', $selected ), true ) ); ?>>
 						<span><?php echo esc_html( FV_I18n::option( $b, $i ) ); ?></span>
 					</label>
 				<?php endforeach; ?>

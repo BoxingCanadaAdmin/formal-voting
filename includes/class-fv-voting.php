@@ -73,6 +73,14 @@ class FV_Voting {
 			return new WP_Error( FV_Weights::is_block( $ballot ) ? 'fv_nobranch' : 'fv_noweight', 'No voting weight.' );
 		}
 
+		// Asynchronous meeting: a member can change their vote until the meeting closes.
+		if ( FV_Async::can_revote( $meeting, $ballot ) ) {
+			$prev = FV_DB::block_cast( $ballot->id, FV_Weights::block_key( $voter, $ballot ) );
+			if ( $prev && (int) $prev->voter_id === (int) $voter->id ) {
+				return FV_Async::change_vote( $ballot, $voter, $choices, $weight );
+			}
+		}
+
 		$now = FV_DB::now();
 		$wpdb->query( 'START TRANSACTION' );
 
@@ -96,7 +104,8 @@ class FV_Voting {
 		if ( 'secret' === $ballot->secrecy ) {
 			// No voter id, no timestamp, random key: the stored ballot cannot be linked back to the voter.
 			$ok = $wpdb->insert( FV_DB::t( 'secret_votes' ), array(
-				'id'        => bin2hex( random_bytes( 16 ) ),
+				// Asynchronous meetings: a key only this site can work out, so the voter can replace the vote later.
+				'id'        => FV_Async::is_open( $meeting ) ? FV_Async::secret_key( $ballot, $voter ) : bin2hex( random_bytes( 16 ) ),
 				'ballot_id' => $ballot->id,
 				'choices'   => wp_json_encode( $choices ),
 				'weight'    => $weight,
@@ -288,6 +297,7 @@ class FV_Voting {
 		$t   = FV_DB::t( 'ballots' );
 		$now = FV_DB::now();
 		$scope = $meeting_id ? $wpdb->prepare( ' AND meeting_id = %d', $meeting_id ) : '';
+		FV_Async::tick( $meeting_id ); // Asynchronous meetings open, remind and close (and count) on time.
 
 		$to_open = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE status = 'draft' AND opens_at IS NOT NULL AND opens_at <= %s AND (closes_at IS NULL OR closes_at > %s)" . $scope, $now, $now ) );
 		foreach ( $to_open as $id ) {

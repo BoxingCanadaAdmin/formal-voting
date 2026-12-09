@@ -21,7 +21,8 @@ class FV_Results {
 		if ( in_array( $ballot->status, array( 'closed', 'finalized' ), true ) ) {
 			return true;
 		}
-		return 'open' === $ballot->status && self::complete( $ballot, $meeting );
+		// Asynchronous meetings: votes can still change, so results stay hidden until the meeting closes.
+		return 'open' === $ballot->status && ! FV_Async::is_async( $meeting ) && self::complete( $ballot, $meeting );
 	}
 
 	/** Structured outcome, language-neutral. */
@@ -46,6 +47,12 @@ class FV_Results {
 			'votes_all'  => FV_Weights::eligible_total( $ballot, $meeting ),
 		);
 
+		// Asynchronous meetings: too few voting members took part for the vote to decide anything.
+		$q = FV_Async::quorum( $meeting );
+		if ( $q ) {
+			$out['quorum']        = $q;
+			$out['quorum_voters'] = FV_Async::voters_in( $ballot );
+		}
 		if ( FV_Items::is_motion_vote( $ballot ) ) {
 			$for     = isset( $r['options'][0] ) ? $val( $r['options'][0] ) : 0;
 			$against = isset( $r['options'][1] ) ? $val( $r['options'][1] ) : 0;
@@ -60,7 +67,9 @@ class FV_Results {
 				array( 'i' => 0, 'value' => $for, 'pct' => $cast > 0 ? 100 * $for / $cast : 0 ),
 				array( 'i' => 1, 'value' => $against, 'pct' => $cast > 0 ? 100 * $against / $cast : 0 ),
 			);
-			if ( $cast <= 0 ) {
+			if ( $q && $out['quorum_voters'] < $q ) {
+				$out['outcome'] = 'no_quorum';
+			} elseif ( $cast <= 0 ) {
 				$out['outcome'] = 'no_votes';
 			} elseif ( 'two_thirds' === $out['rule'] ) {
 				// Compare with integers-scaled values to avoid floating point edge cases at exactly 2/3.
@@ -83,6 +92,10 @@ class FV_Results {
 			return $b['value'] <=> $a['value'];
 		} );
 		$seats = 'election' === $ballot->ballot_type ? max( 1, (int) $ballot->max_choices ) : 1;
+		if ( $q && $out['quorum_voters'] < $q ) {
+			$out['outcome'] = 'no_quorum';
+			return $out;
+		}
 		if ( ! $sorted || $sorted[0]['value'] <= 0 ) {
 			$out['outcome'] = 'election' === $ballot->ballot_type ? 'elec_none' : 'no_votes';
 			return $out;
@@ -146,6 +159,11 @@ class FV_Results {
 					$out['lines'][] = FV_I18n::in( $lang, 'tie_defeated' );
 				}
 				$out['lines'][] = FV_I18n::in( $lang, 'two_thirds' === $a['rule'] ? 'rule_twothirds' : 'rule_majority' );
+				break;
+			case 'no_quorum':
+				$out['headline'] = FV_I18n::in( $lang, 'no_quorum' );
+				$out['success']  = false;
+				$out['lines'][]  = FV_I18n::in( $lang, 'no_quorum_detail', (int) $a['quorum_voters'], (int) $a['quorum'] );
 				break;
 			case 'no_votes':
 				$out['headline'] = FV_Items::is_motion_vote( $ballot ) ? FV_I18n::in( $lang, 'defeated' ) : FV_I18n::in( $lang, 'no_votes' );

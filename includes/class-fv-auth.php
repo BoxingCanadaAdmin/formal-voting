@@ -186,6 +186,11 @@ class FV_Auth {
 		return $voter;
 	}
 
+	/** A personal sign-in link (as in the sign-in-link email) to put in another email. */
+	public static function personal_url( $voter, $meeting, $return_url, $ttl ) {
+		return add_query_arg( array( 'fv_token' => self::store( $voter->id, 'link', $ttl ), 'fv_m' => $meeting->id ), $return_url );
+	}
+
 	public static function send_link( $voter, $meeting, $return_url, $ttl, $is_invite ) {
 		$token = self::store( $voter->id, 'link', $ttl );
 		$url   = add_query_arg( array( 'fv_token' => $token, 'fv_m' => $meeting->id ), $return_url );

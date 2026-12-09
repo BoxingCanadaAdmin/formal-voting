@@ -86,7 +86,7 @@ class FV_Items {
 
 	/** Final motion states (the motion is disposed of). */
 	public static function final_states() {
-		return array( 'carried', 'consent', 'defeated', 'decided', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
+		return array( 'carried', 'consent', 'defeated', 'decided', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef', 'no_quorum' );
 	}
 
 	/** States the chair can record without a vote (decided by the meeting or the mover). */
@@ -109,6 +109,7 @@ class FV_Items {
 			'referred'        => array( 'Referred to committee', 'Renvoyée à un comité' ),
 			'postponed'       => array( 'Postponed', 'Reportée' ),
 			'postponed_indef' => array( 'Postponed indefinitely', 'Reportée indéfiniment' ),
+			'no_quorum'       => array( 'Not decided — no quorum', 'Non tranchée — quorum non atteint' ),
 		);
 		if ( ! isset( $l[ $state ] ) ) {
 			return $state;
@@ -326,7 +327,7 @@ class FV_Items {
 		$state = 'decided';
 		if ( self::is_motion_vote( $b ) ) {
 			$a     = FV_Results::analyse( $b, FV_DB::meeting( $b->meeting_id ) );
-			$state = 'carried' === $a['outcome'] ? 'carried' : 'defeated';
+			$state = 'carried' === $a['outcome'] ? 'carried' : ( 'no_quorum' === $a['outcome'] ? 'no_quorum' : 'defeated' );
 		}
 		$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => $state, 'completed' => 1 ), array( 'id' => $b->id ) );
 		if ( 'carried' === $state ) {

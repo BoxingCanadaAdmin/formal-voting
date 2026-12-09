@@ -45,6 +45,14 @@ class FV_Durations {
 
 	private static function compute( $m ) {
 		global $wpdb;
+		if ( FV_Async::is_async( $m ) ) {
+			// Open over several days: its times are its opening and closing; it has no meeting "length".
+			self::$times[ (int) $m->id ] = array(
+				'start' => 'scheduled' !== $m->status ? $m->starts_at : null,
+				'end'   => 'adjourned' === $m->status ? $m->async_closes_at : null,
+			);
+			return null;
+		}
 		$first = null;
 		$any   = null;
 		$last  = null;

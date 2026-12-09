@@ -147,7 +147,9 @@ class FV_Specials {
 			return '';
 		}
 		$time = ! empty( $d['ended_at'] ) ? FV_I18n::datetime( $d['ended_at'], $lang ) : '';
-		if ( 'fr' === $lang ) {
+		if ( ! empty( $d['async'] ) ) {
+			$s = 'fr' === $lang ? 'La réunion s’est terminée' . ( $time ? ' le ' . $time : '' ) . ', à la fin de sa période en ligne.' : 'The meeting closed' . ( $time ? ' on ' . $time : '' ) . ', at the end of its online period.';
+		} elseif ( 'fr' === $lang ) {
 			$s = 'La réunion a pris fin' . ( $time ? ' le ' . $time : '' ) . ' sans motion formelle de levée.';
 		} else {
 			$s = 'The meeting ended' . ( $time ? ' on ' . $time : '' ) . ' without a formal motion to adjourn.';

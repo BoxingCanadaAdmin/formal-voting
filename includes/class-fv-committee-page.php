@@ -361,6 +361,9 @@ class FV_Committee_Page {
 		echo '<div class="fv-meeting-head"><h3>' . esc_html( FV_I18n::meeting_title( $m ) ) . '</h3>' . self::status_badge( $m ) . $manage_btn . '</div>'; // phpcs:ignore
 		self::join_box( $c, $m );
 		echo '<p class="fv-meta">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . '</p>'; // phpcs:ignore -- escaped by FV_Text::links.
+		FV_Voting::apply_schedule( $m->id ); // Opens/closes an asynchronous meeting on time even if the schedule is late.
+		$m = FV_DB::meeting( $m->id );
+		echo FV_Async::banner( $m ); // phpcs:ignore -- escaped inside.
 		$links = self::minutes_links( $m );
 		if ( $links ) {
 			echo '<p>' . $links . '</p>'; // phpcs:ignore

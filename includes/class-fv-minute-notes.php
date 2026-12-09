@@ -98,6 +98,9 @@ class FV_Minute_Notes {
 
 	/** Can this roster entry still suggest additions? (Not once the minutes are approved and frozen.) */
 	public static function can_contribute( $meeting, $voter ) {
+		if ( FV_Async::is_async( $meeting ) && 'in_progress' !== $meeting->status ) {
+			return false; // Asynchronous meeting: comments are taken while it is open.
+		}
 		return $voter && (int) $voter->meeting_id === (int) $meeting->id && 'approved' !== $meeting->minutes_status;
 	}
 
@@ -185,7 +188,7 @@ class FV_Minute_Notes {
 		}
 		$out = '<div class="fv-minutes' . ( $b ? '' : ' fv-card fv-minutes-general' ) . '">';
 		if ( $paras || $contribs || ( ! $b && $own ) ) {
-			$out .= '<h4>' . esc_html( FV_I18n::t( $b ? 'min_h' : 'min_general' ) ) . ( ( $paras || $contribs ) && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
+			$out .= '<h4>' . esc_html( FV_I18n::t( FV_Async::is_open( $meeting ) && $b ? 'cm_h' : ( $b ? 'min_h' : 'min_general' ) ) ) . ( ( $paras || $contribs ) && 'approved' !== $meeting->minutes_status ? ' <span class="fv-badge fv-badge-draft">' . esc_html( FV_I18n::t( 'min_draft' ) ) . '</span>' : '' ) . '</h4>';
 		}
 		foreach ( $paras as $p ) {
 			$out .= '<div class="fv-minutes-text fv-fmt">' . FV_Text::html( $p ) . '</div>';
@@ -202,7 +205,8 @@ class FV_Minute_Notes {
 			$out .= '<div class="fv-minutes-mine"><span class="fv-badge">' . esc_html( FV_I18n::t( 'declined' === $n->status ? 'min_declined' : 'min_awaiting' ) ) . '</span>' . FV_Text::html( self::text( $n, $lang ) ) . '</div>';
 		}
 		if ( $suggest ) {
-			$out .= '<details class="fv-suggest" id="fv-sg-' . $bid . '"><summary><span class="fv-suggest-btn">&#9998; ' . esc_html( FV_I18n::t( $b ? 'suggest_item' : 'suggest_general' ) ) . '</span></summary>';
+			$async = FV_Async::is_async( $meeting );
+			$out  .= '<details class="fv-suggest" id="fv-sg-' . $bid . '"><summary><span class="fv-suggest-btn">' . ( $async ? '&#128172; ' : '&#9998; ' ) . esc_html( FV_I18n::t( $async ? ( $b ? 'cm_add' : 'cm_general' ) : ( $b ? 'suggest_item' : 'suggest_general' ) ) ) . '</span></summary>';
 			$out .= '<form method="post" action="' . esc_url( remove_query_arg( array( 'fv_msg' ) ) ) . '#fv-mn-' . $bid . '" id="fv-mn-' . $bid . '">';
 			$out .= '<input type="hidden" name="fv_action" value="suggest"><input type="hidden" name="fv_meeting" value="' . esc_attr( $meeting->id ) . '">';
 			if ( $b ) {
@@ -220,8 +224,8 @@ class FV_Minute_Notes {
 			$out .= wp_nonce_field( 'fv_suggest_' . $meeting->id, '_fv_nonce', true, false );
 			$out .= '<label class="screen-reader-text" for="fv-note-' . $bid . '">' . esc_html( FV_I18n::t( 'suggest_item' ) ) . '</label>';
 			$out .= '<textarea class="fv-hold" id="fv-note-' . $bid . '" name="fv_note" rows="3" maxlength="5000" required></textarea>';
-			$out .= '<p class="fv-meta">' . esc_html( FV_I18n::t( 'suggest_help' ) ) . '</p>';
-			$out .= '<button type="submit" class="fv-btn fv-btn-small">' . esc_html( FV_I18n::t( 'suggest_btn' ) ) . '</button></form></details>';
+			$out .= '<p class="fv-meta">' . esc_html( FV_I18n::t( $async ? 'cm_help' : 'suggest_help' ) ) . '</p>';
+			$out .= '<button type="submit" class="fv-btn fv-btn-small">' . esc_html( FV_I18n::t( $async ? 'cm_btn' : 'suggest_btn' ) ) . '</button></form></details>';
 		}
 		return $out . '</div>';
 	}

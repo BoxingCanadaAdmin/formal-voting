@@ -374,6 +374,15 @@ class FV_Admin_Committees {
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="starts_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Date and time', 'formal-voting' ), esc_attr( $m ? FV_Admin::in_local( $m->starts_at ) : '' ), esc_html( wp_timezone_string() ) );
 		printf( '<tr><th>%s</th><td><input type="time" name="ends_time" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Ends at', 'formal-voting' ), esc_attr( $m && $m->ends_at ? get_date_from_gmt( $m->ends_at, 'H:i' ) : '' ), esc_html__( 'Optional; used for the Events Calendar.', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td><input class="regular-text" name="location" value="%s" placeholder="%s"></td></tr>', esc_html__( 'Location', 'formal-voting' ), esc_attr( $m ? $m->location : '' ), esc_attr__( 'e.g. Online (Zoom) / Ottawa', 'formal-voting' ) );
+		// Format: a live meeting, or an asynchronous one open over several days.
+		$async = $m && ! empty( $m->is_async );
+		echo '<tr><th>' . esc_html__( 'Format', 'formal-voting' ) . '</th><td>';
+		echo '<label style="display:block;margin:2px 0"><input type="radio" name="is_async" value="0" ' . checked( $async, false, false ) . ' onchange="document.getElementById(\'fv-async-fields\').hidden=true"> ' . esc_html__( 'Live meeting — held at one time, run item by item', 'formal-voting' ) . '</label>';
+		echo '<label style="display:block;margin:2px 0"><input type="radio" name="is_async" value="1" ' . checked( $async, true, false ) . ' onchange="document.getElementById(\'fv-async-fields\').hidden=false"> ' . esc_html__( 'Asynchronous — open online over several days; members read, comment and vote whenever suits them', 'formal-voting' ) . '</label>';
+		echo '<div id="fv-async-fields" class="fv-async-fields"' . ( $async ? '' : ' hidden' ) . '>';
+		echo '<p><label>' . esc_html__( 'Closes at', 'formal-voting' ) . ' <input type="datetime-local" name="async_closes_at" value="' . esc_attr( $m && $m->async_closes_at ? FV_Admin::in_local( $m->async_closes_at ) : '' ) . '"></label> <span class="description">' . esc_html__( 'It opens at the date and time above.', 'formal-voting' ) . '</span></p>';
+		echo '<p><label>' . esc_html__( 'Quorum', 'formal-voting' ) . ' <input type="number" name="quorum" min="0" step="1" style="width:80px" value="' . esc_attr( $m ? (int) ( $m->quorum ?? 0 ) : 0 ) . '"></label> <span class="description">' . esc_html__( 'Voting members who must vote on a motion for it to be decided (0 = no quorum rule).', 'formal-voting' ) . '</span></p>';
+		echo '<p class="description">' . esc_html__( 'Motions must be moved and seconded beforehand (enter the mover and seconder on each motion). Members can comment on each item but not propose amendments, and can change their vote until the meeting closes. At the close, votes are counted automatically and the meeting is marked closed.', 'formal-voting' ) . '</p></div></td></tr>';
 		$am = $m ? FV_Committees::attendance_mode( $m ) : 'auto';
 		echo '<tr><th>' . esc_html__( 'Attendance', 'formal-voting' ) . '</th><td>';
 		foreach ( array(
@@ -412,12 +421,20 @@ class FV_Admin_Committees {
 		echo '<p class="description">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
 
 		FV_Calendar::meeting_line( $m );
+		FV_Voting::apply_schedule( $m->id );
+		$m     = FV_DB::meeting( $m->id );
+		$async = FV_Async::is_async( $m );
 		echo '<p class="fv-toolbar">';
 		$status_btn = function ( $to, $label, $primary = false, $confirm = '' ) use ( $m ) {
 			FV_Admin::form_open( 'meeting_status', array( 'meeting_id' => $m->id, 'to' => $to ), 'class="fv-inline"' . ( $confirm ? ' onsubmit="return confirm(\'' . esc_js( $confirm ) . '\');"' : '' ) );
 			echo '<button class="button' . ( $primary ? ' button-primary' : '' ) . '">' . esc_html( $label ) . '</button></form> ';
 		};
-		if ( 'scheduled' === $m->status ) {
+		if ( $async ) {
+			// Opening and closing are on the Asynchronous meeting panel below.
+			if ( 'adjourned' === $m->status ) {
+				$status_btn( 'in_progress', __( 'Reopen meeting', 'formal-voting' ), false, __( 'Reopen this meeting? Counted votes stay counted; new votes would need to be opened by hand.', 'formal-voting' ) );
+			}
+		} elseif ( 'scheduled' === $m->status ) {
 			$status_btn( 'in_progress', __( 'Start meeting', 'formal-voting' ), true );
 		} elseif ( 'in_progress' === $m->status ) {
 			echo '<a class="button button-primary" href="#fv-end" onclick="var d=document.querySelector(\'.fv-end-panel\');if(d){d.open=true;}">' . esc_html__( 'End meeting…', 'formal-voting' ) . '</a> ';
@@ -436,7 +453,8 @@ class FV_Admin_Committees {
 			FV_Test_Mode::admin_meeting_box( $m );
 		}
 		echo '</p>';
-		if ( 'in_progress' === $m->status ) {
+		FV_Async::admin_panel( $m );
+		if ( 'in_progress' === $m->status && ! $async ) {
 			echo '<div id="fv-end"></div>';
 			FV_Specials::end_panel( $m );
 		}
@@ -926,7 +944,18 @@ class FV_Admin_Committees {
 			'location'          => sanitize_text_field( wp_unslash( $_POST['location'] ?? '' ) ),
 			'presence_required' => empty( $_POST['presence_required'] ) ? 0 : 1,
 			'attendance_mode'   => in_array( $_POST['attendance_mode'] ?? '', array( 'auto', 'confirm', 'manual' ), true ) ? sanitize_key( $_POST['attendance_mode'] ) : 'auto',
+			'is_async'          => empty( $_POST['is_async'] ) ? 0 : 1,
+			'quorum'            => max( 0, (int) ( $_POST['quorum'] ?? 0 ) ),
 		);
+		$closes = FV_Admin::to_utc( sanitize_text_field( wp_unslash( $_POST['async_closes_at'] ?? '' ) ) );
+		$data['async_closes_at'] = $closes ? $closes : null;
+		if ( $data['is_async'] && ( ! $starts || ! $closes || $closes <= $starts ) ) {
+			FV_Admin::back( $id ? array( 'view' => 'meeting', 'id' => $id ) : array( 'view' => 'committee', 'id' => $cid ), __( 'An asynchronous meeting needs an opening date and time and a later closing time.', 'formal-voting' ), 'error' );
+		}
+		if ( $id && $data['is_async'] && $closes ) {
+			// A changed closing time also moves the closing time of the votes already open.
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . FV_DB::t( 'ballots' ) . " SET closes_at = %s WHERE meeting_id = %d AND status = 'open'", $closes, $id ) ); // phpcs:ignore
+		}
 		$end_time = preg_match( '/^\d{2}:\d{2}$/', (string) ( $_POST['ends_time'] ?? '' ) ) ? $_POST['ends_time'] : '';
 		$data['ends_at'] = ( $starts && $end_time ) ? FV_Admin::to_utc( get_date_from_gmt( $starts, 'Y-m-d' ) . 'T' . $end_time ) : null;
 		if ( isset( $_POST['calendar'] ) || FV_Calendar::enabled() ) {
@@ -1012,6 +1041,14 @@ class FV_Admin_Committees {
 		}
 		if ( 'adjourned' === $to && FV_Admin::roll_locked( $m->id ) ) {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Close all open votes before adjourning.', 'formal-voting' ), 'error' );
+		}
+		if ( FV_Async::is_async( $m ) && 'scheduled' === $m->status && 'in_progress' === $to ) {
+			$n = FV_Async::start( $m, true );
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Meeting opened: %d vote(s) are open, and everyone has been emailed.', 'formal-voting' ), $n ) );
+		}
+		if ( FV_Async::is_async( $m ) && 'in_progress' === $m->status && 'adjourned' === $to ) {
+			FV_Async::close( $m, true );
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Meeting closed. The votes have been counted.', 'formal-voting' ) );
 		}
 		$data = array( 'status' => $to );
 		if ( 'in_progress' === $to && 'adjourned' === $m->status ) {
