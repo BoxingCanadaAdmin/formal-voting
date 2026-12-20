@@ -134,12 +134,21 @@ class FV_Admin_Committees {
 
 	public static function view_list() {
 		$list = FV_Perm::editable_committees();
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Committees', 'formal-voting' ) . '</h1>';
-		if ( FV_Perm::can_create_committee() && ! FV_Perm::is_admin() ) {
+		if ( FV_Admin::$front ) {
+			// On the website the other screens are main tabs: only the screen's own action stays by the title.
+			echo '<div class="fv-titlebar"><h1>' . esc_html__( 'All committees', 'formal-voting' ) . '</h1>';
+			if ( FV_Perm::can_create_committee() ) {
+				echo '<a class="bcu-btn bcu-btn-primary" href="#fv-new">+ ' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
+			}
+			echo '</div>';
+		} else {
+			echo '<h1 class="wp-heading-inline">' . esc_html__( 'Committees', 'formal-voting' ) . '</h1>';
+		}
+		if ( ! FV_Admin::$front && FV_Perm::can_create_committee() && ! FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Committees dashboard', 'formal-voting' ) . '</a>';
 		}
-		if ( FV_Perm::is_admin() ) {
+		if ( ! FV_Admin::$front && FV_Perm::is_admin() ) {
 			echo ' <a class="page-title-action" href="#fv-new">' . esc_html__( 'Add committee', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'provadmins' ) ) ) . '">' . esc_html__( 'Provincial administrators', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'overview' ) ) ) . '">&#128202; ' . esc_html__( 'Committees dashboard', 'formal-voting' ) . '</a>';
@@ -222,7 +231,7 @@ class FV_Admin_Committees {
 		$members  = FV_Committees::members( $c->id );
 		$meetings = FV_Committees::meetings( $c->id );
 
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
+		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html( $c->name ) . ' ' . ( 'open' === $c->visibility ? '<span class="fv-badge fv-badge-open">' . esc_html__( 'Open', 'formal-voting' ) . '</span>' : '<span class="fv-badge">' . esc_html__( 'Closed', 'formal-voting' ) . '</span>' ) . '</h1>';
 		echo '<div class="fv-shortcode">' . esc_html__( 'Committee page shortcode:', 'formal-voting' ) . ' <code>[bc_committee id="' . (int) $c->id . '"]</code>';
 		echo $c->page_id ? ' &middot; <a href="' . esc_url( get_permalink( $c->page_id ) ) . '" target="_blank">' . esc_html__( 'View committee page', 'formal-voting' ) . '</a>' : ' &middot; <strong>' . esc_html__( 'Choose the committee page in the settings below.', 'formal-voting' ) . '</strong>';
@@ -416,7 +425,7 @@ class FV_Admin_Committees {
 		$provinces = FV_DB::provinces( $m->id );
 		$locked    = FV_Admin::roll_locked( $m->id );
 
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( $c ? self::curl( $c->id ) : FV_Admin::url() ), esc_html( $c ? $c->name : __( 'All committees', 'formal-voting' ) ) );
+		FV_Admin::back_link( esc_url( $c ? self::curl( $c->id ) : FV_Admin::url() ), esc_html( $c ? $c->name : __( 'All committees', 'formal-voting' ) ) );
 		echo '<h1>' . esc_html( $m->title ) . ' <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( self::status_label( $m->status ) ) . '</span></h1>';
 		echo '<p class="description">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
 

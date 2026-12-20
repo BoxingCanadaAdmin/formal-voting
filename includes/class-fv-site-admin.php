@@ -81,7 +81,7 @@ class FV_Site_Admin {
 		}
 		nocache_headers();
 		add_action( 'wp_enqueue_scripts', function () {
-			wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+			wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array( 'fv-bcu' ), FV_VERSION );
 		} );
 		if ( is_user_logged_in() ) {
 			add_action( 'wp_enqueue_scripts', array( 'FV_Committee_Page', 'manage_assets' ) );
@@ -119,29 +119,11 @@ class FV_Site_Admin {
 			$_GET['view'] = 'list';
 		}
 		$tabs = array();
-		if ( FV_Perm::is_admin() ) {
-			$tabs = array(
-				'list'        => __( 'Committees', 'formal-voting' ),
-				'overview'    => __( 'Dashboard', 'formal-voting' ),
-				'provadmins'  => __( 'Provincial administrators', 'formal-voting' ),
-				'calendar'    => __( 'Events Calendar', 'formal-voting' ),
-				'cards'       => __( 'Membership cards', 'formal-voting' ),
-				'translation' => __( 'Translation', 'formal-voting' ),
-			);
-		} elseif ( FV_Perm::is_prov_admin() ) {
-			$tabs = array(
-				'list'     => __( 'Committees', 'formal-voting' ),
-				'overview' => __( 'Dashboard', 'formal-voting' ),
-			);
+		foreach ( FV_UI::site_tabs() as $k => $label ) {
+			$on     = $k === $view || ( 'list' === $k && ! in_array( $view, array_keys( FV_UI::site_tabs() ), true ) );
+			$tabs[] = array( $label, add_query_arg( 'view', $k, $base ), $on );
 		}
-		if ( $tabs ) {
-			echo '<nav class="fv-tabs fv-site-tabs" aria-label="' . esc_attr__( 'Committee administration', 'formal-voting' ) . '">';
-			foreach ( $tabs as $k => $label ) {
-				$on = $k === $view || ( 'list' === $k && ! in_array( $view, array_keys( $tabs ), true ) );
-				echo '<a href="' . esc_url( add_query_arg( 'view', $k, $base ) ) . '"' . ( $on ? ' class="is-active" aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
-			}
-			echo '</nav>';
-		}
+		echo FV_UI::header( $tabs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by FV_UI.
 		echo '</div>'; // The screens use the full width, like a committee's Manage tab.
 		ob_start();
 		FV_Admin::render_site( $base );

@@ -231,6 +231,13 @@ class FV_Admin {
 		}
 	}
 
+	/** "← Back" link above a screen in the WordPress backend. On the website the "You are here" line does this job. Arguments come escaped. */
+	public static function back_link( $url, $label ) {
+		if ( ! self::$front ) {
+			printf( '<p class="fv-noprint"><a href="%s">&larr; %s</a></p>', $url, $label ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+	}
+
 	public static function back( $args, $notice, $type = 'success' ) {
 		$args['fv_notice'] = rawurlencode( $notice );
 		$args['fv_type']   = $type;
@@ -355,6 +362,9 @@ class FV_Admin {
 			self::require_edit( self::committee_of_view( $view ) );
 		}
 		echo '<div class="wrap fv-admin' . ( self::$front ? ' fv-front-admin' : '' ) . '">';
+		if ( self::$front ) {
+			echo FV_UI::crumbs( FV_UI::trail( $view ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by FV_UI.
+		}
 		if ( ! empty( $_GET['fv_notice'] ) ) {
 			$type = isset( $_GET['fv_type'] ) && 'error' === $_GET['fv_type'] ? 'error' : 'success';
 			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $type ), esc_html( sanitize_text_field( wp_unslash( rawurldecode( $_GET['fv_notice'] ) ) ) ) );
@@ -424,7 +434,7 @@ class FV_Admin {
 		$has_voted = (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . FV_DB::t( 'participation' ) . ' WHERE voter_id = %d LIMIT 1', $v->id ) );
 		$branch_ro = $locked || $has_voted;
 
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
 		echo '<h1>' . esc_html__( 'Edit voter', 'formal-voting' ) . '</h1>';
 		self::form_open( 'save_voter', array( 'voter_id' => $v->id ) );
 		echo '<table class="form-table"><tbody>';
@@ -519,7 +529,7 @@ class FV_Admin {
 		$m = FV_DB::meeting( $b->meeting_id );
 		FV_Voting::apply_schedule( $m->id );
 		$b = FV_DB::ballot( $id );
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
 		echo '<h1>' . esc_html( $b->title ) . ' ' . self::status_badge( $b->status ) . '</h1>'; // phpcs:ignore
 		if ( $b->title_fr ) {
 			echo '<p class="description" lang="fr">' . esc_html( $b->title_fr ) . '</p>';
@@ -586,7 +596,7 @@ class FV_Admin {
 			$by_id[ $v->id ] = $v;
 		}
 
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
 		echo '<h1>' . esc_html__( 'Turnout', 'formal-voting' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Shows who has voted on each ballot — never how they voted.', 'formal-voting' ) . ' ';
 		printf( '<a class="button" href="%s">%s</a></p>', esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_export_turnout&meeting_id=' . $m->id ), 'fv_export_turnout' ) ), esc_html__( 'Export CSV', 'formal-voting' ) );

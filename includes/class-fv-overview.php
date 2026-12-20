@@ -71,7 +71,7 @@ class FV_Overview {
 		$tab    = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'compare', 'recent' ), true ) ? sanitize_key( $_GET['tab'] ) : 'dashboard'; // phpcs:ignore
 		$period = isset( $_GET['period'] ) ? sanitize_key( $_GET['period'] ) : 'all'; // phpcs:ignore
 		$last_n = max( 1, min( 3, absint( $_GET['last'] ?? 1 ) ) ); // phpcs:ignore
-		echo '<p class="fv-noprint"><a href="' . esc_url( FV_Admin::url( array() ) ) . '">&larr; ' . esc_html__( 'Committees', 'formal-voting' ) . '</a></p>';
+		FV_Admin::back_link( esc_url( FV_Admin::url( array() ) ), esc_html__( 'Committees', 'formal-voting' ) );
 		echo '<h1 class="wp-heading-inline">' . esc_html__( 'All committees', 'formal-voting' ) . '</h1> <button type="button" class="page-title-action fv-noprint" onclick="window.print()">' . esc_html__( 'Print / save as PDF', 'formal-voting' ) . '</button><hr class="wp-header-end">';
 		echo '<nav class="nav-tab-wrapper fv-noprint">';
 		foreach ( array( 'dashboard' => __( 'Dashboard', 'formal-voting' ), 'compare' => __( 'Compare committees', 'formal-voting' ), 'recent' => __( 'Recent work', 'formal-voting' ) ) as $k => $label ) {

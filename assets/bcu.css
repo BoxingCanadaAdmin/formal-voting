@@ -1,0 +1,92 @@
+/* Boxing Canada UI kit (bcu) 1.0: one look for the Portal, Tournaments and Committees.
+   The same file ships in each plugin (keep the copies identical). Every class starts with .bcu- so it can't
+   clash with the website theme (which uses .bc-) or WordPress. Fonts: Barlow + Barlow Condensed, loaded by
+   each plugin from Google Fonts. Colours follow the Portal. Guide: the "One look" proposal (Dec 2026). */
+
+:root{
+  --bcu-bg:#ECEFF3; --bcu-surface:#FFFFFF; --bcu-sunk:#F4F6F9; --bcu-ink:#172031; --bcu-muted:#576274; --bcu-line:#D3DAE3;
+  --bcu-maple:#C8102E; --bcu-maple-soft:#FBE8EB; --bcu-rope:#1D4E89; --bcu-rope-soft:#E5EDF8;
+  --bcu-ok:#1C7548; --bcu-ok-soft:#E1F2E8; --bcu-warn:#8F5B00; --bcu-warn-soft:#FCF0D6;
+  --bcu-font:Barlow, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bcu-display:"Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --bcu-radius:6px; --bcu-card-radius:8px;
+}
+:root[data-theme="dark"]{
+  --bcu-bg:#0F141C; --bcu-surface:#18202B; --bcu-sunk:#131A24; --bcu-ink:#E7ECF3; --bcu-muted:#9BA7B8; --bcu-line:#2B3646;
+  --bcu-maple:#EE4459; --bcu-maple-soft:#3B1920; --bcu-rope:#86B6F2; --bcu-rope-soft:#1A2B42;
+  --bcu-ok:#5DC890; --bcu-ok-soft:#153225; --bcu-warn:#EAB352; --bcu-warn-soft:#382B12;
+}
+
+/* ---- Top bar: which Boxing Canada app you're in (signed-in people only) ---- */
+.bcu-appbar{display:flex;align-items:stretch;gap:2px;min-height:34px;padding:0 16px;background:#172031;color:#fff;font:600 13px/1 var(--bcu-font);overflow-x:auto;box-sizing:border-box}
+.bcu-appbar b{display:inline-flex;align-items:center;font:700 14px/1 var(--bcu-display);letter-spacing:.02em;margin-right:12px;color:#fff;white-space:nowrap}
+.bcu-appbar a{color:#C9D1DC !important;text-decoration:none !important;padding:0 10px;display:inline-flex;align-items:center;border-top:3px solid transparent;border-bottom:3px solid transparent;white-space:nowrap}
+.bcu-appbar a:hover{color:#fff !important}
+.bcu-appbar a[aria-current]{color:#fff !important;border-bottom-color:#C8102E}
+.bcu-appbar a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+
+/* ---- App header: name of the app + main tabs, on a white band ---- */
+.bcu-head{background:var(--bcu-surface);border-bottom:1px solid var(--bcu-line);font-family:var(--bcu-font);color:var(--bcu-ink)}
+.bcu-head-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px 0}
+.bcu-app{display:inline-flex;align-items:center;gap:10px;font:700 22px/1.1 var(--bcu-display);color:var(--bcu-ink);text-decoration:none !important;margin:0}
+.bcu-app img{height:32px;width:auto;display:block}
+.bcu-head-end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.bcu-rope{height:4px;background:linear-gradient(90deg,#C8102E 0 33.3%,#fff 33.3% 66.6%,#C8102E 66.6% 100%)}
+
+/* ---- Level 1: main tabs ---- */
+.bcu-tabs{display:flex;gap:4px;overflow-x:auto;padding:0 16px;margin:0;list-style:none;box-sizing:border-box}
+.bcu-tabs > a,.bcu-tabs > button{flex:none;padding:10px 12px 9px;margin:0;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font:600 15px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-tabs > a:hover,.bcu-tabs > button:hover{color:var(--bcu-ink) !important}
+.bcu-tabs > [aria-current],.bcu-tabs > .is-on{color:var(--bcu-ink) !important;font-weight:700;border-bottom-color:var(--bcu-maple)}
+.bcu-tabs > :focus-visible{outline:2px solid var(--bcu-rope);outline-offset:-2px}
+
+/* ---- Level 2: sections of a main tab (grey band of pills) ---- */
+.bcu-pills{display:flex;gap:6px;overflow-x:auto;padding:7px 16px;margin:0;background:var(--bcu-sunk);border-top:1px solid var(--bcu-line);box-sizing:border-box}
+.bcu-pills > a,.bcu-pills > button{flex:none;padding:5px 12px;margin:0;border:1px solid var(--bcu-line);border-radius:999px;background:var(--bcu-surface);font:600 13px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-pills > a:hover,.bcu-pills > button:hover{color:var(--bcu-ink) !important;border-color:var(--bcu-muted)}
+.bcu-pills > [aria-current],.bcu-pills > .is-on{background:var(--bcu-ink);border-color:var(--bcu-ink);color:#fff !important}
+
+/* ---- Level 3: parts of one page (segmented switch) ---- */
+.bcu-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;margin:0 0 14px;border-radius:8px;background:var(--bcu-line);max-width:100%;box-sizing:border-box}
+.bcu-seg > a,.bcu-seg > button{padding:6px 12px;margin:0;border:0;border-radius:6px;background:none;font:600 13px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-seg > a:hover,.bcu-seg > button:hover{color:var(--bcu-ink) !important}
+.bcu-seg > [aria-selected="true"],.bcu-seg > [aria-current],.bcu-seg > .is-on{background:var(--bcu-surface);color:var(--bcu-ink) !important;box-shadow:0 1px 2px rgba(23,32,49,.18)}
+
+/* ---- "You are here" + page title ---- */
+.bcu-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 4px;font:500 13px/1.3 var(--bcu-font);color:var(--bcu-muted)}
+.bcu-crumbs a{color:var(--bcu-muted) !important;text-decoration:none !important}
+.bcu-crumbs a:hover{color:var(--bcu-rope) !important;text-decoration:underline !important}
+.bcu-crumbs .bcu-sep{opacity:.6}
+.bcu-crumbs [aria-current]{color:var(--bcu-ink);font-weight:700}
+.bcu-title{margin:0 0 14px !important;font:700 26px/1.1 var(--bcu-display) !important;color:var(--bcu-ink);letter-spacing:0;text-transform:none}
+
+/* ---- Buttons ---- */
+.bcu-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;margin:0;border:1px solid var(--bcu-line);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink) !important;font:600 14px/1 var(--bcu-font);white-space:nowrap;cursor:pointer;text-decoration:none !important;box-sizing:border-box;box-shadow:none;text-transform:none;letter-spacing:0}
+.bcu-btn:hover{background:var(--bcu-sunk)}
+.bcu-btn:focus-visible{outline:2px solid var(--bcu-rope);outline-offset:2px}
+.bcu-btn[disabled],.bcu-btn:disabled{opacity:.5;cursor:not-allowed}
+.bcu-btn-primary{background:var(--bcu-maple);border-color:var(--bcu-maple);color:#fff !important}
+.bcu-btn-primary:hover{background:var(--bcu-maple);filter:brightness(1.1)}
+.bcu-btn-quiet{background:transparent;border-color:transparent}
+.bcu-btn-danger{color:var(--bcu-maple) !important;border-color:var(--bcu-maple)}
+.bcu-btn-danger:hover{background:var(--bcu-maple-soft)}
+.bcu-btn-sm{min-height:30px;padding:0 10px;font-size:13px}
+.bcu-btn-lg{min-height:48px;padding:0 20px;font-size:16px}
+.bcu-count{display:inline-block;min-width:18px;margin-left:6px;padding:2px 6px;border-radius:999px;background:var(--bcu-maple);color:#fff;font:700 11px/1.2 var(--bcu-font);text-align:center;vertical-align:1px}
+
+/* ---- Cards, fields, notes ---- */
+.bcu-card{background:var(--bcu-surface);border:1px solid var(--bcu-line);border-radius:var(--bcu-card-radius);padding:16px 18px}
+.bcu-card > h2{margin:0 0 10px;font:700 20px/1.15 var(--bcu-display);color:var(--bcu-ink)}
+.bcu-field{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--bcu-line);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink);font:400 14px/1.3 var(--bcu-font)}
+.bcu-field:focus{outline:2px solid var(--bcu-rope);outline-offset:1px;border-color:var(--bcu-rope)}
+.bcu-note{padding:10px 12px;border-left:4px solid;border-radius:var(--bcu-radius);font:500 14px/1.4 var(--bcu-font)}
+.bcu-note-ok{background:var(--bcu-ok-soft);border-color:var(--bcu-ok);color:var(--bcu-ok)}
+.bcu-note-warn{background:var(--bcu-warn-soft);border-color:var(--bcu-warn);color:var(--bcu-warn)}
+.bcu-note-bad{background:var(--bcu-maple-soft);border-color:var(--bcu-maple);color:var(--bcu-maple)}
+.bcu-note-info{background:var(--bcu-rope-soft);border-color:var(--bcu-rope);color:var(--bcu-rope)}
+
+@media (max-width:600px){
+  .bcu-head-in{padding:8px 12px 0}.bcu-tabs,.bcu-pills{padding-left:12px;padding-right:12px}.bcu-app{font-size:20px}
+  .bcu-btn{min-height:44px}.bcu-btn-sm{min-height:36px}
+}
+@media print{.bcu-appbar,.bcu-tabs,.bcu-pills,.bcu-seg,.bcu-crumbs{display:none !important}}

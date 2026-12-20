@@ -322,7 +322,7 @@ class FV_Cards {
 
 	public static function view_settings() {
 		$s = self::settings();
-		echo '<p><a href="' . esc_url( FV_Admin::url() ) . '">&larr; ' . esc_html__( 'All committees', 'formal-voting' ) . '</a></p>';
+		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html__( 'Membership cards', 'formal-voting' ) . '</h1>';
 		echo '<p class="description" style="max-width:820px">' . esc_html__( 'Chairs and secretaries can scan a Boxing Canada membership card to fill in a new committee member\'s name, email and Branch, and to check people in at a meeting (which marks them present). Cards are checked in the Boxing Canada Portal.', 'formal-voting' ) . '</p>';
 		if ( 'local' === self::mode() ) {
