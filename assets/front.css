@@ -301,7 +301,6 @@
 .fv-wide{position:relative;left:50%;width:min(1240px,calc(100vw - 48px));transform:translateX(-50%);max-width:none;margin:0 0 4px}
 .fv-bcu-head .bcu-head{border:1px solid var(--bcu-line);border-top:0;border-radius:0 0 var(--bcu-card-radius) var(--bcu-card-radius)}
 .fv-bcu-head .bcu-head:first-child{border-top:1px solid var(--bcu-line);border-radius:var(--bcu-card-radius)}
-.fv-bcu-head .bcu-appbar{border-radius:var(--bcu-card-radius) var(--bcu-card-radius) 0 0}
 .fv-bcu-head .bcu-head-in{padding-bottom:10px}
 .fv-bcu-head .bcu-tabs{border-top:1px solid var(--bcu-line)}
 @media (max-width:782px){.fv-wide{width:calc(100vw - 24px)}}
