@@ -162,7 +162,7 @@ class FV_Admin {
 	public static function menu() {
 		// Site administrators, and chairs/secretaries of at least one committee.
 		if ( FV_Perm::is_admin() || FV_Perm::editable_committees() || FV_Perm::is_prov_admin() ) {
-			add_menu_page( __( 'Boxing Canada Committees', 'formal-voting' ), __( 'Boxing Canada Committees', 'formal-voting' ), 'read', 'fv', array( __CLASS__, 'router' ), 'dashicons-groups', 30 );
+			add_menu_page( __( 'Boxing Canada Committees', 'formal-voting' ), __( 'Boxing Canada Committees', 'formal-voting' ), 'read', 'fv', array( __CLASS__, 'router' ), 'dashicons-groups', '1.03' ); // Top of the admin menu, after Portal (1.01) and Tournaments (1.02).
 		}
 	}
 
