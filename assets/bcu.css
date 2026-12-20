@@ -17,13 +17,33 @@
   --bcu-ok:#5DC890; --bcu-ok-soft:#153225; --bcu-warn:#EAB352; --bcu-warn-soft:#382B12;
 }
 
-/* ---- Top bar: which Boxing Canada app you're in (signed-in people only) ---- */
-.bcu-appbar{display:flex;align-items:stretch;gap:2px;min-height:34px;padding:0 16px;background:#172031;color:#fff;font:600 13px/1 var(--bcu-font);overflow-x:auto;box-sizing:border-box}
-.bcu-appbar b{display:inline-flex;align-items:center;font:700 14px/1 var(--bcu-display);letter-spacing:.02em;margin-right:12px;color:#fff;white-space:nowrap}
-.bcu-appbar a{color:#C9D1DC !important;text-decoration:none !important;padding:0 10px;display:inline-flex;align-items:center;border-top:3px solid transparent;border-bottom:3px solid transparent;white-space:nowrap}
-.bcu-appbar a:hover{color:#fff !important}
-.bcu-appbar a[aria-current]{color:#fff !important;border-bottom-color:#C8102E}
-.bcu-appbar a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* ---- Site header: the dark Boxing Canada bar on every working screen (Portal, Committees, Tournaments app).
+   Logo + "Ring – Boxing Canada's Online Services" (to the website's home page), the apps the person can use
+   (current one underlined red) and the English / Français switch. Markup:
+   <div class="bcu-appbar"><a class="bcu-site"><img class="bcu-logo"><span class="bcu-name">…</span></a>
+   <nav class="bcu-apps"><a aria-current="page">…</a>…</nav><div class="bcu-lang"><a|button aria-current>EN</…>…</div></div> */
+.bcu-appbar{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:18px;min-height:56px;padding:0 20px;background:#172031;color:#fff;font:600 14px/1 var(--bcu-font);box-sizing:border-box;position:relative;z-index:40}
+.bcu-appbar *,.bcu-appbar *::before,.bcu-appbar *::after{box-sizing:border-box}
+.bcu-site{display:inline-flex;align-items:center;gap:10px;color:#fff !important;text-decoration:none !important;min-width:0;padding:8px 0}
+.bcu-logo{display:block;width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px;padding:3px;flex:none}
+.bcu-name{font:700 17px/1.05 var(--bcu-display);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcu-apps{display:flex;align-items:stretch;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.bcu-apps::-webkit-scrollbar{display:none}
+.bcu-apps a{color:#C9D1DC !important;text-decoration:none !important;padding:0 10px;display:inline-flex;align-items:center;border-top:3px solid transparent;border-bottom:3px solid transparent;white-space:nowrap;font:600 15px/1 var(--bcu-font)}
+.bcu-apps a:hover{color:#fff !important}
+.bcu-apps a[aria-current]{color:#fff !important;border-bottom-color:#C8102E}
+.bcu-appbar a:focus-visible,.bcu-appbar button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.bcu-lang{display:inline-flex;align-self:center;margin-left:auto;border:1px solid #435069;border-radius:6px;padding:2px;gap:2px}
+.bcu-lang a,.bcu-lang button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:28px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#C9D1DC !important;text-decoration:none !important;font:700 12px/1 var(--bcu-font);letter-spacing:.04em;cursor:pointer}
+.bcu-lang a:hover,.bcu-lang button:hover{color:#fff !important;background:#26324A}
+.bcu-lang [aria-current],.bcu-lang [aria-pressed="true"]{background:#fff !important;color:#172031 !important}
+@media (max-width:760px){
+  .bcu-appbar{padding:0 12px;column-gap:10px}
+  .bcu-logo{width:34px;height:34px}
+  .bcu-name{font-size:14px;max-width:calc(100vw - 150px)}
+  .bcu-apps{order:3;flex:1 0 100%;margin:0 -12px;padding:0 6px;border-top:1px solid #26324A;min-height:40px}
+}
+@media (max-width:420px){.bcu-name{white-space:normal;line-height:1.05;font-size:13px}}
 
 /* ---- App header: name of the app + main tabs, on a white band ---- */
 .bcu-head{background:var(--bcu-surface);border-bottom:1px solid var(--bcu-line);font-family:var(--bcu-font);color:var(--bcu-ink)}

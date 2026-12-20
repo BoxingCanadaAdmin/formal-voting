@@ -25,6 +25,10 @@ class FV_I18n {
 		$l = '';
 		if ( isset( $_GET['fv_lang'] ) ) {
 			$l = sanitize_key( $_GET['fv_lang'] );
+		} elseif ( isset( $_GET['lang'] ) && in_array( $_GET['lang'], array( 'en', 'fr' ), true ) ) { // the website's English / Français switch
+			$l = sanitize_key( $_GET['lang'] );
+		} elseif ( isset( $_COOKIE['btm_lang'] ) && in_array( $_COOKIE['btm_lang'], array( 'en', 'fr' ), true ) ) { // the website's language, set by any Boxing Canada app
+			$l = sanitize_key( $_COOKIE['btm_lang'] );
 		} elseif ( isset( $_COOKIE[ self::COOKIE ] ) ) {
 			$l = sanitize_key( $_COOKIE[ self::COOKIE ] );
 		} elseif ( ! empty( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) ), 'fr' ) ) {
