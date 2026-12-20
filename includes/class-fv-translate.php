@@ -211,7 +211,7 @@ class FV_Translate {
 
 	public static function view_settings() {
 		$s = self::settings();
-		echo '<p><a href="' . esc_url( FV_Admin::url() ) . '">&larr; ' . esc_html__( 'All committees', 'formal-voting' ) . '</a></p>';
+		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html__( 'Automatic translation', 'formal-voting' ) . '</h1>';
 		echo '<p class="description" style="max-width:780px">' . esc_html__( 'Adds "Translate to French →" and "← Translate to English" buttons between the English and French fields of agenda items, motions, notes, minutes contributions, committees and meetings. Text is sent from this website to the service chosen below. Machine translations are marked for review: always have a person read official text before it is voted on or approved.', 'formal-voting' ) . '</p>';
 		FV_Admin::form_open( 'save_translate', array(), 'class="fv-panel" style="max-width:780px"' );

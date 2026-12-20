@@ -269,7 +269,7 @@ class FV_Calendar {
 
 	public static function view_settings() {
 		$s = self::settings();
-		echo '<p><a href="' . esc_url( FV_Admin::url() ) . '">&larr; ' . esc_html__( 'All committees', 'formal-voting' ) . '</a></p>';
+		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</h1>';
 		echo '<p class="description" style="max-width:820px">' . esc_html__( 'Puts scheduled meetings on The Events Calendar. Each meeting has a "Show on the Events Calendar" tickbox; saving the meeting creates or updates its event (title in English and French, date and time, location and a link to the meeting page). Unticking it or deleting the meeting removes the event.', 'formal-voting' ) . '</p>';
 		FV_Admin::form_open( 'save_calendar', array(), 'class="fv-panel" style="max-width:820px"' );

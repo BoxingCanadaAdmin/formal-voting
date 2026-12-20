@@ -76,7 +76,7 @@ class FV_Provinces {
 		if ( ! FV_Perm::is_admin() ) {
 			wp_die( esc_html__( 'Only site administrators can manage provincial administrators.', 'formal-voting' ), 403 );
 		}
-		echo '<p class="fv-noprint"><a href="' . esc_url( FV_Admin::url( array() ) ) . '">&larr; ' . esc_html__( 'Committees', 'formal-voting' ) . '</a></p>';
+		FV_Admin::back_link( esc_url( FV_Admin::url( array() ) ), esc_html__( 'Committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html__( 'Provincial administrators', 'formal-voting' ) . '</h1>';
 		echo '<p class="description" style="max-width:860px">' . esc_html__( 'A provincial administrator can create committees for their province and run every committee of that province — members, meetings, agendas, votes, minutes, projects and documents — on the website. They do not see other provinces\' or national committees, or the site-wide settings. Committee members can come from any province.', 'formal-voting' ) . '</p>';
 

@@ -339,7 +339,7 @@ class FV_Admin_Agenda {
 		if ( $embedded ) {
 			// Inside the item page: no heading.
 		} else {
-		printf( '<p><a href="%s">&larr; %s</a></p>', esc_url( $back ), esc_html( $parent ? $parent->title : $m->title ) );
+		FV_Admin::back_link( esc_url( $back ), esc_html( $parent ? $parent->title : $m->title ) );
 		if ( $is_amd ) {
 			echo '<h1>' . esc_html( $b ? __( 'Edit amendment', 'formal-voting' ) : __( 'New amendment', 'formal-voting' ) ) . '</h1>';
 			echo '<div class="fv-quote"><strong>' . esc_html__( 'Motion now before the meeting:', 'formal-voting' ) . '</strong>' . FV_Text::html( $parent->motion_text ) . '</div>';

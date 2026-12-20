@@ -90,7 +90,6 @@ html, body { overflow-x: hidden; }
 .fv-front-admin .nav-tab { display: inline-block; padding: 7px 14px; margin-bottom: -1px; border: 1px solid #c3c4c7; border-radius: 4px 4px 0 0; background: #f0f0f1; color: #2c3338; font-weight: 600; font-size: 14px; text-decoration: none; }
 .fv-front-admin .nav-tab:hover { background: #fff; }
 .fv-front-admin .nav-tab-active, .fv-front-admin .nav-tab-active:hover { background: #fff; border-bottom-color: #fff; color: #000; }
-.fv-site-tabs { justify-content: center; }
 
 /* Printing / saving as PDF from the website: drop the site header, footer and tabs, undo the screen-width
    widening (which used the screen's width and pushed content off the page) and let the screens fill the page. */
@@ -112,3 +111,44 @@ html, body { overflow-x: hidden; }
 	.fv-front-admin .fv-recent-committee { break-inside: auto; }
 	.fv-front-admin .fv-recent-meeting { break-inside: avoid; }
 }
+
+/* ---- Boxing Canada's shared look (bcu.css, Dec 2026) on the website's management screens ---- */
+.fv-front-admin { font-family: var(--bcu-font); font-size: 15px; color: var(--bcu-ink); }
+.fv-front-admin h1, .fv-front-admin .fv-titlebar h1 { font: 700 26px/1.1 var(--bcu-display); margin: 4px 0 14px; color: var(--bcu-ink); }
+.fv-front-admin h2 { font: 700 20px/1.15 var(--bcu-display); }
+.fv-front-admin h3 { font-family: var(--bcu-display); font-size: 17px; font-weight: 700; }
+.fv-front-admin a { color: var(--bcu-rope); }
+.fv-front-admin .bcu-crumbs { margin-top: 6px; }
+.fv-titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; }
+.fv-titlebar h1 { margin: 0 auto 0 0 !important; }
+.fv-front-admin input[type=text], .fv-front-admin input[type=email], .fv-front-admin input[type=url], .fv-front-admin input[type=number],
+.fv-front-admin input[type=password], .fv-front-admin input[type=date], .fv-front-admin input[type=time], .fv-front-admin input[type=datetime-local],
+.fv-front-admin input:not([type]), .fv-front-admin select, .fv-front-admin textarea { border-color: var(--bcu-line); border-radius: var(--bcu-radius); min-height: 36px; font-size: 15px; }
+.fv-front-admin input:focus, .fv-front-admin select:focus, .fv-front-admin textarea:focus { border-color: var(--bcu-rope); box-shadow: none; outline: 2px solid var(--bcu-rope); outline-offset: 1px; }
+.fv-front-admin .button, .fv-front-admin button.button, .fv-front-admin input.button, .fv-front-admin .page-title-action {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; line-height: 1;
+	border: 1px solid var(--bcu-line); border-radius: var(--bcu-radius); background: var(--bcu-surface); color: var(--bcu-ink); font: 600 14px/1 var(--bcu-font);
+}
+.fv-front-admin .button:hover, .fv-front-admin .page-title-action:hover { background: var(--bcu-sunk); border-color: var(--bcu-line); color: var(--bcu-ink); }
+.fv-front-admin .button:focus-visible { outline: 2px solid var(--bcu-rope); outline-offset: 2px; }
+.fv-front-admin .button-primary, .fv-front-admin button.button-primary, .fv-front-admin input.button-primary { background: var(--bcu-maple); border-color: var(--bcu-maple); color: #fff; }
+.fv-front-admin .button-primary:hover { background: var(--bcu-maple); border-color: var(--bcu-maple); color: #fff; filter: brightness(1.1); }
+.fv-front-admin .button-small, .fv-front-admin .button.button-small { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.fv-front-admin .button.delete, .fv-front-admin input.delete { color: var(--bcu-maple); border-color: var(--bcu-maple); }
+.fv-front-admin .button-link, .fv-front-admin button.button-link { color: var(--bcu-rope); font-family: var(--bcu-font); }
+.fv-front-admin .button-link-delete, .fv-front-admin .fv-danger { color: var(--bcu-maple); }
+.fv-front-admin .widefat { border-color: var(--bcu-line); border-radius: var(--bcu-card-radius); border-collapse: separate; overflow: hidden; }
+.fv-front-admin .widefat thead th, .fv-front-admin .widefat thead td { background: var(--bcu-sunk); color: var(--bcu-muted); font-size: 12px; font-weight: 600; border-bottom-color: var(--bcu-line); }
+.fv-front-admin .widefat th, .fv-front-admin .widefat td { font-size: 14px; }
+.fv-front-admin .striped > tbody > :nth-child(odd) { background: var(--bcu-sunk); }
+.fv-front-admin .notice { border-color: var(--bcu-line); border-radius: var(--bcu-radius); box-shadow: none; }
+.fv-front-admin .notice-success { background: var(--bcu-ok-soft); border-left-color: var(--bcu-ok); }
+.fv-front-admin .notice-error { background: var(--bcu-maple-soft); border-left-color: var(--bcu-maple); }
+.fv-front-admin .notice-warning { background: var(--bcu-warn-soft); border-left-color: var(--bcu-warn); }
+/* Parts of one screen (Dashboard / Compare / Recent work): the shared grey switch (level 3) */
+.fv-front-admin .nav-tab-wrapper { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 4px 0 16px; border: 0; border-radius: 8px; background: var(--bcu-line); }
+.fv-front-admin .nav-tab { margin: 0; padding: 6px 12px; border: 0; border-radius: 6px; background: none; color: var(--bcu-muted); font: 600 13px/1.2 var(--bcu-font); }
+.fv-front-admin .nav-tab:hover { background: none; color: var(--bcu-ink); }
+.fv-front-admin .nav-tab-active, .fv-front-admin .nav-tab-active:hover { background: var(--bcu-surface); color: var(--bcu-ink); box-shadow: 0 1px 2px rgba(23,32,49,.18); }
+.fv-front-admin hr.wp-header-end { display: none; }
+.fv-front-admin > .bcu-crumbs:first-child { margin-top: 14px; }

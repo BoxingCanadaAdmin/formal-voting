@@ -33,7 +33,7 @@ class FV_Committee_Page {
 	public static function manage_assets() {
 		wp_enqueue_style( 'dashicons' );
 		wp_enqueue_style( 'fv-admin', FV_URL . 'assets/admin.css', array(), FV_VERSION );
-		wp_enqueue_style( 'fv-front-admin', FV_URL . 'assets/front-admin.css', array( 'fv-admin' ), FV_VERSION );
+		wp_enqueue_style( 'fv-front-admin', FV_URL . 'assets/front-admin.css', array( 'fv-admin', 'fv-bcu' ), FV_VERSION );
 		wp_enqueue_script( 'jquery-ui-sortable' );
 		FV_Translate::enqueue();
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
@@ -130,7 +130,7 @@ class FV_Committee_Page {
 		if ( ! $c ) {
 			return '<p>' . esc_html( FV_I18n::t( 'c_not_found' ) ) . '</p>';
 		}
-		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array( 'fv-bcu' ), FV_VERSION );
 		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
 		wp_enqueue_script( 'fv-keep-scroll', FV_URL . 'assets/keep-scroll.js', array(), FV_VERSION, true );
@@ -145,7 +145,17 @@ class FV_Committee_Page {
 		}
 
 		ob_start();
+		$manage = ! empty( $_GET['fv_manage'] );
 		echo '<div id="fv" class="fv fv-committee" lang="' . esc_attr( FV_I18n::lang() ) . '">';
+		if ( is_user_logged_in() ) {
+			// Boxing Canada's shared app header: top bar, "Committees", and the page / manage tabs for chairs and secretaries.
+			$page = self::page_url();
+			$tabs = $editor ? array(
+				array( FV_I18n::t( 'tab_page' ), $page, ! $manage ),
+				array( FV_I18n::t( 'manage_committee' ), add_query_arg( array( 'fv_manage' => 1 ), $page ), $manage ),
+			) : array();
+			echo FV_UI::header( $tabs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by FV_UI.
+		}
 		if ( ! FV_Frontend::title_shown() ) {
 			echo '<h2 class="fv-title">' . esc_html( FV_Committees::name( $c ) ) . '</h2>';
 		}
@@ -158,11 +168,6 @@ class FV_Committee_Page {
 		}
 		self::member_bar( $c, $member, $editor );
 
-		$manage = ! empty( $_GET['fv_manage'] );
-		if ( $editor ) {
-			$page = self::page_url();
-			echo '<nav class="fv-tabs" aria-label="' . esc_attr( FV_I18n::t( 'manage_committee' ) ) . '"><a href="' . esc_url( $page ) . '"' . ( $manage ? '' : ' class="is-active" aria-current="page"' ) . '>' . esc_html( FV_I18n::t( 'tab_page' ) ) . '</a><a href="' . esc_url( add_query_arg( array( 'fv_manage' => 1 ), $page ) ) . '"' . ( $manage ? ' class="is-active" aria-current="page"' : '' ) . '>' . esc_html( FV_I18n::t( 'manage_committee' ) ) . '</a></nav>';
-		}
 		if ( $manage ) {
 			if ( ! $editor ) {
 				echo '<div class="fv-notice fv-error">' . esc_html( FV_I18n::t( is_user_logged_in() ? 'manage_denied' : 'manage_signin' ) ) . '</div>';

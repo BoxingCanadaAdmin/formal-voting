@@ -424,7 +424,7 @@ class FV_Frontend {
 			return '<p>' . esc_html( FV_I18n::t( 'not_found' ) ) . '</p>';
 		}
 		FV_Voting::apply_schedule( $meeting->id );
-		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array(), FV_VERSION );
+		wp_enqueue_style( 'fv-front', FV_URL . 'assets/front.css', array( 'fv-bcu' ), FV_VERSION );
 		wp_enqueue_script( 'fv-format', FV_URL . 'assets/format.js', array(), FV_VERSION, true );
 		wp_enqueue_script( 'fv-keep-scroll', FV_URL . 'assets/keep-scroll.js', array(), FV_VERSION, true );
 		wp_enqueue_style( 'fv-results', FV_URL . 'assets/results.css', array(), FV_VERSION );

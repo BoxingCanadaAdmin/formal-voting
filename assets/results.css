@@ -10,7 +10,7 @@
 .fv-bar-label{font-weight:600;overflow-wrap:anywhere}
 .fv-bar-track{background:#eef0f3;border-radius:4px;height:24px;overflow:hidden}
 .fv-bar-fill{height:100%;background:#7a8594;border-radius:4px;min-width:2px;transition:width .6s ease}
-.fv-bar-win .fv-bar-fill{background:#1d4f91}
+.fv-bar-win .fv-bar-fill{background:var(--bcu-rope)}
 .fv-bar-for .fv-bar-fill{background:#1e8a3c}
 .fv-bar-against .fv-bar-fill{background:#b32d2e}
 .fv-bar-val{white-space:nowrap;font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
