@@ -59,7 +59,7 @@ class FV_Translate {
 			case 'mymemory':
 				return self::mymemory( $text, $from, $to, $s );
 		}
-		return new WP_Error( 'fv_tr_off', __( 'Automatic translation is not set up. An administrator can set it up under Committees › Translation.', 'formal-voting' ) );
+		return new WP_Error( 'fv_tr_off', __( 'Automatic translation is not set up. An administrator can set it up under Governance › Translation.', 'formal-voting' ) );
 	}
 
 	private static function http_error( $res, $service ) {
@@ -75,7 +75,7 @@ class FV_Translate {
 		}
 		if ( in_array( $code, array( 401, 403 ), true ) ) {
 			/* translators: %s service */
-			return new WP_Error( 'fv_tr_auth', sprintf( __( '%s refused the key. Check the key (and region) under Committees › Translation.', 'formal-voting' ), $service ) . ( $msg ? ' (' . $msg . ')' : '' ) );
+			return new WP_Error( 'fv_tr_auth', sprintf( __( '%s refused the key. Check the key (and region) under Governance › Translation.', 'formal-voting' ), $service ) . ( $msg ? ' (' . $msg . ')' : '' ) );
 		}
 		if ( in_array( $code, array( 429, 456 ), true ) ) {
 			/* translators: %s service */
