@@ -157,19 +157,19 @@ class FV_UI {
 	}
 
 	/**
-	 * The app header: "Committees" and the main tabs (the dark site header sits above it).
+	 * The app header: "Governance" and the main tabs (the dark site header sits above it).
 	 *
 	 * @param array $tabs Each: array( label, url, current ).
 	 */
 	public static function header( $tabs = array() ) {
 		$home = self::home();
 		$logo = function_exists( 'bct_logo' ) ? '' : '<img src="' . esc_url( FV_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="29" height="32">'; // the website's own header shows the logo
-		$name = esc_html( self::t( 'Committees', 'Comités' ) );
+		$name = esc_html( self::t( 'Governance', 'Gouvernance' ) );
 		$out  = '<div class="fv-wide fv-bcu-head"><div class="bcu-head"><div class="bcu-head-in">';
 		$out .= $home ? '<a class="bcu-app" href="' . esc_url( $home ) . '">' . $logo . $name . '</a>' : '<span class="bcu-app">' . $logo . $name . '</span>';
 		$out .= '</div>';
 		if ( $tabs ) {
-			$out .= '<nav class="bcu-tabs" aria-label="' . esc_attr( self::t( 'Committees', 'Comités' ) ) . '">';
+			$out .= '<nav class="bcu-tabs" aria-label="' . esc_attr( self::t( 'Governance', 'Gouvernance' ) ) . '">';
 			foreach ( $tabs as $t ) {
 				$out .= '<a href="' . esc_url( $t[1] ) . '"' . ( ! empty( $t[2] ) ? ' aria-current="page"' : '' ) . '>' . esc_html( $t[0] ) . '</a>';
 			}
@@ -223,7 +223,7 @@ class FV_UI {
 		$trail = array();
 		$cid   = FV_Admin::$front_committee;
 		$site  = FV_Site_Admin::allowed() ? FV_Site_Admin::url() : '';
-		$trail[] = array( self::t( 'Committees', 'Comités' ), $site );
+		$trail[] = array( self::t( 'Governance', 'Gouvernance' ), $site );
 		if ( ! $cid ) {
 			$tabs = self::site_tabs();
 			if ( isset( $tabs[ $view ] ) ) {
