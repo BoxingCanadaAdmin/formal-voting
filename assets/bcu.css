@@ -17,7 +17,7 @@
   --bcu-ok:#5DC890; --bcu-ok-soft:#153225; --bcu-warn:#EAB352; --bcu-warn-soft:#382B12;
 }
 
-/* ---- Site header: the dark Boxing Canada bar on every working screen (Portal, Committees, Tournaments app).
+/* ---- Site header: the dark Boxing Canada bar on every page and working screen of the website.
    Logo + "Ring – Boxing Canada's Online Services" (to the website's home page), the apps the person can use
    (current one underlined red) and the English / Français switch. Markup:
    <div class="bcu-appbar"><a class="bcu-site"><img class="bcu-logo"><span class="bcu-name">…</span></a>
@@ -37,13 +37,14 @@
 .bcu-lang a,.bcu-lang button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:28px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#C9D1DC !important;text-decoration:none !important;font:700 12px/1 var(--bcu-font);letter-spacing:.04em;cursor:pointer}
 .bcu-lang a:hover,.bcu-lang button:hover{color:#fff !important;background:#26324A}
 .bcu-lang [aria-current],.bcu-lang [aria-pressed="true"]{background:#fff !important;color:#172031 !important}
-@media (max-width:760px){
+@media (max-width:860px){
   .bcu-appbar{padding:0 12px;column-gap:10px}
   .bcu-logo{width:34px;height:34px}
-  .bcu-name{font-size:14px;max-width:calc(100vw - 150px)}
+  .bcu-site{flex:1 1 0}
+  .bcu-name{font-size:14px}
   .bcu-apps{order:3;flex:1 0 100%;margin:0 -12px;padding:0 6px;border-top:1px solid #26324A;min-height:40px}
 }
-@media (max-width:420px){.bcu-name{white-space:normal;line-height:1.05;font-size:13px}}
+@media (max-width:420px){.bcu-name{white-space:normal;line-height:1.05;font-size:13px}.bcu-apps a{padding:0 8px}}
 
 /* ---- App header: name of the app + main tabs, on a white band ---- */
 .bcu-head{background:var(--bcu-surface);border-bottom:1px solid var(--bcu-line);font-family:var(--bcu-font);color:var(--bcu-ink)}

@@ -43,12 +43,12 @@ class FV_UI {
 		return FV_Account::home_for( wp_get_current_user() );
 	}
 
-	/** bcu_apps: Committees, for everyone: the person's committees, or the public Governance page. */
+	/** bcu_apps: Governance, for everyone: the person's committees, or the public Governance page. */
 	public static function app( $apps, $lang = 'en' ) {
 		$url = self::home();
 		$url = $url ? $url : self::governance_url();
 		if ( $url ) {
-			$apps[] = array( 'key' => 'committees', 'label' => 'fr' === $lang ? 'Comités' : 'Committees', 'url' => $url, 'order' => 30 );
+			$apps[] = array( 'key' => 'committees', 'label' => 'fr' === $lang ? 'Gouvernance' : 'Governance', 'url' => $url, 'order' => 30 );
 		}
 		return $apps;
 	}
