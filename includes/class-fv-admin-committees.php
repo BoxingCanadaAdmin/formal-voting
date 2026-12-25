@@ -155,7 +155,12 @@ class FV_Admin_Committees {
 			if ( ! FV_Admin::$front && FV_Site_Admin::url() ) {
 				echo ' <a class="page-title-action" href="' . esc_url( FV_Site_Admin::url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open on the website', 'formal-voting' ) . ' &#8599;</a>';
 			}
-			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
+			if ( FV_Calendar::bc() ) {
+				echo ' <a class="page-title-action" href="' . esc_url( FV_Calendar::bc_url() ) . '">' . esc_html__( 'Calendar', 'formal-voting' ) . '</a>';
+			}
+			if ( ! FV_Calendar::bc() || FV_Calendar::enabled() ) {
+				echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'calendar' ) ) ) . '">' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</a>';
+			}
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'cards' ) ) ) . '">' . esc_html__( 'Membership cards', 'formal-voting' ) . '</a>';
 			echo ' <a class="page-title-action" href="' . esc_url( FV_Admin::url( array( 'view' => 'translation' ) ) ) . '">' . esc_html( FV_Translate::enabled() ? __( 'Translation settings', 'formal-voting' ) : __( 'Set up automatic translation', 'formal-voting' ) ) . '</a>';
 		}
@@ -381,7 +386,7 @@ class FV_Admin_Committees {
 		}
 		echo '</select></td></tr>';
 		printf( '<tr><th>%s</th><td><input type="datetime-local" name="starts_at" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Date and time', 'formal-voting' ), esc_attr( $m ? FV_Admin::in_local( $m->starts_at ) : '' ), esc_html( wp_timezone_string() ) );
-		printf( '<tr><th>%s</th><td><input type="time" name="ends_time" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Ends at', 'formal-voting' ), esc_attr( $m && $m->ends_at ? get_date_from_gmt( $m->ends_at, 'H:i' ) : '' ), esc_html__( 'Optional; used for the Events Calendar.', 'formal-voting' ) );
+		printf( '<tr><th>%s</th><td><input type="time" name="ends_time" value="%s"> <span class="description">%s</span></td></tr>', esc_html__( 'Ends at', 'formal-voting' ), esc_attr( $m && $m->ends_at ? get_date_from_gmt( $m->ends_at, 'H:i' ) : '' ), esc_html__( 'Optional; used for the calendar.', 'formal-voting' ) );
 		printf( '<tr><th>%s</th><td><input class="regular-text" name="location" value="%s" placeholder="%s"></td></tr>', esc_html__( 'Location', 'formal-voting' ), esc_attr( $m ? $m->location : '' ), esc_attr__( 'e.g. Online (Zoom) / Ottawa', 'formal-voting' ) );
 		// Format: a live meeting, or an asynchronous one open over several days.
 		$async = $m && ! empty( $m->is_async );
@@ -967,7 +972,7 @@ class FV_Admin_Committees {
 		}
 		$end_time = preg_match( '/^\d{2}:\d{2}$/', (string) ( $_POST['ends_time'] ?? '' ) ) ? $_POST['ends_time'] : '';
 		$data['ends_at'] = ( $starts && $end_time ) ? FV_Admin::to_utc( get_date_from_gmt( $starts, 'Y-m-d' ) . 'T' . $end_time ) : null;
-		if ( isset( $_POST['calendar'] ) || FV_Calendar::enabled() ) {
+		if ( isset( $_POST['calendar'] ) || FV_Calendar::enabled() || FV_Calendar::bc() ) {
 			$data['calendar'] = empty( $_POST['calendar'] ) ? 0 : 1;
 		}
 		if ( '' === $data['title'] ) {
@@ -986,7 +991,7 @@ class FV_Admin_Committees {
 		if ( FV_Ics::outdated( $saved ) ) {
 			$carry_msg = ( isset( $carry_msg ) ? $carry_msg . ' ' : '' ) . __( 'Calendar invitations were sent before this change: use "Send updated invitation" in the Attendance section.', 'formal-voting' );
 		}
-		if ( (int) $saved->calendar || $saved->calendar_event_id ) {
+		if ( FV_Calendar::to_send( $saved ) ) {
 			$r = FV_Calendar::sync( $saved );
 			if ( is_wp_error( $r ) ) {
 				/* translators: %s error */

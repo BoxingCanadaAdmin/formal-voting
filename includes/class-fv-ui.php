@@ -203,7 +203,7 @@ class FV_UI {
 				'list'        => __( 'All committees', 'formal-voting' ),
 				'overview'    => __( 'Dashboard', 'formal-voting' ),
 				'provadmins'  => __( 'Provincial administrators', 'formal-voting' ),
-				'calendar'    => __( 'Events Calendar', 'formal-voting' ),
+				'calendar'    => FV_Calendar::bc() ? __( 'Calendar', 'formal-voting' ) : __( 'Events Calendar', 'formal-voting' ),
 				'cards'       => __( 'Membership cards', 'formal-voting' ),
 				'translation' => __( 'Translation', 'formal-voting' ),
 			);

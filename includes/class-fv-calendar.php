@@ -47,6 +47,24 @@ class FV_Calendar {
 		return 'remote' === $s['mode'] && $s['site'] && $s['user'] && $s['app_pass'];
 	}
 
+	/**
+	 * The Boxing Canada Calendar plugin on this website. It reads committee meetings from here by itself, so nothing is
+	 * sent; the connection to The Events Calendar below stays for websites that still use it.
+	 */
+	public static function bc() {
+		return function_exists( 'bccal_url' );
+	}
+
+	/** Address of the Boxing Canada Calendar, or of one meeting on it. */
+	public static function bc_url( $m = null ) {
+		return self::bc() ? bccal_url( $m ? array( 'event' => 'meeting-' . (int) $m->id ) : array() ) : '';
+	}
+
+	/** Whether saving this meeting has something to send to The Events Calendar. */
+	public static function to_send( $m ) {
+		return ( (int) $m->calendar || $m->calendar_event_id ) && ( self::enabled() || ! self::bc() );
+	}
+
 	public static function local_available() {
 		return function_exists( 'tribe_create_event' );
 	}
@@ -242,16 +260,28 @@ class FV_Calendar {
 
 	/** Tickbox in the meeting form. */
 	public static function form_row( $m, $c ) {
-		if ( ! self::enabled() && ! ( $m && $m->calendar_event_id ) ) {
+		if ( ! self::bc() && ! self::enabled() && ! ( $m && $m->calendar_event_id ) ) {
 			return;
 		}
 		$on = $m ? (int) $m->calendar : self::default_on( $c );
+		if ( self::bc() ) {
+			$open = $c && 'open' === $c->visibility;
+			$note = $open ? __( 'Without it, the public sees the meeting once its agenda is published. The committee always sees it.', 'formal-voting' ) : __( 'The public then sees its name, date and time. Without it, only the committee sees the meeting there.', 'formal-voting' );
+			if ( self::enabled() ) {
+				$note .= ' ' . __( 'It also goes to the connected Events Calendar.', 'formal-voting' );
+			}
+			printf( '<tr><th>%s</th><td><label><input type="checkbox" name="calendar" value="1" %s> %s</label><p class="description">%s</p></td></tr>', esc_html__( 'Calendar', 'formal-voting' ), checked( $on, 1, false ), esc_html__( 'Show this meeting to everyone on the Boxing Canada Calendar', 'formal-voting' ), esc_html( $note ) );
+			return;
+		}
 		printf( '<tr><th>%s</th><td><label><input type="checkbox" name="calendar" value="1" %s> %s</label></td></tr>', esc_html__( 'Events Calendar', 'formal-voting' ), checked( $on, 1, false ), esc_html__( 'Show this meeting on the Events Calendar (kept up to date when the meeting is saved)', 'formal-voting' ) );
 	}
 
 	/** Status line and "Update now" on the meeting screen. */
 	public static function meeting_line( $m ) {
-		if ( ! (int) $m->calendar && ! $m->calendar_event_id ) {
+		if ( self::bc() && $m->starts_at ) {
+			echo '<p class="description fv-cal-line"><a href="' . esc_url( self::bc_url( $m ) ) . '">' . esc_html__( 'See it on the Boxing Canada Calendar', 'formal-voting' ) . '</a></p>';
+		}
+		if ( ( ! (int) $m->calendar && ! $m->calendar_event_id ) || ( self::bc() && ! self::enabled() ) ) {
 			return;
 		}
 		echo '<p class="description fv-cal-line">' . esc_html__( 'Events Calendar:', 'formal-voting' ) . ' ';
@@ -271,6 +301,10 @@ class FV_Calendar {
 		$s = self::settings();
 		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
 		echo '<h1>' . esc_html__( 'Events Calendar', 'formal-voting' ) . '</h1>';
+		if ( self::bc() ) {
+			echo '<div class="fv-panel" style="max-width:820px"><p>' . esc_html__( 'Committee meetings show on the Boxing Canada Calendar by themselves. Nothing needs to be set up here.', 'formal-voting' ) . '</p><p><a class="button button-primary" href="' . esc_url( self::bc_url() ) . '">' . esc_html__( 'Open the Boxing Canada Calendar', 'formal-voting' ) . '</a></p></div>';
+			echo '<h2>' . esc_html__( 'Connection to The Events Calendar', 'formal-voting' ) . '</h2><p class="description" style="max-width:820px">' . esc_html__( 'Only for a website that still uses The Events Calendar plugin.', 'formal-voting' ) . '</p>';
+		}
 		echo '<p class="description" style="max-width:820px">' . esc_html__( 'Puts scheduled meetings on The Events Calendar. Each meeting has a "Show on the Events Calendar" tickbox; saving the meeting creates or updates its event (title in English and French, date and time, location and a link to the meeting page). Unticking it or deleting the meeting removes the event.', 'formal-voting' ) . '</p>';
 		FV_Admin::form_open( 'save_calendar', array(), 'class="fv-panel" style="max-width:820px"' );
 		echo '<table class="form-table"><tr><th>' . esc_html__( 'Connection', 'formal-voting' ) . '</th><td>';
