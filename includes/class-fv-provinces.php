@@ -217,10 +217,25 @@ class FV_Provinces {
 		wp_send_json_success( self::search( $q ) );
 	}
 
+	/** For searches: capitals and accents never matter ("levesque" finds "Lévesque"). */
+	private static function fold( $s ) {
+		return mb_strtolower( remove_accents( (string) $s ) );
+	}
+
+	/**
+	 * SQL for "this word may be somewhere in a portal record", ignoring accents: array( sql, args ). The records are JSON,
+	 * which holds é as \u00e9, so a plain LIKE finds neither "levesque" nor "lévesque": every record with an accented letter
+	 * is let through too. Check the words again after decoding.
+	 */
+	private static function word_sql( $w ) {
+		global $wpdb;
+		return array( '(data LIKE %s OR data LIKE %s)', array( '%' . $wpdb->esc_like( strtolower( remove_accents( (string) $w ) ) ) . '%', '%u0%' ) );
+	}
+
 	/** Up to 12 people matching every word of $q in their name or email. */
 	public static function search( $q, $limit = 12 ) {
 		global $wpdb;
-		$words = array_slice( array_filter( preg_split( '/\s+/', mb_strtolower( $q ) ) ), 0, 4 );
+		$words = array_slice( array_filter( preg_split( '/\s+/', self::fold( $q ) ) ), 0, 4 );
 		$out   = array();
 		$add   = function ( $name, $email, $prov, $source ) use ( &$out, $words ) {
 			$prov  = strtoupper( (string) $prov );
@@ -230,7 +245,7 @@ class FV_Provinces {
 			if ( '' === $email && '' === $name ) {
 				return;
 			}
-			$hay = mb_strtolower( $name . ' ' . $email );
+			$hay = self::fold( $name . ' ' . $email );
 			foreach ( $words as $w ) {
 				if ( false === mb_strpos( $hay, $w ) ) {
 					return;
@@ -258,7 +273,14 @@ class FV_Provinces {
 		// 3. Boxing Canada membership records (portal plugin).
 		if ( class_exists( 'BCP_Store' ) ) {
 			$t = BCP_Store::table();
-			foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT data FROM {$t} WHERE coll = 's_users' AND deleted = 0 AND data LIKE %s LIMIT 80", $like ) ) as $raw ) { // phpcs:ignore
+			$sql  = '';
+			$args = array();
+			foreach ( $words as $w ) {
+				list( $cond, $a ) = self::word_sql( $w );
+				$sql             .= ' AND ' . $cond;
+				$args             = array_merge( $args, $a );
+			}
+			foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT data FROM {$t} WHERE coll = 's_users' AND deleted = 0{$sql} LIMIT 8000", $args ) ) as $raw ) { // phpcs:ignore
 				$d = json_decode( (string) $raw, true );
 				if ( is_array( $d ) ) {
 					$add( trim( ( $d['firstName'] ?? '' ) . ' ' . ( $d['lastName'] ?? '' ) ), $d['email'] ?? '', $d['province'] ?? '', 'membership' );
@@ -267,8 +289,8 @@ class FV_Provinces {
 		}
 		$out = array_values( $out );
 		usort( $out, function ( $a, $b ) use ( $words ) {
-			$sa = 0 === mb_strpos( mb_strtolower( $a['name'] ), $words[0] ) ? 0 : 1;
-			$sb = 0 === mb_strpos( mb_strtolower( $b['name'] ), $words[0] ) ? 0 : 1;
+			$sa = 0 === mb_strpos( self::fold( $a['name'] ), $words[0] ) ? 0 : 1;
+			$sb = 0 === mb_strpos( self::fold( $b['name'] ), $words[0] ) ? 0 : 1;
 			return $sa <=> $sb ?: strcasecmp( $a['name'], $b['name'] );
 		} );
 		return array_slice( $out, 0, $limit );
