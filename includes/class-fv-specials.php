@@ -349,7 +349,7 @@ class FV_Specials {
 			$msg .= ' ' . sprintf( _n( '%d item was carried forward to it.', '%d items were carried forward to it.', $carried, 'formal-voting' ), $carried );
 		}
 		$n   = FV_DB::meeting( $nid );
-		if ( (int) $n->calendar ) {
+		if ( FV_Calendar::to_send( $n ) ) {
 			$r    = FV_Calendar::sync( $n );
 			$msg .= ' ' . ( is_wp_error( $r ) ? __( 'Events Calendar not updated:', 'formal-voting' ) . ' ' . $r->get_error_message() : __( 'It is on the Events Calendar.', 'formal-voting' ) );
 		}

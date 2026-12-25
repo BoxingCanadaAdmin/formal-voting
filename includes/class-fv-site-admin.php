@@ -121,7 +121,7 @@ class FV_Site_Admin {
 		$tabs = array();
 		foreach ( FV_UI::site_tabs() as $k => $label ) {
 			$on     = $k === $view || ( 'list' === $k && ! in_array( $view, array_keys( FV_UI::site_tabs() ), true ) );
-			$tabs[] = array( $label, add_query_arg( 'view', $k, $base ), $on );
+			$tabs[] = array( $label, 'calendar' === $k && FV_Calendar::bc() ? FV_Calendar::bc_url() : add_query_arg( 'view', $k, $base ), $on );
 		}
 		echo FV_UI::header( $tabs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by FV_UI.
 		echo '</div>'; // The screens use the full width, like a committee's Manage tab.

@@ -143,6 +143,10 @@ Chairs and secretaries who are not site editors are kept out of the WordPress ba
 
 In a meeting's **Attendance** section, **Send calendar invitation** emails everyone on the attendance list (one email each, English and French) with an `.ics` invitation attached, which Outlook, Gmail, Apple Calendar and others offer to add. Afterwards you can send it to **people not yet invited** (e.g. guests added later) or to everyone again. If the date, time, place or title changes after invitations were sent, the meeting screen says so and offers **Send updated invitation**, which moves the existing event in people's calendars (same calendar ID, higher sequence number) rather than adding a second one. Deleting a meeting whose invitations were sent offers to **email a cancellation** that removes it from their calendars. **Download .ics** (admin) and **Add to my calendar (.ics)** on the meeting page give the file to anyone who can see the agenda.
 
+## Boxing Canada Calendar
+
+When the Boxing Canada Calendar plugin is active on the same website, committee meetings show on it by themselves and **Calendar** opens it. A committee always sees its own meetings there. The public sees an open committee's meetings once the agenda is published, and any meeting with **Show this meeting to everyone on the Boxing Canada Calendar** ticked (name, date and time only for a closed committee). The connection below is only for a website that still uses The Events Calendar.
+
 ## Events Calendar
 
 **Committees › Events Calendar** (administrators) puts scheduled meetings on The Events Calendar:
