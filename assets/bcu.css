@@ -4,7 +4,7 @@
    each plugin from Google Fonts. Colours follow the Portal. Guide: the "One look" proposal (Dec 2026). */
 
 :root{
-  --bcu-bg:#ECEFF3; --bcu-surface:#FFFFFF; --bcu-sunk:#F4F6F9; --bcu-ink:#172031; --bcu-muted:#576274; --bcu-line:#D3DAE3;
+  --bcu-bg:#ECEFF3; --bcu-surface:#FFFFFF; --bcu-sunk:#F4F6F9; --bcu-ink:#172031; --bcu-muted:#576274; --bcu-line:#D3DAE3; --bcu-edge:#AAB4C2; --bcu-quiet:#E4E9EF;
   --bcu-maple:#C8102E; --bcu-maple-soft:#FBE8EB; --bcu-rope:#1D4E89; --bcu-rope-soft:#E5EDF8;
   --bcu-ok:#1C7548; --bcu-ok-soft:#E1F2E8; --bcu-warn:#8F5B00; --bcu-warn-soft:#FCF0D6;
   --bcu-font:Barlow, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -12,7 +12,7 @@
   --bcu-radius:6px; --bcu-card-radius:8px;
 }
 :root[data-theme="dark"]{
-  --bcu-bg:#0F141C; --bcu-surface:#18202B; --bcu-sunk:#131A24; --bcu-ink:#E7ECF3; --bcu-muted:#9BA7B8; --bcu-line:#2B3646;
+  --bcu-bg:#0F141C; --bcu-surface:#18202B; --bcu-sunk:#131A24; --bcu-ink:#E7ECF3; --bcu-muted:#9BA7B8; --bcu-line:#2B3646; --bcu-edge:#4C5A6E; --bcu-quiet:#263143;
   --bcu-maple:#EE4459; --bcu-maple-soft:#3B1920; --bcu-rope:#86B6F2; --bcu-rope-soft:#1A2B42;
   --bcu-ok:#5DC890; --bcu-ok-soft:#153225; --bcu-warn:#EAB352; --bcu-warn-soft:#382B12;
 }
@@ -81,14 +81,22 @@
 .bcu-crumbs [aria-current]{color:var(--bcu-ink);font-weight:700}
 .bcu-title{margin:0 0 14px !important;font:700 26px/1.1 var(--bcu-display) !important;color:var(--bcu-ink);letter-spacing:0;text-transform:none}
 
-/* ---- Buttons ---- */
-.bcu-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;margin:0;border:1px solid var(--bcu-line);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink) !important;font:600 14px/1 var(--bcu-font);white-space:nowrap;cursor:pointer;text-decoration:none !important;box-sizing:border-box;box-shadow:none;text-transform:none;letter-spacing:0}
+/* ---- Buttons, from most to least important ----
+   primary  solid red     the one main action of a screen or window
+   rope     solid blue    the main action of a row or card
+   (plain)  white, outlined   other actions
+   quiet    grey          small helper actions (show, hide, change). Never bare text: it has to look like a button.
+   danger   red outline   ending or removing something */
+.bcu-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;margin:0;border:1px solid var(--bcu-edge);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink) !important;font:600 14px/1 var(--bcu-font);white-space:nowrap;cursor:pointer;text-decoration:none !important;box-sizing:border-box;box-shadow:none;text-transform:none;letter-spacing:0}
 .bcu-btn:hover{background:var(--bcu-sunk)}
 .bcu-btn:focus-visible{outline:2px solid var(--bcu-rope);outline-offset:2px}
 .bcu-btn[disabled],.bcu-btn:disabled{opacity:.5;cursor:not-allowed}
 .bcu-btn-primary{background:var(--bcu-maple);border-color:var(--bcu-maple);color:#fff !important}
 .bcu-btn-primary:hover{background:var(--bcu-maple);filter:brightness(1.1)}
-.bcu-btn-quiet{background:transparent;border-color:transparent}
+.bcu-btn-rope{background:#1D4E89;border-color:#1D4E89;color:#fff !important}
+.bcu-btn-rope:hover{background:#1D4E89;filter:brightness(1.1)}
+.bcu-btn-quiet{background:var(--bcu-quiet);border-color:transparent}
+.bcu-btn-quiet:hover{background:var(--bcu-line)}
 .bcu-btn-danger{color:var(--bcu-maple) !important;border-color:var(--bcu-maple)}
 .bcu-btn-danger:hover{background:var(--bcu-maple-soft)}
 .bcu-btn-sm{min-height:30px;padding:0 10px;font-size:13px}
@@ -109,5 +117,24 @@
 @media (max-width:600px){
   .bcu-head-in{padding:8px 12px 0}.bcu-tabs,.bcu-pills{padding-left:12px;padding-right:12px}.bcu-app{font-size:20px}
   .bcu-btn{min-height:44px}.bcu-btn-sm{min-height:36px}
+}
+/* ---- Phones: everything fits the width. Nothing scrolls sideways, fields don't make the phone zoom in (16px text),
+   buttons are tall enough for a thumb. ---- */
+@media (max-width:767px){
+  .bcu-appbar{min-height:48px}
+  .bcu-site{padding:6px 0}
+  .bcu-logo{width:32px;height:32px}
+  .bcu-lang a,.bcu-lang button{min-width:40px;height:34px}
+  .bcu-apps{flex-wrap:wrap;overflow:visible;padding:0 4px;gap:0}
+  .bcu-apps a{min-height:40px;padding:0 8px;font-size:14px}
+  .bcu-tabs{flex-wrap:wrap;overflow:visible;gap:0 2px}
+  .bcu-tabs > a,.bcu-tabs > button{min-height:42px;padding:10px 9px 8px}
+  .bcu-pills{flex-wrap:wrap;overflow:visible}
+  .bcu-pills > a,.bcu-pills > button{min-height:40px;padding:8px 14px;font-size:14px}
+  .bcu-seg > a,.bcu-seg > button{min-height:40px;font-size:14px}
+  .bcu-btn{min-height:44px;font-size:15px;white-space:normal;line-height:1.15;text-align:center}
+  .bcu-btn-sm{min-height:40px;font-size:14px}
+  .bcu-field{min-height:44px;font-size:16px}
+  .bcu-title{font-size:22px !important;margin-bottom:10px !important}
 }
 @media print{.bcu-appbar,.bcu-tabs,.bcu-pills,.bcu-seg,.bcu-crumbs{display:none !important}}
