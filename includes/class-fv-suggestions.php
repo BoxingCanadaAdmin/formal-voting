@@ -107,7 +107,7 @@ class FV_Suggestions {
 		$link = FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) . '#fv-sugg';
 		/* translators: 1 meeting */
 		$subject = sprintf( 'Agenda item suggested for %s / Point suggéré à l’ordre du jour', $m->title );
-		$body    = sprintf( "%s suggested an agenda item for %s:\n\n%s\n\n%s\n\nReview it / Examiner la suggestion :\n%s\n", $s->author_name, $m->title, $s->title, $s->body, $link );
+		$body    = sprintf( "%1\$s suggested an agenda item for %2\$s:\n\n%4\$s\n\n%5\$s\n\nReview it:\n%6\$s\n\n—\n\n%1\$s a suggéré un point à l’ordre du jour pour %3\$s :\n\n%4\$s\n\n%5\$s\n\nExaminez la suggestion :\n%7\$s\n", $s->author_name, FV_I18n::meeting_title( $m, 'en' ), FV_I18n::meeting_title( $m, 'fr' ), $s->title, $s->body, $link, add_query_arg( 'lang', 'fr', $link ) );
 		wp_mail( array_unique( $to ), $subject, $body );
 	}
 
@@ -167,7 +167,7 @@ class FV_Suggestions {
 			$kind = self::kinds()[ $s->kind ][ FV_I18n::screens_in_french() ? 'fr' : 'en' ] ?? $s->kind;
 			echo '<div class="fv-mnote fv-mnote-' . esc_attr( 'accepted' === $s->status ? 'approved' : $s->status ) . '">';
 			/* translators: 1 author 2 date */
-			echo '<p class="fv-mnote-meta"><span class="fv-badge fv-mnote-st-' . esc_attr( 'accepted' === $s->status ? 'approved' : $s->status ) . '">' . esc_html( array( 'pending' => __( 'To review', 'formal-voting' ), 'accepted' => __( 'Added to the agenda', 'formal-voting' ), 'declined' => __( 'Declined', 'formal-voting' ) )[ $s->status ] ?? $s->status ) . '</span> ' . esc_html( sprintf( __( 'From %1$s · %2$s', 'formal-voting' ), $s->author_name, FV_DB::local( $s->created_at ) ) ) . ' · ' . esc_html( $kind ) . '</p>';
+			echo '<p class="fv-mnote-meta"><span class="fv-badge fv-mnote-st-' . esc_attr( 'accepted' === $s->status ? 'approved' : $s->status ) . '">' . esc_html( array( 'pending' => __( 'To review', 'formal-voting' ), 'accepted' => __( 'Added to the agenda', 'formal-voting' ), 'declined' => __( 'Declined', 'formal-voting' ) )[ $s->status ] ?? $s->status ) . '</span> ' . esc_html( sprintf( __( 'From %1\$s · %2\$s', 'formal-voting' ), $s->author_name, FV_DB::local( $s->created_at ) ) ) . ' · ' . esc_html( $kind ) . '</p>';
 			if ( 'accepted' === $s->status && $s->ballot_id && FV_DB::ballot( (int) $s->ballot_id ) ) {
 				echo '<p><strong>' . esc_html( $s->title ) . '</strong> — <a href="' . esc_url( FV_Admin::url( array( 'view' => 'item', 'id' => (int) $s->ballot_id ) ) ) . '">' . esc_html__( 'open the agenda item', 'formal-voting' ) . '</a></p></div>';
 				continue;

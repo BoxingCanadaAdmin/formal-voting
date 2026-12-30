@@ -155,7 +155,7 @@ class FV_Provinces {
 					FV_Admin::back( $back, $uid->get_error_message(), 'error' );
 				}
 				$user = get_user_by( 'id', $uid );
-				wp_new_user_notification( $uid, null, 'user' );
+				FV_Account::welcome( $uid );
 				/* translators: %s email */
 				$msg .= ' ' . sprintf( __( 'An account was created; %s has been emailed a link to set their password.', 'formal-voting' ), $email );
 			}

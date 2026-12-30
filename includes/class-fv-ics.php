@@ -160,7 +160,7 @@ class FV_Ics {
 			$intro   = sprintf( "The meeting \"%s\" scheduled for %s has been cancelled.\n\nLa réunion « %s » prévue le %s est annulée.\n", $m->title, $when_en, $title_fr, $when_fr );
 		} else {
 			$updated = (int) $m->ics_sequence > 0;
-			$subject = sprintf( '%s%s — %s / %s', $updated ? 'Updated: ' : 'Invitation: ', $m->title, $when_en, $title_fr );
+			$subject = sprintf( '%s%s — %s / %s', $updated ? 'Updated / Mise à jour : ' : 'Invitation: ', $m->title, $when_en, $title_fr );
 			$intro   = sprintf(
 				"%s\n\n%s\n%s%s\n\n%s\n\n—\n\n%s\n\n%s\n%s%s\n\n%s\n",
 				$updated ? 'The meeting details have changed. The attached invitation updates it in your calendar.' : 'You are invited to the following meeting. Open the attachment to add it to your calendar.',

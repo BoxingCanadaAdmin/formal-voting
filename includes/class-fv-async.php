@@ -384,7 +384,11 @@ class FV_Async {
 			. sprintf( "The asynchronous meeting closed on %s. %d vote(s) were counted and the results are now shown on the meeting page.\n\n", FV_I18n::datetime( $m->async_closes_at, 'en' ), $counted )
 			. ( $pending ? sprintf( "%d member comment(s) are awaiting your review before they become part of the minutes.\n\n", $pending ) : '' )
 			. "Review the comments and the draft minutes here:\n" . $manage . "\n\nThe minutes are approved as usual at a later meeting.\n";
-		wp_mail( $to, sprintf( '[%s] %s — closed; minutes ready for review', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), FV_I18n::meeting_title( $m, 'en' ) ), $body );
+		$body   .= "\n—\n\n" . FV_I18n::meeting_title( $m, 'fr' ) . "\n\n"
+			. sprintf( "La réunion asynchrone s’est terminée le %s. %d vote(s) ont été comptés et les résultats sont maintenant affichés sur la page de la réunion.\n\n", FV_I18n::datetime( $m->async_closes_at, 'fr' ), $counted )
+			. ( $pending ? sprintf( "%d commentaire(s) de membres attendent votre examen avant d’être intégrés au procès-verbal.\n\n", $pending ) : '' )
+			. "Examinez les commentaires et l’ébauche du procès-verbal ici :\n" . add_query_arg( 'lang', 'fr', $manage ) . "\n\nLe procès-verbal est adopté comme d’habitude à une réunion ultérieure.\n";
+		wp_mail( $to, sprintf( '[%s] %s — closed; minutes ready for review / %s — terminée; procès-verbal à examiner', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), FV_I18n::meeting_title( $m, 'en' ), FV_I18n::meeting_title( $m, 'fr' ) ), $body );
 	}
 
 	/* ------------------------------------------------------------------ admin */

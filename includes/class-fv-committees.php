@@ -238,7 +238,7 @@ class FV_Committees {
 			if ( is_wp_error( $uid ) ) {
 				return $uid;
 			}
-			wp_new_user_notification( $uid, null, 'user' ); // Email with a link to set the password.
+			FV_Account::welcome( $uid ); // Email with a link to set the password.
 			$user = get_user_by( 'id', $uid );
 			FV_DB::audit( 'account_created', $member->email );
 		}
