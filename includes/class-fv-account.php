@@ -18,6 +18,7 @@ class FV_Account {
 		add_filter( 'lostpassword_url', array( __CLASS__, 'lostpassword_url' ) );
 		add_filter( 'login_message', array( __CLASS__, 'login_message' ) );
 		add_filter( 'retrieve_password_message', array( __CLASS__, 'reset_email_note' ), 20 );
+		add_filter( 'retrieve_password_title', array( __CLASS__, 'reset_email_title' ), 20 );
 	}
 
 	/* ---------------- account links ---------------- */
@@ -137,8 +138,39 @@ class FV_Account {
 
 	/** Reset emails: only the newest link works. */
 	public static function reset_email_note( $message ) {
-		return rtrim( (string) $message ) . "\r\n\r\n"
+		$message = rtrim( (string) $message );
+		if ( preg_match( '#https?://\S*action=rp\S*#', $message, $m ) && false === strpos( $message, 'mot de passe' ) ) {
+			// WordPress writes this email in the website's language only: add the French.
+			return $message . "\r\n\r\n" . 'If you asked more than once, only the link in the most recent email works.'
+				. "\r\n\r\n—\r\n\r\n" . "Quelqu’un a demandé un nouveau mot de passe pour votre compte. Pour le choisir, ouvrez ce lien :\r\n\r\n" . $m[0]
+				. "\r\n\r\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\r\nSi vous avez fait plusieurs demandes, seul le lien du courriel le plus récent fonctionne.\r\n";
+		}
+		return $message . "\r\n\r\n"
 			. 'If you asked more than once, only the link in the most recent email works.' . "\r\n"
 			. "Si vous avez fait plusieurs demandes, seul le lien du courriel le plus récent fonctionne.\r\n";
+	}
+
+	public static function reset_email_title( $title ) {
+		return false === strpos( (string) $title, 'mot de passe' ) ? $title . ' / Réinitialisation du mot de passe' : $title;
+	}
+
+	/** wp_new_user_notification(), in English and French. */
+	public static function welcome( $uid ) {
+		add_filter( 'wp_new_user_notification_email', array( __CLASS__, 'welcome_email' ), 20, 2 );
+		wp_new_user_notification( $uid, null, 'user' );
+		remove_filter( 'wp_new_user_notification_email', array( __CLASS__, 'welcome_email' ), 20 );
+	}
+
+	/** The email with the link to choose a password, in English and French (WordPress writes it in the website's language only). */
+	public static function welcome_email( $mail, $user ) {
+		if ( ! preg_match( '#https?://\S*action=rp\S*#', (string) $mail['message'], $m ) ) {
+			return $mail;
+		}
+		$link            = $m[0];
+		$en              = "Hello {$user->display_name},\n\nAn account was created for you in Boxing Canada Committees.\n\nUsername: {$user->user_login} (or your email address)\n\nChoose your password here:\n{$link}";
+		$fr              = "Bonjour {$user->display_name},\n\nUn compte a été créé pour vous dans les Comités de Boxe Canada.\n\nNom d’utilisateur : {$user->user_login} (ou votre adresse courriel)\n\nChoisissez votre mot de passe ici :\n{$link}";
+		$mail['subject'] = 'Boxing Canada Committees: choose your password / Comités de Boxe Canada : choisissez votre mot de passe';
+		$mail['message'] = $en . "\n\n—\n\n" . $fr . "\n";
+		return $mail;
 	}
 }
