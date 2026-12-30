@@ -20,6 +20,9 @@ class FV_DB {
 		if ( empty( $utc ) ) {
 			return '—';
 		}
+		if ( ( ! $format || get_option( 'date_format' ) === $format || get_option( 'time_format' ) === $format ) && FV_I18n::screens_in_french() ) {
+			return ! $format ? FV_I18n::datetime( $utc, 'fr' ) : ( get_option( 'time_format' ) === $format ? get_date_from_gmt( $utc, 'G \\h i' ) : FV_I18n::date( $utc, 'fr' ) );
+		}
 		$format = $format ? $format : get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
 		return get_date_from_gmt( $utc, $format );
 	}
@@ -221,6 +224,19 @@ class FV_DB {
 			'committee' => __( 'Committee Meeting', 'formal-voting' ),
 			'special'   => __( 'Special Meeting', 'formal-voting' ),
 		);
+	}
+
+	/** The title (meeting, item) in the language of the screen; the other language when that one is empty. */
+	public static function title( $o ) {
+		return 'fr' === FV_I18n::screen_lang() && '' !== trim( (string) ( $o->title_fr ?? '' ) ) ? $o->title_fr : (string) $o->title;
+	}
+
+	/** The same title in the other language, as a small span shown under the main one ('' when there is no French title). */
+	public static function other_title( $en, $fr ) {
+		if ( '' === trim( (string) $fr ) ) {
+			return '';
+		}
+		return 'fr' === FV_I18n::screen_lang() ? '<span lang="en">' . esc_html( $en ) . '</span>' : '<span lang="fr">' . esc_html( $fr ) . '</span>';
 	}
 
 	public static function default_provinces() {

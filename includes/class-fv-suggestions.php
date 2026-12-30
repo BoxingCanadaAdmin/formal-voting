@@ -164,7 +164,7 @@ class FV_Suggestions {
 			return;
 		}
 		foreach ( $all as $s ) {
-			$kind = self::kinds()[ $s->kind ]['en'] ?? $s->kind;
+			$kind = self::kinds()[ $s->kind ][ FV_I18n::screens_in_french() ? 'fr' : 'en' ] ?? $s->kind;
 			echo '<div class="fv-mnote fv-mnote-' . esc_attr( 'accepted' === $s->status ? 'approved' : $s->status ) . '">';
 			/* translators: 1 author 2 date */
 			echo '<p class="fv-mnote-meta"><span class="fv-badge fv-mnote-st-' . esc_attr( 'accepted' === $s->status ? 'approved' : $s->status ) . '">' . esc_html( array( 'pending' => __( 'To review', 'formal-voting' ), 'accepted' => __( 'Added to the agenda', 'formal-voting' ), 'declined' => __( 'Declined', 'formal-voting' ) )[ $s->status ] ?? $s->status ) . '</span> ' . esc_html( sprintf( __( 'From %1$s · %2$s', 'formal-voting' ), $s->author_name, FV_DB::local( $s->created_at ) ) ) . ' · ' . esc_html( $kind ) . '</p>';
@@ -188,7 +188,7 @@ class FV_Suggestions {
 				echo '<div class="fv-bi"><textarea class="fv-hold" name="description" rows="3" placeholder="' . esc_attr__( 'Explanation (English)', 'formal-voting' ) . '">' . esc_textarea( $en_body ) . '</textarea><textarea class="fv-hold" name="description_fr" lang="fr" rows="3" placeholder="Explication (français)">' . esc_textarea( $fr_body ) . '</textarea></div>';
 				echo '<p><label>' . esc_html__( 'Item type', 'formal-voting' ) . ' <select name="kind">';
 				foreach ( self::kinds() as $k => $l ) {
-					echo '<option value="' . esc_attr( $k ) . '"' . selected( $s->kind, $k, false ) . '>' . esc_html( $l['en'] ) . '</option>';
+					echo '<option value="' . esc_attr( $k ) . '"' . selected( $s->kind, $k, false ) . '>' . esc_html( $l[ FV_I18n::screens_in_french() ? 'fr' : 'en' ] ) . '</option>';
 				}
 				echo '</select></label></p>';
 				echo '<div class="fv-bi"><textarea class="fv-hold" name="motion_text" rows="2" placeholder="' . esc_attr__( 'Proposed motion (English) — for a motion', 'formal-voting' ) . '">' . esc_textarea( $en_mot ) . '</textarea><textarea class="fv-hold" name="motion_text_fr" lang="fr" rows="2" placeholder="Proposition (français)">' . esc_textarea( $fr_mot ) . '</textarea></div>';

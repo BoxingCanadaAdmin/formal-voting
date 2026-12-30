@@ -125,7 +125,7 @@ class FV_Admin_Committees {
 	}
 
 	private static function when( $m ) {
-		return $m->starts_at ? FV_DB::local( $m->starts_at ) : ( $m->meeting_date ? mysql2date( get_option( 'date_format' ), $m->meeting_date ) : '—' );
+		return $m->starts_at ? FV_DB::local( $m->starts_at ) : ( $m->meeting_date ? ( FV_I18n::screens_in_french() ? FV_I18n::date( $m->meeting_date . ' 12:00:00', 'fr' ) : mysql2date( get_option( 'date_format' ), $m->meeting_date ) ) : '—' );
 	}
 
 	/* ================================================================== */
@@ -176,8 +176,8 @@ class FV_Admin_Committees {
 			printf(
 				'<tr><td><strong><a href="%s">%s</a></strong>%s</td><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td></tr>',
 				esc_url( self::curl( $c->id ) ),
-				esc_html( $c->name ),
-				$c->name_fr ? '<br><span lang="fr">' . esc_html( $c->name_fr ) . '</span>' : '',
+				esc_html( FV_Committees::name( $c, FV_I18n::screen_lang() ) ),
+				$c->name_fr ? '<br>' . FV_DB::other_title( $c->name, $c->name_fr ) : '',
 				esc_html( '' === (string) ( $c->province ?? '' ) ? __( 'National', 'formal-voting' ) : FV_Provinces::name( $c->province ) ),
 				'open' === $c->visibility ? '<span class="fv-badge fv-badge-open">' . esc_html__( 'Open', 'formal-voting' ) . '</span>' : '<span class="fv-badge">' . esc_html__( 'Closed', 'formal-voting' ) . '</span>',
 				count( FV_Committees::members( $c->id ) ),
@@ -237,7 +237,7 @@ class FV_Admin_Committees {
 		$meetings = FV_Committees::meetings( $c->id );
 
 		FV_Admin::back_link( esc_url( FV_Admin::url() ), esc_html__( 'All committees', 'formal-voting' ) );
-		echo '<h1>' . esc_html( $c->name ) . ' ' . ( 'open' === $c->visibility ? '<span class="fv-badge fv-badge-open">' . esc_html__( 'Open', 'formal-voting' ) . '</span>' : '<span class="fv-badge">' . esc_html__( 'Closed', 'formal-voting' ) . '</span>' ) . '</h1>';
+		echo '<h1>' . esc_html( FV_Committees::name( $c, FV_I18n::screen_lang() ) ) . ' ' . ( 'open' === $c->visibility ? '<span class="fv-badge fv-badge-open">' . esc_html__( 'Open', 'formal-voting' ) . '</span>' : '<span class="fv-badge">' . esc_html__( 'Closed', 'formal-voting' ) . '</span>' ) . '</h1>';
 		echo '<div class="fv-shortcode">' . esc_html__( 'Committee page shortcode:', 'formal-voting' ) . ' <code>[bc_committee id="' . (int) $c->id . '"]</code>';
 		echo $c->page_id ? ' &middot; <a href="' . esc_url( get_permalink( $c->page_id ) ) . '" target="_blank">' . esc_html__( 'View committee page', 'formal-voting' ) . '</a>' : ' &middot; <strong>' . esc_html__( 'Choose the committee page in the settings below.', 'formal-voting' ) . '</strong>';
 		echo '</div>';
@@ -252,7 +252,7 @@ class FV_Admin_Committees {
 			printf(
 				'<tr><td><strong><a href="%s">%s</a></strong></td><td>%s</td><td>%s</td><td>%s</td><td>%s%s</td></tr>',
 				esc_url( self::murl( $m->id ) ),
-				esc_html( $m->title ),
+				esc_html( FV_DB::title( $m ) ),
 				esc_html( self::when( $m ) ),
 				esc_html( self::status_label( $m->status ) ),
 				esc_html( sprintf( _n( '%d item', '%d items', count( FV_DB::agenda( $m->id ) ), 'formal-voting' ), count( FV_DB::agenda( $m->id ) ) ) . ( (int) $m->agenda_published ? '' : ' · ' . __( 'not published', 'formal-voting' ) ) ),
@@ -365,7 +365,7 @@ class FV_Admin_Committees {
 		$h = '<select name="' . esc_attr( $name ) . '" ' . $form_attr . '>';
 		foreach ( FV_Committees::roles() as $k => $l ) {
 			if ( 'guest' !== $k ) {
-				$h .= '<option value="' . esc_attr( $k ) . '" ' . selected( $role, $k, false ) . '>' . esc_html( $l['en'] ) . '</option>';
+				$h .= '<option value="' . esc_attr( $k ) . '" ' . selected( $role, $k, false ) . '>' . esc_html( $l[ FV_I18n::screens_in_french() ? 'fr' : 'en' ] ) . '</option>';
 			}
 		}
 		return $h . '</select>';
@@ -430,9 +430,9 @@ class FV_Admin_Committees {
 		$provinces = FV_DB::provinces( $m->id );
 		$locked    = FV_Admin::roll_locked( $m->id );
 
-		FV_Admin::back_link( esc_url( $c ? self::curl( $c->id ) : FV_Admin::url() ), esc_html( $c ? $c->name : __( 'All committees', 'formal-voting' ) ) );
-		echo '<h1>' . esc_html( $m->title ) . ' <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( self::status_label( $m->status ) ) . '</span></h1>';
-		echo '<p class="description">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . ( $m->title_fr ? ' · <span lang="fr">' . esc_html( $m->title_fr ) . '</span>' : '' ) . '</p>';
+		FV_Admin::back_link( esc_url( $c ? self::curl( $c->id ) : FV_Admin::url() ), esc_html( $c ? FV_Committees::name( $c, FV_I18n::screen_lang() ) : __( 'All committees', 'formal-voting' ) ) );
+		echo '<h1>' . esc_html( FV_DB::title( $m ) ) . ' <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( self::status_label( $m->status ) ) . '</span></h1>';
+		echo '<p class="description">' . esc_html( self::when( $m ) ) . ( $m->location ? ' · ' . FV_Text::links( $m->location ) : '' ) . ( $m->title_fr ? ' · ' . FV_DB::other_title( $m->title, $m->title_fr ) : '' ) . '</p>';
 
 		FV_Calendar::meeting_line( $m );
 		FV_Voting::apply_schedule( $m->id );
@@ -575,7 +575,7 @@ class FV_Admin_Committees {
 				'<tr%8$s><td><input name="prov[%1$s][code]" value="%2$s" size="4" %6$s></td><td><input name="prov[%1$s][name]" value="%3$s"></td><td><input type="number" min="0" name="prov[%1$s][members]" value="%4$s" style="width:90px"></td><td>%7$s</td><td>%9$s</td><td>%5$s</td></tr>',
 				esc_attr( $key ),
 				esc_attr( $p->code ),
-				esc_attr( $p->name ),
+				esc_attr( FV_I18n::branch_name( $p, FV_I18n::screen_lang() ) ),
 				esc_attr( $p->members ),
 				$new ? '' : ( $c ? (int) $c : '<span class="description">' . esc_html__( 'none', 'formal-voting' ) . '</span>' ),
 				$new ? 'placeholder="' . esc_attr__( 'new', 'formal-voting' ) . '"' : 'readonly',

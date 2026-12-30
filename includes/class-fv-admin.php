@@ -301,11 +301,11 @@ class FV_Admin {
 		$prev = null;
 		foreach ( $rows as $r ) {
 			if ( null === $prev ) {
-				$range = sprintf( __( '%s+ Registrants', 'formal-voting' ), number_format_i18n( $r['min'] ) );
+				$range = sprintf( __( '%s+ Registrants', 'formal-voting' ), FV_I18n::num( $r['min'], FV_I18n::screen_lang() ) );
 			} elseif ( 0 === (int) $r['min'] ) {
-				$range = sprintf( __( 'under %s', 'formal-voting' ), number_format_i18n( $prev ) );
+				$range = sprintf( __( 'under %s', 'formal-voting' ), FV_I18n::num( $prev, FV_I18n::screen_lang() ) );
 			} else {
-				$range = sprintf( __( '%1$s–%2$s', 'formal-voting' ), number_format_i18n( $r['min'] ), number_format_i18n( $prev - 1 ) );
+				$range = sprintf( __( '%1$s–%2$s', 'formal-voting' ), FV_I18n::num( $r['min'], FV_I18n::screen_lang() ), FV_I18n::num( $prev - 1, FV_I18n::screen_lang() ) );
 			}
 			/* translators: 1: class 2: range 3: votes */
 			$parts[] = sprintf( _n( 'Class %1$s (%2$s) = %3$d vote', 'Class %1$s (%2$s) = %3$d votes', $r['votes'], 'formal-voting' ), $r['class'], $range, $r['votes'] );
@@ -434,7 +434,7 @@ class FV_Admin {
 		$has_voted = (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . FV_DB::t( 'participation' ) . ' WHERE voter_id = %d LIMIT 1', $v->id ) );
 		$branch_ro = $locked || $has_voted;
 
-		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( FV_DB::title( $m ) ) );
 		echo '<h1>' . esc_html__( 'Edit voter', 'formal-voting' ) . '</h1>';
 		self::form_open( 'save_voter', array( 'voter_id' => $v->id ) );
 		echo '<table class="form-table"><tbody>';
@@ -443,7 +443,7 @@ class FV_Admin {
 		echo '<tr><th><label for="fv_vp">' . esc_html__( 'Branch', 'formal-voting' ) . '</label></th><td>';
 		echo '<select id="fv_vp" name="province" ' . ( $branch_ro ? 'disabled' : '' ) . '><option value="">' . esc_html__( '— None (equal ballots only) —', 'formal-voting' ) . '</option>';
 		foreach ( $provinces as $code => $p ) {
-			printf( '<option value="%s" %s>%s</option>', esc_attr( $code ), selected( $v->province, $code, false ), esc_html( $code . ' — ' . $p->name ) );
+			printf( '<option value="%s" %s>%s</option>', esc_attr( $code ), selected( $v->province, $code, false ), esc_html( $code . ' — ' . FV_I18n::branch_name( $p, FV_I18n::screen_lang() ) ) );
 		}
 		echo '</select>';
 		if ( $has_voted ) {
@@ -529,8 +529,8 @@ class FV_Admin {
 		$m = FV_DB::meeting( $b->meeting_id );
 		FV_Voting::apply_schedule( $m->id );
 		$b = FV_DB::ballot( $id );
-		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
-		echo '<h1>' . esc_html( $b->title ) . ' ' . self::status_badge( $b->status ) . '</h1>'; // phpcs:ignore
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( FV_DB::title( $m ) ) );
+		echo '<h1>' . esc_html( FV_DB::title( $b ) ) . ' ' . self::status_badge( $b->status ) . '</h1>'; // phpcs:ignore
 		if ( $b->title_fr ) {
 			echo '<p class="description" lang="fr">' . esc_html( $b->title_fr ) . '</p>';
 		}
@@ -596,7 +596,7 @@ class FV_Admin {
 			$by_id[ $v->id ] = $v;
 		}
 
-		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ) );
+		FV_Admin::back_link( esc_url( self::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( FV_DB::title( $m ) ) );
 		echo '<h1>' . esc_html__( 'Turnout', 'formal-voting' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Shows who has voted on each ballot — never how they voted.', 'formal-voting' ) . ' ';
 		printf( '<a class="button" href="%s">%s</a></p>', esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fv_export_turnout&meeting_id=' . $m->id ), 'fv_export_turnout' ) ), esc_html__( 'Export CSV', 'formal-voting' ) );
@@ -615,7 +615,7 @@ class FV_Admin {
 			$n        = isset( $part[ $b->id ] ) ? count( $part[ $b->id ] ) : 0;
 			$units    = FV_Weights::eligible_units( $b, $m );
 			$pct      = $units ? round( 100 * $n / $units ) : 0;
-			echo '<div class="fv-sum-card"><div class="fv-sum-title">' . esc_html( $b->title ) . ' ' . self::status_badge( $b->status ) . '</div>'; // phpcs:ignore
+			echo '<div class="fv-sum-card"><div class="fv-sum-title">' . esc_html( FV_DB::title( $b ) ) . ' ' . self::status_badge( $b->status ) . '</div>'; // phpcs:ignore
 			echo '<div class="fv-sum-num">' . (int) $n . ' <small>/ ' . (int) $units . ' ' . esc_html( $is_block ? __( 'Branches', 'formal-voting' ) : __( 'voters', 'formal-voting' ) ) . '</small></div>';
 			echo '<div class="fv-bar"><span style="width:' . (int) $pct . '%"></span></div>';
 			$missing = array();
@@ -652,7 +652,7 @@ class FV_Admin {
 		// Matrix.
 		echo '<table class="widefat striped fv-matrix"><thead><tr><th>' . esc_html__( 'Voter', 'formal-voting' ) . '</th><th>' . esc_html__( 'Branch', 'formal-voting' ) . '</th>';
 		foreach ( $ballots as $b ) {
-			echo '<th>' . esc_html( $b->title ) . ( FV_Weights::is_block( $b ) ? '<br><span class="description">' . esc_html__( 'Branch block vote', 'formal-voting' ) . '</span>' : '' ) . '</th>';
+			echo '<th>' . esc_html( FV_DB::title( $b ) ) . ( FV_Weights::is_block( $b ) ? '<br><span class="description">' . esc_html__( 'Branch block vote', 'formal-voting' ) . '</span>' : '' ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $voters as $v ) {
@@ -697,6 +697,10 @@ class FV_Admin {
 			$code = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $r['code'] ?? '' ) ) );
 			$code = substr( $code, 0, 10 );
 			$name = sanitize_text_field( $r['name'] ?? '' );
+			$std  = FV_DB::default_provinces()[ $code ] ?? '';
+			if ( '' !== $std && ( FV_I18n::province_fr()[ $code ] ?? '' ) === $name ) {
+				$name = $std; // The French screen shows the standard names in French: keep the standard name.
+			}
 			if ( '' === $code ) {
 				continue;
 			}
