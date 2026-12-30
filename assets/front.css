@@ -305,3 +305,6 @@
 .fv-bcu-head .bcu-tabs{border-top:1px solid var(--bcu-line)}
 @media (max-width:782px){.fv-wide{width:calc(100vw - 24px)}}
 @media print{.fv-wide{display:none!important}}
+
+/* phones: the bar at the top (bcu.js) switches the language */
+.bcu-on .fv-lang{display:none}
