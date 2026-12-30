@@ -43,10 +43,10 @@
 					dst.value = j.data.text;
 					note(dst);
 				} else {
-					window.alert((j && j.data && j.data.message) || 'Translation failed.');
+					window.alert((j && j.data && j.data.message) || T.failed);
 				}
 			})
-			.catch(function () { window.alert('Translation failed: no answer from the server.'); })
+			.catch(function () { window.alert(T.noAnswer); })
 			.then(function () { btn.disabled = false; btn.textContent = label; });
 	}
 

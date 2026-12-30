@@ -85,7 +85,7 @@ class FV_Overview {
 		} else {
 			self::compare( $period );
 		}
-		echo '<p class="description fv-overview-stamp">' . esc_html( sprintf( __( 'Prepared %s.', 'formal-voting' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) ) ) . '</p>';
+		echo '<p class="description fv-overview-stamp">' . esc_html( sprintf( __( 'Prepared %s.', 'formal-voting' ), FV_DB::local( gmdate( 'Y-m-d H:i:s' ) ) ) ) . '</p>';
 	}
 
 	private static function compare( $period ) {
@@ -131,7 +131,7 @@ class FV_Overview {
 			$who  = function ( $target ) use ( $vals, $k ) {
 				return implode( ', ', array_map( function ( $r ) { return $r[0]->name; }, array_filter( $vals, function ( $r ) use ( $k, $target ) { return $r[1][ $k ] == $target; } ) ) ); // phpcs:ignore
 			};
-			$fmt = function ( $n ) use ( $k ) { return 'attend' === $k ? $n . '%' : ( in_array( $k, array( 'minutes', 'avg_min' ), true ) ? number_format_i18n( $n ) . ' min' : number_format_i18n( $n ) ); };
+			$fmt = function ( $n ) use ( $k ) { return 'attend' === $k ? $n . '%' : ( in_array( $k, array( 'minutes', 'avg_min' ), true ) ? FV_I18n::num( $n, FV_I18n::screen_lang() ) . ' min' : FV_I18n::num( $n, FV_I18n::screen_lang() ) ); };
 			echo '<div class="fv-rank-card"><div><span class="fv-rank-top">&#9650; ' . esc_html( $labels[0] ) . '</span> <strong>' . esc_html( $who( $max ) ) . '</strong> (' . esc_html( $fmt( $max ) ) . ')</div>';
 			if ( $max != $min ) { // phpcs:ignore
 				echo '<div><span class="fv-rank-low">&#9660; ' . esc_html( $labels[1] ) . '</span> <strong>' . esc_html( $who( $min ) ) . '</strong> (' . esc_html( $fmt( $min ) ) . ')</div>';
@@ -153,11 +153,11 @@ class FV_Overview {
 		echo '<th><button type="button" class="fv-sort" data-sort="' . (int) $i++ . '" data-type="num">' . esc_html__( 'Last meeting', 'formal-voting' ) . '</button></th><th><button type="button" class="fv-sort" data-sort="' . (int) $i . '" data-type="num">' . esc_html__( 'Next meeting', 'formal-voting' ) . '</button></th></tr></thead><tbody>';
 		foreach ( $rows as $row ) {
 			list( $c, $s ) = $row;
-			echo '<tr><td data-v="' . esc_attr( strtolower( $c->name ) ) . '"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '"><strong>' . esc_html( $c->name ) . '</strong></a></td><td data-v="' . (int) $s['members'] . '">' . (int) $s['members'] . '</td>';
+			echo '<tr><td data-v="' . esc_attr( strtolower( $c->name ) ) . '"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '"><strong>' . esc_html( FV_Committees::name( $c, FV_I18n::screen_lang() ) ) . '</strong></a></td><td data-v="' . (int) $s['members'] . '">' . (int) $s['members'] . '</td>';
 			foreach ( $cols as $k => $l ) {
 				$n   = $s[ $k ];
 				$cls = ( null !== $n && null !== $ext[ $k ][0] && $ext[ $k ][0] != $ext[ $k ][1] ) ? ( $n == $ext[ $k ][0] ? ' class="fv-hi"' : ( $n == $ext[ $k ][1] ? ' class="fv-lo"' : '' ) ) : ''; // phpcs:ignore
-				echo '<td data-v="' . esc_attr( null === $n ? -1 : $n ) . '"' . $cls . '>' . esc_html( null === $n ? '—' : ( 'attend' === $k ? $n . '%' : number_format_i18n( $n ) ) ) . '</td>'; // phpcs:ignore
+				echo '<td data-v="' . esc_attr( null === $n ? -1 : $n ) . '"' . $cls . '>' . esc_html( null === $n ? '—' : ( 'attend' === $k ? $n . '%' : FV_I18n::num( $n, FV_I18n::screen_lang() ) ) ) . '</td>'; // phpcs:ignore
 			}
 			echo '<td data-v="' . esc_attr( $s['last'] ? strtotime( $s['last'] ) : 0 ) . '">' . esc_html( $s['last'] ? FV_DB::local( $s['last'], get_option( 'date_format' ) ) : '—' ) . '</td>';
 			echo '<td data-v="' . esc_attr( $s['next'] ? strtotime( $s['next'] ) : 9999999999 ) . '">' . esc_html( $s['next'] ? FV_DB::local( $s['next'], get_option( 'date_format' ) ) : '—' ) . '</td></tr>';
@@ -253,7 +253,7 @@ class FV_Overview {
 
 		// Totals across all committees.
 		$tile = function ( $n, $label, $cls = '' ) {
-			return '<div class="fv-dash-tile' . ( $cls ? ' ' . $cls : '' ) . '"><span class="fv-dash-n">' . number_format_i18n( $n ) . '</span><span class="fv-dash-l">' . esc_html( $label ) . '</span></div>';
+			return '<div class="fv-dash-tile' . ( $cls ? ' ' . $cls : '' ) . '"><span class="fv-dash-n">' . FV_I18n::num( $n, FV_I18n::screen_lang() ) . '</span><span class="fv-dash-l">' . esc_html( $label ) . '</span></div>';
 		};
 		echo '<div class="fv-dash-tiles">';
 		echo $tile( $tot['committees'], _n( 'committee', 'committees', $tot['committees'], 'formal-voting' ) ); // phpcs:ignore -- escaped in $tile.
@@ -279,7 +279,7 @@ class FV_Overview {
 		foreach ( $rows as $r ) {
 			$c = $r['c'];
 			echo '<section class="fv-dash-card' . ( $r['quiet'] ? ' is-quiet' : '' ) . '">';
-			echo '<h2><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '">' . esc_html( $c->name ) . '</a></h2>';
+			echo '<h2><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '">' . esc_html( FV_Committees::name( $c, FV_I18n::screen_lang() ) ) . '</a></h2>';
 
 			// Meetings.
 			echo '<dl class="fv-dash-meet">';
@@ -291,7 +291,7 @@ class FV_Overview {
 				if ( 'adjourned' !== $m->status ) {
 					echo ' <span class="fv-badge fv-dash-flag-warn">' . esc_html__( 'still in progress', 'formal-voting' ) . '</span>';
 				}
-				echo '<br><span class="description">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . ' · ' . esc_html( 'approved' === $m->minutes_status ? __( 'minutes approved', 'formal-voting' ) : __( 'minutes in draft', 'formal-voting' ) ) . ( null !== FV_Durations::minutes( $m ) ? ' · ' . esc_html( FV_Durations::fmt( FV_Durations::minutes( $m ) ) ) : '' ) . '</span>';
+				echo '<br><span class="description">' . esc_html( FV_I18n::meeting_title( $m, FV_I18n::screen_lang() ) ) . ' · ' . esc_html( 'approved' === $m->minutes_status ? __( 'minutes approved', 'formal-voting' ) : __( 'minutes in draft', 'formal-voting' ) ) . ( null !== FV_Durations::minutes( $m ) ? ' · ' . esc_html( FV_Durations::fmt( FV_Durations::minutes( $m ) ) ) : '' ) . '</span>';
 			} else {
 				echo '<span class="description">' . esc_html__( 'No meetings held yet', 'formal-voting' ) . '</span>';
 			}
@@ -339,7 +339,7 @@ class FV_Overview {
 					}
 					if ( $latest ) {
 						/* translators: 1: date, 2: how long ago */
-						echo '<div class="fv-dash-proj-upd"><span class="fv-dash-upd-date">' . esc_html( sprintf( __( 'Latest update %1$s (%2$s)', 'formal-voting' ), FV_Projects::fmt_date( $latest->update_date, 'en' ), self::ago( strtotime( $latest->update_date . ' 12:00:00' ) ) ) ) . ( $latest->author_name ? ' — ' . esc_html( $latest->author_name ) : '' ) . ( $n_upd > 1 ? ' · ' . esc_html( sprintf( _n( '%d update in all', '%d updates in all', $n_upd, 'formal-voting' ), $n_upd ) ) : '' ) . '</span><br>' . esc_html( wp_trim_words( wp_strip_all_tags( (string) $latest->body ), 40 ) ) . '</div>';
+						echo '<div class="fv-dash-proj-upd"><span class="fv-dash-upd-date">' . esc_html( sprintf( __( 'Latest update %1$s (%2$s)', 'formal-voting' ), FV_Projects::fmt_date( $latest->update_date, FV_I18n::screen_lang() ), self::ago( strtotime( $latest->update_date . ' 12:00:00' ) ) ) ) . ( $latest->author_name ? ' — ' . esc_html( $latest->author_name ) : '' ) . ( $n_upd > 1 ? ' · ' . esc_html( sprintf( _n( '%d update in all', '%d updates in all', $n_upd, 'formal-voting' ), $n_upd ) ) : '' ) . '</span><br>' . esc_html( wp_trim_words( wp_strip_all_tags( (string) $latest->body ), 40 ) ) . '</div>';
 					} else {
 						echo '<div class="fv-dash-proj-upd is-none">' . esc_html__( 'No updates yet.', 'formal-voting' ) . '</div>';
 					}
@@ -357,12 +357,12 @@ class FV_Overview {
 	}
 
 	private static function item_line( $b, $m ) {
-		$out = FV_Items::outcome_line( $b, $m, 'en' );
+		$out = FV_Items::outcome_line( $b, $m, FV_I18n::screen_lang() );
 		if ( '' !== $out ) {
 			return $out;
 		}
 		if ( FV_Items::is_done( $b ) ) {
-			return FV_Items::has_motion( $b ) ? FV_Items::state_label( FV_Items::motion_state( $b ), 'en' ) : __( 'Dealt with', 'formal-voting' );
+			return FV_Items::has_motion( $b ) ? FV_Items::state_label( FV_Items::motion_state( $b ), FV_I18n::screen_lang() ) : __( 'Dealt with', 'formal-voting' );
 		}
 		if ( 'open' === $b->status ) {
 			return __( 'Voting open', 'formal-voting' );
@@ -387,14 +387,14 @@ class FV_Overview {
 			$held = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . " WHERE committee_id = %d AND status <> 'scheduled' ORDER BY starts_at DESC, id DESC LIMIT %d", $c->id, $last_n ) );
 			$next = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'meetings' ) . " WHERE committee_id = %d AND status = 'scheduled' AND starts_at >= %s ORDER BY starts_at ASC LIMIT 1", $c->id, gmdate( 'Y-m-d H:i:s', time() - 6 * HOUR_IN_SECONDS ) ) );
 			$any  = true;
-			echo '<section class="fv-recent-committee"><h2><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '">' . esc_html( $c->name ) . '</a></h2>';
+			echo '<section class="fv-recent-committee"><h2><a href="' . esc_url( FV_Admin::url( array( 'view' => 'committee', 'id' => $c->id ) ) ) . '">' . esc_html( FV_Committees::name( $c, FV_I18n::screen_lang() ) ) . '</a></h2>';
 			if ( ! $held ) {
 				echo '<p class="description">' . esc_html__( 'No meetings held yet.', 'formal-voting' ) . '</p>';
 			}
 			foreach ( $held as $m ) {
 				$pres = $wpdb->get_row( $wpdb->prepare( 'SELECT SUM(present) pr, COUNT(*) tot FROM ' . FV_DB::t( 'voters' ) . " WHERE meeting_id = %d AND kind = 'member' AND email <> %s", $m->id, FV_Preview::TEST_EMAIL ) );
 				$status = 'adjourned' === $m->status ? __( 'Adjourned', 'formal-voting' ) : __( 'In progress', 'formal-voting' );
-				echo '<div class="fv-recent-meeting"><h3><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( FV_I18n::meeting_title( $m, 'en' ) ) . '</a></h3>';
+				echo '<div class="fv-recent-meeting"><h3><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( FV_I18n::meeting_title( $m, FV_I18n::screen_lang() ) ) . '</a></h3>';
 				/* translators: 1: date, 2: status, 3: present, 4: on the list */
 				echo '<p class="fv-recent-meta">' . esc_html( sprintf( __( '%1$s · %2$s · %3$d of %4$d members present · minutes %5$s', 'formal-voting' ), FV_DB::local( $m->starts_at, get_option( 'date_format' ) ), $status, (int) $pres->pr, (int) $pres->tot, 'approved' === $m->minutes_status ? __( 'approved', 'formal-voting' ) : __( 'draft', 'formal-voting' ) ) . ( null !== FV_Durations::minutes( $m ) ? ' · ' . sprintf( __( 'length %s', 'formal-voting' ), FV_Durations::fmt( FV_Durations::minutes( $m ) ) ) : '' ) ) . '</p>';
 				$agenda  = FV_DB::agenda( $m->id );
@@ -405,14 +405,14 @@ class FV_Overview {
 						continue;
 					}
 					$line = self::item_line( $b, $m );
-					echo '<tr><td class="fv-ri-num">' . esc_html( $numbers[ $b->id ] ?? '' ) . '</td><td class="fv-ri-title">' . esc_html( FV_I18n::ballot_title( $b, 'en' ) ) . '</td><td class="fv-ri-out">' . esc_html( $line ) . '</td></tr>';
+					echo '<tr><td class="fv-ri-num">' . esc_html( $numbers[ $b->id ] ?? '' ) . '</td><td class="fv-ri-title">' . esc_html( FV_I18n::ballot_title( $b, FV_I18n::screen_lang() ) ) . '</td><td class="fv-ri-out">' . esc_html( $line ) . '</td></tr>';
 					foreach ( FV_Items::children( $b ) as $ch ) {
-						echo '<tr class="fv-ri-child"><td class="fv-ri-num">' . esc_html( $numbers[ $ch->id ] ?? '' ) . '</td><td class="fv-ri-title">' . esc_html( FV_Items::type_label( $ch, 'en' ) ) . '</td><td class="fv-ri-out">' . esc_html( self::item_line( $ch, $m ) ) . '</td></tr>';
+						echo '<tr class="fv-ri-child"><td class="fv-ri-num">' . esc_html( $numbers[ $ch->id ] ?? '' ) . '</td><td class="fv-ri-title">' . esc_html( FV_Items::type_label( $ch, FV_I18n::screen_lang() ) ) . '</td><td class="fv-ri-out">' . esc_html( self::item_line( $ch, $m ) ) . '</td></tr>';
 					}
 				}
 				echo '</tbody></table></div>';
 			}
-			echo '<p class="fv-recent-next"><strong>' . esc_html__( 'Next meeting:', 'formal-voting' ) . '</strong> ' . esc_html( $next ? FV_I18n::meeting_title( $next, 'en' ) . ' — ' . FV_DB::local( $next->starts_at ) : __( 'not scheduled', 'formal-voting' ) ) . '</p></section>';
+			echo '<p class="fv-recent-next"><strong>' . esc_html__( 'Next meeting:', 'formal-voting' ) . '</strong> ' . esc_html( $next ? FV_I18n::meeting_title( $next, FV_I18n::screen_lang() ) . ' — ' . FV_DB::local( $next->starts_at ) : __( 'not scheduled', 'formal-voting' ) ) . '</p></section>';
 		}
 		if ( ! $any ) {
 			echo '<p>' . esc_html__( 'No committees yet.', 'formal-voting' ) . '</p>';

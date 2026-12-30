@@ -57,6 +57,46 @@ class FV_I18n {
 		}
 	}
 
+	/**
+	 * The management screens are written in English with __(): their French is in fr-screens.php. Used when the person
+	 * reads the website in French (or, in the WordPress dashboard, when their WordPress profile is in French).
+	 */
+	public static function init_screens() {
+		add_filter( 'gettext_formal-voting', function ( $translation, $text ) {
+			return self::screens_in_french() ? self::french_screen( $text, $translation ) : $translation;
+		}, 10, 2 );
+		add_filter( 'ngettext_formal-voting', function ( $translation, $single, $plural, $number ) {
+			return self::screens_in_french() ? self::french_screen( abs( $number ) < 2 ? $single : $plural, $translation ) : $translation;
+		}, 10, 4 );
+	}
+
+	/** Set while a PDF record is built: it is written in English. */
+	public static $english_record = false;
+
+	public static function screens_in_french() {
+		if ( self::$english_record ) {
+			return false;
+		}
+		static $dash = null;
+		if ( null === $dash ) { // a WordPress dashboard screen, or a form sent from one (the website's forms go through wp-admin too)
+			$dash = is_admin() && ( ! ( wp_doing_ajax() || 'admin-post.php' === basename( (string) ( $_SERVER['SCRIPT_NAME'] ?? '' ) ) ) || false !== strpos( (string) wp_get_raw_referer(), '/wp-admin/' ) );
+		}
+		return $dash ? ( function_exists( 'wp_get_current_user' ) && 0 === strpos( get_user_locale(), 'fr' ) ) : 'fr' === self::lang();
+	}
+
+	/** Language of the management screens ('en' or 'fr'). */
+	public static function screen_lang() {
+		return self::screens_in_french() ? 'fr' : 'en';
+	}
+
+	private static function french_screen( $text, $default ) {
+		static $all = null;
+		if ( null === $all ) {
+			$all = require FV_DIR . 'includes/fr-screens.php';
+		}
+		return isset( $all[ $text ] ) ? $all[ $text ] : $default;
+	}
+
 	/** Translate a key; extra args are sprintf'd in. */
 	public static function t( $key, ...$args ) {
 		return self::in( self::lang(), $key, ...$args );

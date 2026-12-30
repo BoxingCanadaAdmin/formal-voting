@@ -264,12 +264,12 @@ class FV_UI {
 			}
 		}
 		if ( $m ) {
-			$trail[] = array( $m->title, FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) );
+			$trail[] = array( FV_DB::title( $m ), FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) );
 		}
 		if ( $b && ! empty( $b->parent_id ) ) {
 			$p = FV_DB::ballot( $b->parent_id );
 			if ( $p ) {
-				$trail[] = array( $p->title, FV_Admin::url( array( 'view' => 'item', 'id' => $p->id ) ) );
+				$trail[] = array( FV_DB::title( $p ), FV_Admin::url( array( 'view' => 'item', 'id' => $p->id ) ) );
 			}
 		}
 		$here = array(
@@ -280,7 +280,7 @@ class FV_UI {
 			'voter'   => __( 'Edit voter', 'formal-voting' ),
 		);
 		if ( 'results' === $view && $b ) {
-			$trail[] = array( $b->title, FV_Admin::url( array( 'view' => 'item', 'id' => $b->id ) ) );
+			$trail[] = array( FV_DB::title( $b ), FV_Admin::url( array( 'view' => 'item', 'id' => $b->id ) ) );
 			$here['results'] = __( 'Results', 'formal-voting' );
 		}
 		if ( ! empty( $here[ $view ] ) ) {

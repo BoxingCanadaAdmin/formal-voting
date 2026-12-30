@@ -26,7 +26,8 @@ class FV_Committees {
 		);
 	}
 
-	public static function role_label( $role, $lang = 'en' ) {
+	public static function role_label( $role, $lang = null ) {
+		$lang = $lang ? $lang : FV_I18n::screen_lang();
 		$r = self::roles();
 		return isset( $r[ $role ][ $lang ] ) ? $r[ $role ][ $lang ] : $role;
 	}

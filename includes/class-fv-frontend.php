@@ -663,7 +663,7 @@ class FV_Frontend {
 			echo self::motion_people_buttons( $b, $meeting, $voter, $is_cur ); // phpcs:ignore -- escaped inside.
 		}
 		if ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
-			echo '<div class="fv-motion-who"><strong>' . esc_html( FV_Items::state_label( $b->motion_state, $lang ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( $b->disposition_note ) : '' ) . '</div>';
+			echo '<div class="fv-motion-who"><strong>' . esc_html( FV_Items::state_label( $b->motion_state, $lang ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( __( $b->disposition_note, 'formal-voting' ) ) : '' ) . '</div>';
 		}
 		echo '</div>';
 	}

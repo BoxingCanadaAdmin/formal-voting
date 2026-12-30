@@ -240,7 +240,8 @@ class FV_Projects {
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . FV_DB::t( 'projects' ) . ' WHERE id = %d', $id ) );
 	}
 
-	public static function status_label( $s, $lang = 'en' ) {
+	public static function status_label( $s, $lang = null ) {
+		$lang = $lang ? $lang : FV_I18n::screen_lang();
 		$l = array(
 			'planned' => array( 'Planned', 'Prévu' ),
 			'active'  => array( 'In progress', 'En cours' ),

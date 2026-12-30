@@ -407,7 +407,7 @@ class FV_Async {
 			if ( $bad ) {
 				echo '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'These votes will not open until fixed:', 'formal-voting' ) . '</strong></p><ul>';
 				foreach ( $bad as $x ) {
-					echo '<li>' . esc_html( FV_I18n::ballot_title( $x[0], 'en' ) ) . ' — ' . esc_html( $x[1] ) . '</li>';
+					echo '<li>' . esc_html( FV_I18n::ballot_title( $x[0], FV_I18n::screen_lang() ) ) . ' — ' . esc_html( $x[1] ) . '</li>';
 				}
 				echo '</ul></div>';
 			} else {
@@ -425,7 +425,7 @@ class FV_Async {
 			if ( $m->async_reminded_at ) {
 				echo ' ' . esc_html( sprintf( __( 'Reminder sent %s.', 'formal-voting' ), FV_DB::local( $m->async_reminded_at ) ) );
 			} elseif ( $rem ) {
-				echo ' ' . esc_html( sprintf( __( 'A reminder goes to them automatically on %s.', 'formal-voting' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $rem ) ) );
+				echo ' ' . esc_html( sprintf( __( 'A reminder goes to them automatically on %s.', 'formal-voting' ), FV_DB::local( gmdate( 'Y-m-d H:i:s', $rem ) ) ) );
 			}
 			echo '</p><p>';
 			FV_Admin::form_open( 'async', array( 'meeting_id' => $m->id, 'do' => 'extend' ), 'class="fv-inline"' );

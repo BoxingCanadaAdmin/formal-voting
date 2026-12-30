@@ -27,7 +27,8 @@ class FV_Provinces {
 
 	/* ------------------------------------------------------------------ helpers */
 
-	public static function name( $code, $lang = 'en' ) {
+	public static function name( $code, $lang = null ) {
+		$lang = $lang ? $lang : FV_I18n::screen_lang();
 		if ( '' === (string) $code ) {
 			return 'fr' === $lang ? 'National (Boxe Canada)' : 'National (Boxing Canada)';
 		}
@@ -47,6 +48,7 @@ class FV_Provinces {
 		$h = '<select name="province" required>';
 		foreach ( $opts as $code => $label ) {
 			$val = '' === (string) $code ? 'national' : $code;
+			$label = '' === (string) $code ? $label : self::name( $code );
 			$h  .= '<option value="' . esc_attr( $val ) . '"' . selected( (string) $current, (string) $code, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		return $h . '</select>';
@@ -110,7 +112,7 @@ class FV_Provinces {
 	private static function province_boxes( $checked ) {
 		$h = '<span class="fv-prov-boxes">';
 		foreach ( FV_DB::default_provinces() as $code => $label ) {
-			$h .= '<label title="' . esc_attr( $label ) . '"><input type="checkbox" name="provinces[]" value="' . esc_attr( $code ) . '"' . checked( in_array( $code, $checked, true ), true, false ) . '> ' . esc_html( $code ) . '</label> ';
+			$h .= '<label title="' . esc_attr( self::name( $code ) ) . '"><input type="checkbox" name="provinces[]" value="' . esc_attr( $code ) . '"' . checked( in_array( $code, $checked, true ), true, false ) . '> ' . esc_html( $code ) . '</label> ';
 		}
 		return $h . '</span>';
 	}

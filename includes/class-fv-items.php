@@ -32,7 +32,8 @@ class FV_Items {
 		);
 	}
 
-	public static function type_label( $b, $lang = 'en' ) {
+	public static function type_label( $b, $lang = null ) {
+		$lang = $lang ? $lang : FV_I18n::screen_lang();
 		if ( 'next' === ( $b->special ?? '' ) ) {
 			return 'fr' === $lang ? 'Prochaine réunion' : 'Next meeting';
 		}
@@ -94,7 +95,8 @@ class FV_Items {
 		return array( 'consent', 'withdrawn', 'died', 'tabled', 'referred', 'postponed', 'postponed_indef' );
 	}
 
-	public static function state_label( $state, $lang = 'en' ) {
+	public static function state_label( $state, $lang = null ) {
+		$lang = $lang ? $lang : FV_I18n::screen_lang();
 		$l = array(
 			'pending'         => array( 'Awaiting a mover', 'En attente d’une personne qui propose' ),
 			'moved'           => array( 'Moved — awaiting a seconder', 'Proposée — en attente d’appui' ),
@@ -252,7 +254,7 @@ class FV_Items {
 		}
 		// A main motion that is disposed of takes its pending amendments with it.
 		foreach ( 'consent' === $state ? array() : self::pending_amendments( $b ) as $c ) {
-			$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => 'withdrawn' === $state ? 'withdrawn' : $state, 'completed' => 1, 'disposition_note' => __( 'Disposed of with the main motion.', 'formal-voting' ) ), array( 'id' => $c->id ) );
+			$wpdb->update( FV_DB::t( 'ballots' ), array( 'motion_state' => 'withdrawn' === $state ? 'withdrawn' : $state, 'completed' => 1, 'disposition_note' => 'Disposed of with the main motion.' ), array( 'id' => $c->id ) );
 		}
 		FV_DB::audit( 'motion_' . $state, $note, $b->meeting_id, $b->id );
 		return true;
@@ -516,7 +518,7 @@ class FV_Items {
 			return trim( $d['headline'] . ( $d['names'] ? ' ' . implode( ', ', $d['names'] ) : '' ) );
 		}
 		if ( $state && in_array( $state, self::chair_dispositions(), true ) ) {
-			return self::state_label( $state, $lang ) . ( $b->disposition_note ? ' — ' . $b->disposition_note : '' );
+			return self::state_label( $state, $lang ) . ( $b->disposition_note ? ' — ' . ( 'fr' === $lang ? ( 'Disposed of with the main motion.' === $b->disposition_note ? 'Réglé avec la motion principale.' : $b->disposition_note ) : $b->disposition_note ) : '' );
 		}
 		return '';
 	}

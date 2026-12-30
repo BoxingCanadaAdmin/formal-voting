@@ -190,6 +190,8 @@ class FV_Translate {
 			'enabled' => self::enabled(),
 			'setup'   => '',
 			'i18n'    => array(
+				'failed'    => FV_I18n::screens_in_french() ? 'La traduction a échoué.' : 'Translation failed.',
+				'noAnswer'  => FV_I18n::screens_in_french() ? 'La traduction a échoué : le serveur n’a pas répondu.' : 'Translation failed: no answer from the server.',
 				'toFr'      => __( 'Translate to French →', 'formal-voting' ),
 				'toEn'      => __( '← Translate to English', 'formal-voting' ),
 				'working'   => __( 'Translating…', 'formal-voting' ),

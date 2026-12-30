@@ -69,12 +69,12 @@ class FV_Admin_Agenda {
 				echo '<span class="fv-arrows">';
 				foreach ( array( 'up' => array( '&#9650;', __( 'Move up', 'formal-voting' ), 0 === $pos ), 'down' => array( '&#9660;', __( 'Move down', 'formal-voting' ), $pos === $movable - 1 ) ) as $dir => $cfg ) {
 					FV_Admin::form_open( 'move_ballot', array( 'ballot_id' => $b->id, 'dir' => $dir ), 'class="fv-inline"' );
-					printf( '<button class="button-link fv-move" %s aria-label="%s" title="%s">%s</button></form>', $cfg[2] ? 'disabled' : '', esc_attr( $cfg[1] . ': ' . $b->title ), esc_attr( $cfg[1] ), $cfg[0] ); // phpcs:ignore
+					printf( '<button class="button-link fv-move" %s aria-label="%s" title="%s">%s</button></form>', $cfg[2] ? 'disabled' : '', esc_attr( $cfg[1] . ': ' . FV_DB::title( $b ) ), esc_attr( $cfg[1] ), $cfg[0] ); // phpcs:ignore
 				}
 				echo '</span>';
 			}
 			echo '</td><td>';
-			echo '<strong><a href="' . esc_url( self::item_url( $b->id ) ) . '">' . esc_html( $b->title ) . '</a></strong>';
+			echo '<strong><a href="' . esc_url( self::item_url( $b->id ) ) . '">' . esc_html( FV_DB::title( $b ) ) . '</a></strong>';
 			if ( '' !== ( $cl = FV_Items::carry_label( $b ) ) ) {
 				echo ' <span class="fv-badge fv-badge-carry fv-carry-' . esc_attr( $b->carry ) . '" title="' . esc_attr__( 'Will be added to the next meeting', 'formal-voting' ) . '">' . ( 'recurring' === $b->carry ? '&#8635; ' : '&#8594; ' ) . esc_html( $cl ) . '</span>';
 			}
@@ -85,7 +85,7 @@ class FV_Admin_Agenda {
 			if ( $is_cur ) {
 				echo ' <span class="fv-badge fv-badge-current">' . esc_html__( 'Current item', 'formal-voting' ) . '</span>';
 			}
-			echo $b->title_fr ? '<br><span lang="fr">' . esc_html( $b->title_fr ) . '</span>' : '';
+			echo $b->title_fr ? '<br>' . FV_DB::other_title( $b->title, $b->title_fr ) : '';
 			echo '<br><span class="description">' . esc_html( self::type_summary( $b ) ) . ( $b->title_fr ? '' : ' · ' . __( 'French title missing', 'formal-voting' ) ) . '</span>';
 			foreach ( $b->children as $c ) {
 				printf(
@@ -339,7 +339,7 @@ class FV_Admin_Agenda {
 		if ( $embedded ) {
 			// Inside the item page: no heading.
 		} else {
-		FV_Admin::back_link( esc_url( $back ), esc_html( $parent ? $parent->title : $m->title ) );
+		FV_Admin::back_link( esc_url( $back ), esc_html( FV_DB::title( $parent ? $parent : $m ) ) );
 		if ( $is_amd ) {
 			echo '<h1>' . esc_html( $b ? __( 'Edit amendment', 'formal-voting' ) : __( 'New amendment', 'formal-voting' ) ) . '</h1>';
 			echo '<div class="fv-quote"><strong>' . esc_html__( 'Motion now before the meeting:', 'formal-voting' ) . '</strong>' . FV_Text::html( $parent->motion_text ) . '</div>';
@@ -402,7 +402,7 @@ class FV_Admin_Agenda {
 			} );
 			echo '<tr class="fv-if-minutes"><th>' . esc_html__( 'Minutes of', 'formal-voting' ) . '</th><td><select name="approves_meeting_id"><option value="">' . esc_html__( '— Choose the meeting —', 'formal-voting' ) . '</option>';
 			foreach ( $earlier as $x ) {
-				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $v( 'approves_meeting_id' ), (int) $x->id, false ), esc_html( $x->title . ( $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
+				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $v( 'approves_meeting_id' ), (int) $x->id, false ), esc_html( FV_DB::title( $x ) . ( $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
 			}
 			echo '</select><p class="description">' . esc_html__( 'Meetings of this committee whose minutes are not yet approved. The motion wording is filled in for you if left blank.', 'formal-voting' ) . '</p></td></tr>';
 			if ( ! FV_Specials::is_special( $b ) ) {
@@ -803,17 +803,18 @@ class FV_Admin_Agenda {
 		self::agenda_sidebar( $m, $agenda, $numbers, (int) $b->id );
 		echo '<div class="fv-run-main">';
 		FV_Test_Mode::admin_item_banner( $m );
-		printf( '<div class="fv-item-nav"><span><a href="%s">&larr; %s</a>%s</span>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( $m->title ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . $parent->title ) . '</a>' : '' );
+		printf( '<div class="fv-item-nav"><span><a href="%s">&larr; %s</a>%s</span>', esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ), esc_html( FV_DB::title( $m ) ), $parent ? ' &nbsp;/&nbsp; <a href="' . esc_url( self::item_url( $parent->id ) ) . '">' . esc_html( $numbers[ $parent->id ] . '. ' . FV_DB::title( $parent ) ) . '</a>' : '' );
 		echo '<span class="fv-step">';
 		self::step_buttons( $m, $agenda, (int) ( $parent ? $parent->id : $b->id ), 'item' );
 		echo '</span></div>';
-		echo '<h1 class="fv-item-h1"><span class="fv-num">' . esc_html( $numbers[ $b->id ] ?? '' ) . '</span> ' . esc_html( $b->title ) . ' <span class="fv-badge fv-badge-type">' . esc_html( FV_Items::type_label( $b ) ) . '</span>';
+		echo '<h1 class="fv-item-h1"><span class="fv-num">' . esc_html( $numbers[ $b->id ] ?? '' ) . '</span> ' . esc_html( FV_DB::title( $b ) ) . ' <span class="fv-badge fv-badge-type">' . esc_html( FV_Items::type_label( $b ) ) . '</span>';
 		if ( $is_cur ) {
 			echo ' <span class="fv-badge fv-badge-current">' . esc_html__( 'Current item', 'formal-voting' ) . '</span>';
 		}
 		echo '</h1>';
 		if ( $b->title_fr ) {
-			echo '<p class="description" lang="fr">' . esc_html( $b->title_fr ) . '</p>';
+			$fr = 'fr' === FV_I18n::screen_lang();
+			echo '<p class="description" lang="' . ( $fr ? 'en' : 'fr' ) . '">' . esc_html( $fr ? $b->title : $b->title_fr ) . '</p>';
 		}
 		if ( ! $parent && ! FV_Specials::is_special( $b ) ) {
 			FV_Admin::form_open( 'item_carry', array( 'item_id' => $b->id ), 'class="fv-carry-form"' );
@@ -835,7 +836,7 @@ class FV_Admin_Agenda {
 			FV_Admin::form_open( 'duplicate_item', array( 'item_id' => $b->id, 'back' => 'item' ), 'class="fv-inline fv-dup-form"' );
 			echo '<button class="button">' . esc_html__( 'Duplicate to', 'formal-voting' ) . '</button> <select name="target_meeting_id">';
 			foreach ( $targets as $x ) {
-				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $x->id, (int) $m->id, false ), esc_html( ( (int) $x->id === (int) $m->id ? __( 'this meeting', 'formal-voting' ) : $x->title ) . ( (int) $x->id !== (int) $m->id && $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
+				printf( '<option value="%d" %s>%s</option>', (int) $x->id, selected( (int) $x->id, (int) $m->id, false ), esc_html( ( (int) $x->id === (int) $m->id ? __( 'this meeting', 'formal-voting' ) : FV_DB::title( $x ) ) . ( (int) $x->id !== (int) $m->id && $x->starts_at ? ' — ' . FV_DB::local( $x->starts_at, get_option( 'date_format' ) ) : '' ) ) );
 			}
 			echo '</select></form> ';
 		}
@@ -923,7 +924,7 @@ class FV_Admin_Agenda {
 			if ( 'consent' === $b->motion_state ) {
 				echo '<p><strong>' . esc_html( FV_Items::state_label( 'consent' ) ) . '</strong></p>';
 			} elseif ( in_array( $b->motion_state, FV_Items::chair_dispositions(), true ) ) {
-				echo '<p><strong>' . esc_html( FV_Items::state_label( $b->motion_state ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( $b->disposition_note ) : '' ) . '</p>';
+				echo '<p><strong>' . esc_html( FV_Items::state_label( $b->motion_state ) ) . '</strong>' . ( $b->disposition_note ? ' — ' . esc_html( __( $b->disposition_note, 'formal-voting' ) ) : '' ) . '</p>';
 				FV_Admin::form_open( 'item_reinstate', array( 'item_id' => $b->id ), 'class="fv-inline" onsubmit="return confirm(\'' . esc_js( __( 'Undo this outcome and put the motion back before the meeting (e.g. taken from the table)?', 'formal-voting' ) ) . '\');"' );
 				echo '<button class="button">' . esc_html( 'tabled' === $b->motion_state ? __( 'Take from the table', 'formal-voting' ) : __( 'Undo outcome', 'formal-voting' ) ) . '</button></form>';
 			}
@@ -1042,7 +1043,7 @@ class FV_Admin_Agenda {
 		$current = (int) $m->current_item_id;
 		$pending = FV_Minute_Notes::pending_by_item( $m->id );
 		echo '<nav class="fv-run-agenda" aria-label="' . esc_attr__( 'Agenda', 'formal-voting' ) . '">';
-		echo '<p class="fv-run-meeting"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( $m->title ) . '</a> <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( FV_Admin_Committees::status_label( $m->status ) ) . '</span></p>';
+		echo '<p class="fv-run-meeting"><a href="' . esc_url( FV_Admin::url( array( 'view' => 'meeting', 'id' => $m->id ) ) ) . '">' . esc_html( FV_DB::title( $m ) ) . '</a> <span class="fv-badge fv-mstatus-' . esc_attr( $m->status ) . '">' . esc_html( FV_Admin_Committees::status_label( $m->status ) ) . '</span></p>';
 		echo '<h2>' . esc_html__( 'Agenda', 'formal-voting' ) . '</h2><ol class="fv-run-list">';
 		$row = function ( $it, $child ) use ( $numbers, $current, $viewing, $pending ) {
 			$cls = array( 'fv-run-item' );
@@ -1075,7 +1076,7 @@ class FV_Admin_Agenda {
 			} elseif ( 'closed' === $it->status ) {
 				$tags .= '<span class="fv-badge">' . esc_html__( 'Vote closed', 'formal-voting' ) . '</span>';
 			}
-			$title = $child ? FV_Items::type_label( $it ) : $it->title;
+			$title = $child ? FV_Items::type_label( $it ) : FV_DB::title( $it );
 			echo '<li class="' . esc_attr( implode( ' ', $cls ) ) . '"><a href="' . esc_url( self::item_url( $it->id ) ) . '"' . ( $viewing === (int) $it->id ? ' aria-current="page"' : '' ) . '>'
 				. '<span class="fv-run-num">' . esc_html( $numbers[ $it->id ] ?? '' ) . '</span>'
 				. '<span class="fv-run-title">' . esc_html( $title ) . ( $done ? ' <span class="fv-run-done" title="' . esc_attr__( 'Done', 'formal-voting' ) . '">&#10003;</span>' : '' ) . ( $tags ? '<span class="fv-run-tags">' . $tags . '</span>' : '' ) . '</span></a></li>'; // phpcs:ignore -- escaped above.
@@ -1196,7 +1197,7 @@ class FV_Admin_Agenda {
 		$msg  = (int) $target->id === (int) $b->meeting_id
 			? __( 'Item duplicated. Review the copy below.', 'formal-voting' )
 			/* translators: %s meeting */
-			: sprintf( __( 'Item copied to %s.', 'formal-voting' ), $target->title );
+			: sprintf( __( 'Item copied to %s.', 'formal-voting' ), FV_DB::title( $target ) );
 		if ( 'minutes' === $copy->ballot_type && ! $copy->approves_meeting_id ) {
 			$msg .= ' ' . __( 'Choose which meeting\'s minutes this item approves (Edit item).', 'formal-voting' );
 		}
@@ -1336,7 +1337,7 @@ class FV_Admin_Agenda {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Marked as done. All agenda items are done.', 'formal-voting' ) );
 		}
 		/* translators: %s title of the next item */
-		FV_Admin::back( array( 'view' => 'item', 'id' => $next->id ), sprintf( __( 'Marked as done. Next item: %s', 'formal-voting' ), $next->title ) );
+		FV_Admin::back( array( 'view' => 'item', 'id' => $next->id ), sprintf( __( 'Marked as done. Next item: %s', 'formal-voting' ), FV_DB::title( $next ) ) );
 	}
 
 	public static function do_item_notes() {
@@ -1377,7 +1378,7 @@ class FV_Admin_Agenda {
 		}
 		self::set_current( $m, (int) $b->id );
 		/* translators: %s title */
-		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), $b->title );
+		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), FV_DB::title( $b ) );
 		FV_Admin::back( 'item' === ( $_POST['back'] ?? '' ) ? array( 'view' => 'item', 'id' => $b->id ) : array( 'view' => 'meeting', 'id' => $m->id ), $msg );
 	}
 
@@ -1396,7 +1397,7 @@ class FV_Admin_Agenda {
 			}
 			FV_Admin::form_open( 'step_item', array( 'meeting_id' => $m->id, 'from' => (int) $from, 'dir' => $dir, 'back' => $back ), 'class="fv-inline"' );
 			/* translators: %s title of the target item */
-			echo '<button class="button" title="' . esc_attr( sprintf( __( 'Make "%s" the current item', 'formal-voting' ), $target->title ) ) . '">' . esc_html( $label ) . '</button></form> ';
+			echo '<button class="button" title="' . esc_attr( sprintf( __( 'Make "%s" the current item', 'formal-voting' ), FV_DB::title( $target ) ) ) . '">' . esc_html( $label ) . '</button></form> ';
 		};
 		if ( false === $pos ) {
 			// Nothing under consideration yet: start with the first item.
@@ -1437,7 +1438,7 @@ class FV_Admin_Agenda {
 		$target = $agenda[ $to ];
 		self::set_current( $m, (int) $target->id );
 		/* translators: %s title */
-		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), $target->title );
+		$msg = sprintf( __( 'Now under consideration: %s', 'formal-voting' ), FV_DB::title( $target ) );
 		FV_Admin::back( $back ? array( 'view' => 'item', 'id' => $target->id ) : array( 'view' => 'meeting', 'id' => $m->id ), $msg );
 	}
 
@@ -1468,7 +1469,7 @@ class FV_Admin_Agenda {
 		}
 		self::set_current( $m, (int) $next->id );
 		/* translators: %s title */
-		FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Now under consideration: %s', 'formal-voting' ), $next->title ) );
+		FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Now under consideration: %s', 'formal-voting' ), FV_DB::title( $next ) ) );
 	}
 
 	public static function do_download_minutes() {

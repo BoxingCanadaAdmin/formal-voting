@@ -7,6 +7,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FV_Records {
 
 	public static function build_pdf( $ballot ) {
+		$was = FV_I18n::$english_record;
+		FV_I18n::$english_record = true;
+		try {
+			return self::build_english_pdf( $ballot );
+		} finally {
+			FV_I18n::$english_record = $was;
+		}
+	}
+
+	private static function build_english_pdf( $ballot ) {
 		global $wpdb;
 		$meeting = FV_DB::meeting( $ballot->meeting_id );
 		$results = $ballot->results ? $ballot->results : FV_Voting::tally( $ballot );
