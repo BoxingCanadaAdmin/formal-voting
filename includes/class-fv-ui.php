@@ -69,6 +69,12 @@ class FV_UI {
 		return $url;
 	}
 
+	/** Who is signed in, for the bar on phones (bcu.js). The Member Portal adds the card, the profile and the notifications. */
+	private static function me( $lang ) {
+		$u = wp_get_current_user();
+		return apply_filters( 'bcu_me', $u->exists() ? array( 'name' => $u->display_name, 'initials' => mb_strtoupper( mb_substr( $u->display_name, 0, 1 ) ), 'out' => html_entity_decode( wp_logout_url( home_url( '/' ) ) ) ) : array( 'in' => wp_login_url( remove_query_arg( array( 'fv_msg', 'fv_token', 'fv_m' ) ) ) ), $lang );
+	}
+
 	/**
 	 * The dark site header (same in the Portal and Tournaments): logo + "Ring – Boxing Canada's Online Services"
 	 * to the home page, every Boxing Canada app the person can use (current one underlined), English / Français.
@@ -86,7 +92,7 @@ class FV_UI {
 		} );
 		$name = self::t( 'Ring – Boxing Canada’s Online Services', 'Ring – Services en ligne de Boxe Canada' );
 		$home = 'fr' === $lang ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
-		$out  = '<div class="bcu-appbar" role="banner"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( FV_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
+		$out  = '<div class="bcu-appbar" role="banner" data-title="' . esc_attr( self::page_name() ) . '" data-me="' . esc_attr( wp_json_encode( self::me( $lang ) ) ) . '"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( FV_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . esc_attr( self::t( 'Boxing Canada apps', 'Applications de Boxe Canada' ) ) . '">';
 		foreach ( $list as $k => $a ) {
 			$out .= '<a href="' . esc_url( $a['url'] ) . '"' . ( $k === $current ? ' aria-current="page"' : '' ) . '>' . esc_html( $a['label'] ) . '</a>';
@@ -96,7 +102,18 @@ class FV_UI {
 			$url  = add_query_arg( array( 'lang' => $k, 'fv_lang' => $k ), remove_query_arg( array( 'fv_msg', 'fv_token', 'fv_m' ) ) );
 			$out .= '<a href="' . esc_url( $url ) . '" lang="' . $k . '" title="' . esc_attr( $l[1] ) . '"' . ( $k === $lang ? ' aria-current="true"' : '' ) . '>' . $l[0] . '</a>';
 		}
-		return $out . '</div></div>';
+		return $out . '</div></div><script src="' . esc_url( FV_URL . 'assets/bcu.js?ver=' . FV_VERSION ) . '"></script>';   // phones: one bar // phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript
+	}
+
+	/** The page being shown, for the bar on phones. */
+	private static function page_name() {
+		$post = get_queried_object();
+		foreach ( $post instanceof WP_Post ? FV_Committees::all() : array() as $c ) {
+			if ( (int) $c->page_id === (int) $post->ID ) {
+				return FV_Committees::name( $c );
+			}
+		}
+		return $post instanceof WP_Post ? html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ) : self::t( 'Governance', 'Gouvernance' );
 	}
 
 	/** Committees' own pages (administration, committee pages, voting pages): the dark header replaces the website's. */

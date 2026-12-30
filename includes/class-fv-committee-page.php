@@ -157,7 +157,7 @@ class FV_Committee_Page {
 			echo FV_UI::header( $tabs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by FV_UI.
 		}
 		if ( ! FV_Frontend::title_shown() ) {
-			echo '<h2 class="fv-title">' . esc_html( FV_Committees::name( $c ) ) . '</h2>';
+			echo '<h2 class="fv-title" data-bcu="title">' . esc_html( FV_Committees::name( $c ) ) . '</h2>';
 		}
 		echo '<div class="fv-top"><span class="fv-access fv-access-' . esc_attr( $c->visibility ) . '">' . esc_html( FV_I18n::t( 'open' === $c->visibility ? 'c_open' : 'c_closed' ) ) . '</span>' . self::lang_toggle() . '</div>'; // phpcs:ignore
 		$msg = isset( $_GET['fv_msg'] ) ? sanitize_key( $_GET['fv_msg'] ) : '';
@@ -205,7 +205,7 @@ class FV_Committee_Page {
 	}
 
 	private static function member_bar( $c, $member, $editor ) {
-		echo '<div class="fv-memberbar">';
+		echo '<div class="fv-memberbar"' . ( is_user_logged_in() && ( $member || $editor ) ? ' data-bcu="hide"' : '' ) . '>';   // on phones the account menu has it
 		if ( $member || $editor ) {
 			$name = $member ? ( $member->name ? $member->name : $member->email ) : wp_get_current_user()->display_name;
 			echo '<span>' . esc_html( FV_I18n::t( 'signed_in_as', $name ) ) . ( $member ? ' · ' . esc_html( FV_Committees::role_label( $member->role, FV_I18n::lang() ) ) : '' ) . '</span><span class="fv-memberbar-actions">';
