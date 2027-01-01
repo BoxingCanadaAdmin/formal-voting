@@ -151,6 +151,7 @@ class FV_Async {
 			}
 		}
 		$sent = self::email_all( $m, 'open' );
+		FV_Notify::agenda_published( $m->id ); // Opening publishes the agenda: whoever wasn't told yet.
 		FV_DB::audit( 'async_opened', sprintf( '%d vote(s) opened, %d email(s) sent', $opened, $sent ), $m->id );
 		self::unlock( $m, 'start' );
 		return $opened;
