@@ -477,7 +477,7 @@ class FV_Admin_Committees {
 		}
 		echo '<p class="description">' . esc_html( (int) $m->agenda_published
 			? ( $c && 'open' === $c->visibility ? __( 'Agenda published: visible to the public on the committee page.', 'formal-voting' ) : __( 'Agenda published: visible to members and invited guests.', 'formal-voting' ) )
-			: __( 'Agenda not published yet: only chairs and secretaries see it.', 'formal-voting' ) ) . ' ' . esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Minutes approved on %s and published.', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Minutes: draft (published when approved at a later meeting).', 'formal-voting' ) ) . '</p>';
+			: __( 'Agenda not published yet: only chairs and secretaries see it. Publishing it notifies the committee’s members in the portal, once per meeting.', 'formal-voting' ) ) . ' ' . esc_html( 'approved' === $m->minutes_status ? sprintf( __( 'Minutes approved on %s and published.', 'formal-voting' ), FV_DB::local( $m->minutes_approved_at, get_option( 'date_format' ) ) ) : __( 'Minutes: draft (published when approved at a later meeting).', 'formal-voting' ) ) . '</p>';
 
 		FV_Admin_Agenda::render_agenda( $m, $voters );
 
@@ -1048,7 +1048,13 @@ class FV_Admin_Committees {
 		if ( in_array( $to, array( 'publish', 'unpublish' ), true ) ) {
 			$wpdb->update( FV_DB::t( 'meetings' ), array( 'agenda_published' => 'publish' === $to ? 1 : 0 ), array( 'id' => $m->id ) );
 			FV_DB::audit( 'agenda_' . $to . 'ed', '', $m->id );
-			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), 'publish' === $to ? __( 'Agenda published.', 'formal-voting' ) : __( 'Agenda unpublished.', 'formal-voting' ) );
+			$told = 'publish' === $to && ! (int) $m->agenda_published ? FV_Notify::agenda_published( $m->id ) : null;
+			$msg  = 'publish' === $to ? __( 'Agenda published.', 'formal-voting' ) : __( 'Agenda unpublished.', 'formal-voting' );
+			if ( $told ) {
+				/* translators: 1: members told, 2: members of the committee */
+				$msg .= ' ' . sprintf( __( 'Committee members notified in the portal: %1$d of %2$d.', 'formal-voting' ), $told[0], $told[1] );
+			}
+			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), $msg );
 		}
 		if ( ! in_array( $to, array( 'scheduled', 'in_progress', 'adjourned' ), true ) ) {
 			FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), __( 'Unknown action.', 'formal-voting' ), 'error' );
@@ -1073,6 +1079,9 @@ class FV_Admin_Committees {
 		}
 		$wpdb->update( FV_DB::t( 'meetings' ), $data, array( 'id' => $m->id ) );
 		FV_DB::audit( 'meeting_' . $to, '', $m->id );
+		if ( 'in_progress' === $to && ! (int) $m->agenda_published ) {
+			FV_Notify::agenda_published( $m->id ); // Starting the meeting published it.
+		}
 		FV_Admin::back( array( 'view' => 'meeting', 'id' => $m->id ), sprintf( __( 'Meeting status: %s.', 'formal-voting' ), self::status_label( $to ) ) );
 	}
 
